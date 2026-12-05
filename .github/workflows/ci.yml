@@ -28,3 +28,13 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       - run: docker build -t loreforge-ci .
+      - name: Native graph database integration
+        env:
+          SURREAL_TEST_PASS: loreforge-ci-test-secret-not-for-production
+          SURREAL_TEST_URL: http://127.0.0.1:8000
+        run: |
+          docker run -d --name loreforge-graph-test -p 127.0.0.1:8000:8000 -e SURREAL_USER=root -e SURREAL_PASS="$SURREAL_TEST_PASS" surrealdb/surrealdb:v3.2.6 start --bind 0.0.0.0:8000 memory
+          trap 'docker rm -f loreforge-graph-test' EXIT
+          for i in $(seq 1 60); do curl -fsS "$SURREAL_TEST_URL/health" && break; sleep 1; done
+          curl -fsS "$SURREAL_TEST_URL/health"
+          pnpm --filter @loreforge/server test
