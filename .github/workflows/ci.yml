@@ -33,6 +33,8 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       - run: docker build -t loreforge-ci .
+      - name: Install Chromium for browser integration
+        run: pnpm --filter @loreforge/web exec playwright install --with-deps chromium
       - name: Container smoke test
         run: |
           docker run -d --name loreforge-smoke -p 127.0.0.1:3100:3000 -e VTT_PUBLIC_URL=http://127.0.0.1:3100 -e GM_TOKEN=gm-ci-token-000000000000000000000001 -e PLAYER_TOKEN=player-ci-token-000000000000000001 -e DISPLAY_TOKEN=display-ci-token-00000000000000001 -e LOREFORGE_MCP_TOKEN=mcp-ci-token-000000000000000000001 loreforge-ci
@@ -41,6 +43,7 @@ jobs:
           curl -fsS http://127.0.0.1:3100/health
           curl -fsS http://127.0.0.1:3100/ | grep -q Loreforge
           curl -fsS -H 'Authorization: Bearer gm-ci-token-000000000000000000000001' http://127.0.0.1:3100/api/v1/session | grep -q snapshot
+          pnpm --filter @loreforge/web test:e2e
       - name: Native graph database integration
         env:
           SURREAL_TEST_PASS: loreforge-ci-test-secret-not-for-production
