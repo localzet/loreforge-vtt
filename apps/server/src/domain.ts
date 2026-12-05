@@ -1,17 +1,17 @@
 import {randomUUID,randomInt,createHash} from "node:crypto";
 import {key,inBounds,findPath,visibleCells,knownWall} from "@loreforge/geometry";
-import type {Principal,Snapshot,Command,Receipt,EntityInput,Draft,Entity,Relation,SceneData,SceneMeta,Cell} from "@loreforge/contracts";
+import type {Principal,Snapshot,Command,Receipt,EntityInput,Draft,Entity,Relation,SceneData,SceneMeta,Cell,Combat} from "@loreforge/contracts";
 export class DomainError extends Error {constructor(public readonly status:number,message:string){super(message)}}
 const assertGM=(p:Principal)=>{if(p.role!=="gm")throw new DomainError(403,"GM only")};
 const initialScene:SceneMeta={id:"00000000-0000-4000-8000-000000000001",name:"Первая сцена",width:20,height:14,fog:false,visionRadius:8};
-const fresh=(scene:SceneMeta):SceneData=>({scene,tokens:[],tiles:[],walls:[],lights:[],explored:[]});
+const fresh=(scene:SceneMeta):SceneData=>({scene,combat:null,tokens:[],tiles:[],walls:[],lights:[],explored:[]});
 type MapHistory=Pick<SceneData,"scene"|"tiles"|"walls"|"lights"|"explored">;
 export type RoomState=Omit<Snapshot,"scenes"|"visible">&{archives:SceneData[];history:MapHistory[]};
 export const empty=():RoomState=>({sequence:0,...fresh({...initialScene}),characters:[],rolls:[],entities:[],relations:[],drafts:[],archives:[],history:[]});
 export function normalizeState(raw:unknown):RoomState{
- const s=raw as Partial<RoomState>;return {...empty(),...s,scene:s.scene??{...initialScene},characters:s.characters??[],walls:s.walls??[],lights:s.lights??[],explored:s.explored??[],archives:s.archives??[],history:s.history??[]};
+ const s=raw as Partial<RoomState>;return {...empty(),...s,scene:s.scene??{...initialScene},characters:s.characters??[],walls:s.walls??[],lights:s.lights??[],explored:s.explored??[],combat:s.combat??null,archives:(s.archives??[]).map(a=>({...a,combat:a.combat??null})),history:s.history??[]};
 }
-const current=(s:RoomState):SceneData=>({scene:s.scene,tokens:s.tokens,tiles:s.tiles,walls:s.walls,lights:s.lights,explored:s.explored});
+const current=(s:RoomState):SceneData=>({scene:s.scene,combat:s.combat,tokens:s.tokens,tiles:s.tiles,walls:s.walls,lights:s.lights,explored:s.explored});
 const remember=(s:RoomState)=>{s.history.push(structuredClone({scene:s.scene,tiles:s.tiles,walls:s.walls,lights:s.lights,explored:s.explored}));s.history=s.history.slice(-25)};
 const assertCell=(s:RoomState,p:Cell)=>{if(!inBounds(s.scene,p))throw new DomainError(400,"Cell outside scene")};
 const blocked=(s:RoomState,p:Cell)=>s.tiles.some(t=>t.x===p.x&&t.y===p.y&&t.terrain==="wall");
@@ -27,13 +27,55 @@ export function project(s:RoomState,p:Principal):Snapshot{
  const characters=p.role==="player"?s.characters.filter(c=>c.owner===p.id):[],ownActors=new Set(characters.map(c=>c.id));
  const visible=s.scene.fog?vision(s):[],visibleKeys=new Set(visible.map(key)),exploredKeys=new Set([...s.explored,...visible].map(key));
  const tokens=s.tokens.filter(t=>!t.hidden&&(!s.scene.fog||visibleKeys.has(key(t)))).map(t=>{const {actorId,...safe}=t;return actorId&&ownActors.has(actorId)?{...safe,actorId}:safe});
- return {...view,scenes:[view.scene],visible,characters,tokens,tiles:s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>exploredKeys.has(key(l))):s.lights,rolls:s.rolls.filter(r=>!r.private||r.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[]};
+ const tokenIds=new Set(tokens.map(t=>t.id));
+ const combat=s.combat?{...s.combat,turnTokenId:s.combat.turnTokenId&&tokenIds.has(s.combat.turnTokenId)?s.combat.turnTokenId:null,combatants:s.combat.combatants.filter(a=>tokenIds.has(a.tokenId))}:null;
+ return {...view,combat,scenes:[view.scene],visible,characters,tokens,tiles:s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>exploredKeys.has(key(l))):s.lights,rolls:s.rolls.filter(r=>!r.private||r.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[]};
 }
 export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined{
  if(p.role==="display")throw new DomainError(403,"Display is read only");
  let resourceId:string|undefined;
  if("sceneId" in c&&c.type!=="scene.activate"&&c.sceneId&&c.sceneId!==s.scene.id)throw new DomainError(409,"Scene changed");
+   const getCombat=(id:string):Combat=>{if(!s.combat||s.combat.id!==id)throw new DomainError(409,"Combat changed");return s.combat};
    switch(c.type){
+    case "combat.setup":{
+     assertGM(p);if(s.combat)throw new DomainError(409,"Combat already exists");
+     const ids=[...new Set(c.tokenIds)];if(ids.some(id=>!s.tokens.some(t=>t.id===id)))throw new DomainError(404,"Unknown combatant");
+     resourceId=randomUUID();s.combat={id:resourceId,phase:"setup",round:0,turnTokenId:null,combatants:ids.map(tokenId=>({tokenId,initiative:null}))};break;
+    }
+    case "combat.initiative":{
+     const combat=getCombat(c.combatId);if(combat.phase!=="setup")throw new DomainError(409,"Initiative locked");
+     const token=s.tokens.find(t=>t.id===c.tokenId),entry=combat.combatants.find(a=>a.tokenId===c.tokenId);
+     if(!token||!entry||(p.role!=="gm"&&(token.owner!==p.id||token.hidden)))throw new DomainError(403,"Combatant unavailable");
+     if(p.role!=="gm"&&(c.value!==undefined||entry.initiative!==null))throw new DomainError(403,"Initiative already rolled or manual value forbidden");
+     const actor=s.characters.find(a=>a.id===token.actorId),modifier=actor?Math.floor((actor.abilities.dex-10)/2):0;
+     entry.initiative=c.value??randomInt(1,21)+modifier;break;
+    }
+    case "combat.begin":{
+     assertGM(p);const combat=getCombat(c.combatId);
+     if(combat.phase!=="setup"||combat.combatants.some(a=>a.initiative===null))throw new DomainError(409,"Initiative incomplete");
+     combat.combatants.sort((a,b)=>(b.initiative??0)-(a.initiative??0));
+     combat.phase="active";combat.round=1;combat.turnTokenId=combat.combatants[0]!.tokenId;break;
+    }
+    case "combat.next":{
+     assertGM(p);const combat=getCombat(c.combatId);
+     if(combat.phase!=="active"||combat.round!==c.round||combat.turnTokenId!==c.turnTokenId)throw new DomainError(409,"Turn changed");
+     const index=combat.combatants.findIndex(a=>a.tokenId===combat.turnTokenId);
+     if(index<0)throw new DomainError(409,"Invalid combat state");
+     const next=(index+1)%combat.combatants.length;if(next===0)combat.round++;
+     combat.turnTokenId=combat.combatants[next]!.tokenId;break;
+    }
+    case "combat.end":
+     assertGM(p);getCombat(c.combatId);s.combat=null;break;
+    case "character.hp":{
+     const actor=s.characters.find(a=>a.id===c.actorId);
+     if(!actor||(p.role!=="gm"&&actor.owner!==p.id))throw new DomainError(403,"Character unavailable");
+     if(actor.revision!==c.revision)throw new DomainError(409,"Stale character revision");
+     actor.hp=Math.max(0,Math.min(actor.maxHp,actor.hp+c.delta));actor.revision++;resourceId=actor.id;break;
+    }
+    case "token.delete":
+     assertGM(p);if(!s.tokens.some(t=>t.id===c.tokenId))throw new DomainError(404,"Token not found");
+     if(s.combat?.combatants.some(a=>a.tokenId===c.tokenId))throw new DomainError(409,"End combat before removing combatant");
+     s.tokens=s.tokens.filter(t=>t.id!==c.tokenId);break;
     case "scene.create":{
      assertGM(p);if(s.archives.length>=30)throw new DomainError(409,"Scene limit");
      resourceId=randomUUID();activate(s,fresh({id:resourceId,name:c.name,width:c.width,height:c.height,fog:false,visionRadius:8}));break;

@@ -24,10 +24,23 @@ jobs:
           node-version: '22'
       - run: corepack enable
       - run: pnpm install --no-frozen-lockfile
+      - name: Record dependency lockfile
+        run: |
+          echo LOREFORGE_LOCK_BEGIN
+          cat pnpm-lock.yaml
+          echo LOREFORGE_LOCK_END
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
       - run: docker build -t loreforge-ci .
+      - name: Container smoke test
+        run: |
+          docker run -d --name loreforge-smoke -p 127.0.0.1:3100:3000 -e VTT_PUBLIC_URL=http://127.0.0.1:3100 -e GM_TOKEN=gm-ci-token-000000000000000000000001 -e PLAYER_TOKEN=player-ci-token-000000000000000001 -e DISPLAY_TOKEN=display-ci-token-00000000000000001 -e LOREFORGE_MCP_TOKEN=mcp-ci-token-000000000000000000001 loreforge-ci
+          trap 'docker logs loreforge-smoke; docker rm -f loreforge-smoke' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3100/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:3100/health
+          curl -fsS http://127.0.0.1:3100/ | grep -q Loreforge
+          curl -fsS -H 'Authorization: Bearer gm-ci-token-000000000000000000000001' http://127.0.0.1:3100/api/v1/session | grep -q snapshot
       - name: Native graph database integration
         env:
           SURREAL_TEST_PASS: loreforge-ci-test-secret-not-for-production

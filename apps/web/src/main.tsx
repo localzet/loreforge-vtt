@@ -8,6 +8,7 @@ import {MapControls} from "./MapControls";
 import type {MapMode} from "./MapControls";
 import {Characters} from "./Characters";
 import {Compendium} from "./Compendium";
+import {CombatTracker} from "./CombatTracker";
 import {GMToolkit} from "./GMToolkit";
 import "./style.css";
 const DicePreview=lazy(()=>import("./DicePreview"));
@@ -61,6 +62,8 @@ function App(){
  {gm&&<form className="toolbar" onSubmit={e=>{e.preventDefault();send({type:"token.create",sceneId:snapshot.scene.id,token:{name,x:0,y:0,owner,hidden,...(actorId?{actorId}:{})}});setName("")}}><input aria-label="Имя токена" value={name} onChange={e=>setName(e.target.value)} required maxLength={80}/><select aria-label="Владелец" value={owner} onChange={e=>setOwner(e.target.value as "gm"|"player")}><option value="player">Игрок</option><option value="gm">Мастер</option></select><label><input type="checkbox" checked={hidden} onChange={e=>setHidden(e.target.checked)}/> Скрытый</label><select aria-label="Связанный персонаж" value={actorId} onChange={e=>{setActorId(e.target.value);const c=snapshot.characters.find(c=>c.id===e.target.value);if(c){setName(c.name);setOwner(c.owner)}}}><option value="">Без чарника</option>{snapshot.characters.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><button>Добавить токен</button></form>}</section>
  <aside className="panel"><h2>Кубики</h2>{!display&&<><div className="toolbar"><label>Количество <input type="number" min={1} max={20} value={count} onChange={e=>setCount(Number(e.target.value))}/></label><label>Модификатор <input type="number" min={-100} max={100} value={modifier} onChange={e=>setModifier(Number(e.target.value))}/></label><label><input type="checkbox" checked={privateRoll} onChange={e=>setPrivateRoll(e.target.checked)}/> Скрытый</label></div><div className="toolbar">{([4,6,8,10,12,20,100] as const).map(sides=><button key={sides} onClick={()=>send({type:"dice.roll",sides,count,modifier,private:privateRoll})}>D{sides}</button>)}</div></>}
  {roll&&<Suspense fallback={<p>Результат: {roll.total}</p>}><DicePreview roll={roll}/></Suspense>}<ol className="rolls">{snapshot.rolls.slice(-12).reverse().map(r=><li key={r.id}>{r.by}: {r.values.length}d{r.sides} [{r.values.join(", ")}] {r.modifier>=0?"+":""}{r.modifier} = <strong>{r.total}</strong>{r.private?" 🔒":""}</li>)}</ol></aside>
+ {<CombatTracker snapshot={snapshot} principal={principal} send={send}/>}
+ {gm&&selected&&<section className="panel"><button onClick={()=>{send({type:"token.delete",sceneId:snapshot.scene.id,tokenId:selected});setSelected(null)}}>Удалить выбранный токен</button></section>}
  {!display&&<Characters characters={snapshot.characters} principal={principal} send={send}/>}
  {!display&&<Compendium access={access}/>}
  {gm&&<GMToolkit/>}

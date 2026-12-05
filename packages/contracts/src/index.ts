@@ -25,6 +25,14 @@ export type Light=z.infer<typeof lightInput>&{id:string};
 export type SceneMeta={id:string;name:string;width:number;height:number;fog:boolean;visionRadius:number};
 export const tokenInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),owner:z.enum(["gm","player"]),hidden:z.boolean(),actorId:id.optional()}).strict();
 export const commandSchema=z.discriminatedUnion("type",[
+ z.object({type:z.literal("combat.setup"),id,sceneId:id,tokenIds:z.array(id).min(1).max(100)}).strict(),
+ z.object({type:z.literal("combat.initiative"),id,sceneId:id,combatId:id,tokenId:id,value:z.number().int().min(-20).max(100).optional()}).strict(),
+ z.object({type:z.literal("combat.begin"),id,sceneId:id,combatId:id}).strict(),
+ z.object({type:z.literal("combat.next"),id,sceneId:id,combatId:id,round:z.number().int().min(1),turnTokenId:id}).strict(),
+ z.object({type:z.literal("combat.end"),id,sceneId:id,combatId:id}).strict(),
+ z.object({type:z.literal("character.hp"),id,actorId:id,revision:z.number().int().nonnegative(),delta:z.number().int().min(-10000).max(10000)}).strict(),
+ z.object({type:z.literal("token.delete"),id,sceneId:id,tokenId:id}).strict(),
+
  z.object({type:z.literal("scene.create"),id,name:z.string().trim().min(1).max(120),width:z.number().int().min(5).max(60),height:z.number().int().min(5).max(60)}).strict(),
  z.object({type:z.literal("scene.activate"),id,sceneId:id}).strict(),
  z.object({type:z.literal("wall.create"),id,sceneId:id,wall:wallInput}).strict(),
@@ -56,8 +64,10 @@ export type Token=z.infer<typeof tokenInput> & {id:string;revision:number};
 export type Tile={x:number;y:number;terrain:"stone"|"grass"|"water"|"wall"};
 export type Roll={id:string;by:string;sides:number;values:number[];modifier:number;total:number;private:boolean;at:string};
 export type Draft={id:string;entity:EntityInput;createdAt:string};
-export type SceneData={scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];explored:Cell[]};
-export type Snapshot={sequence:number;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];entities:Entity[];relations:Relation[];drafts:Draft[]};
+export type Combatant={tokenId:string;initiative:number|null};
+export type Combat={id:string;phase:"setup"|"active";round:number;turnTokenId:string|null;combatants:Combatant[]};
+export type SceneData={combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];explored:Cell[]};
+export type Snapshot={sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];entities:Entity[];relations:Relation[];drafts:Draft[]};
 export type Receipt={ok:true;sequence:number;resourceId?:string};
 
 export const contentKinds=["spell","creature","item","class","species","background","feat","condition","rule"] as const;
