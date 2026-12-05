@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
-import {DomainError,empty,project,applyCommand,commandHash,neighborhood} from "./domain.js";
+import {DomainError,empty,project,applyCommand,commandHash,neighborhood,normalizeState} from "./domain.js";
 export {DomainError} from "./domain.js";
 import { commandSchema, entityInput } from "@loreforge/contracts";
 import type { Principal, Snapshot, Receipt, EntityInput } from "@loreforge/contracts";
@@ -13,13 +13,13 @@ export class Store {
   this.db.prepare("INSERT OR IGNORE INTO state VALUES(1,?)").run(JSON.stringify(empty()));
  }
  close(){this.db.close()}
- private read():Snapshot {const state=JSON.parse(this.db.prepare("SELECT body FROM state WHERE id=1").get()!.body as string) as Snapshot;return {...state,characters:state.characters??[]}}
+ private read(){return normalizeState(JSON.parse(this.db.prepare("SELECT body FROM state WHERE id=1").get()!.body as string))}
  snapshot(p:Principal):Snapshot {
   const s=this.read();
   return project(s,p);
  }
  neighbors(p:Principal,uid:string){return neighborhood(this.read(),p,uid)}
- private save(s:Snapshot,principal:string,action:string){
+ private save(s:ReturnType<typeof normalizeState>,principal:string,action:string){
   s.sequence++;
   this.db.prepare("UPDATE state SET body=? WHERE id=1").run(JSON.stringify(s));
   this.db.prepare("INSERT INTO audit VALUES(?,?,?,?)").run(s.sequence,principal,action,new Date().toISOString());

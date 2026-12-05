@@ -16,13 +16,32 @@ export type Skill=typeof skillKeys[number];
 export const sheetInput=z.object({name:z.string().trim().min(1).max(120),ruleset:z.enum(["dnd5e-2014","dnd5e-2024"]),owner:z.enum(["gm","player"]),level:z.number().int().min(1).max(20),className:z.string().max(120),abilities:abilitiesSchema,skills:z.record(z.enum(skillKeys),z.union([z.literal(0),z.literal(1),z.literal(2)])),savingThrows:z.array(z.enum(abilityKeys)).max(6),hp:z.number().int().min(0).max(10000),maxHp:z.number().int().min(1).max(10000),armorClass:z.number().int().min(0).max(100),speed:z.number().int().min(0).max(500),inventory:z.array(z.string().trim().min(1).max(200)).max(200),spells:z.array(z.string().trim().min(1).max(200)).max(200),notes:z.string().max(12000)}).strict().refine(s=>s.hp<=s.maxHp,{message:"HP exceeds maximum"});
 export type SheetInput=z.infer<typeof sheetInput>;
 export type Character=SheetInput & {id:string;revision:number};
-export const tokenInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(19),y:z.number().int().min(0).max(13),owner:z.enum(["gm","player"]),hidden:z.boolean(),actorId:id.optional()}).strict();
+export const pointSchema=z.object({x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59)}).strict();
+export const wallInput=z.object({ax:z.number().int().min(0).max(60),ay:z.number().int().min(0).max(60),bx:z.number().int().min(0).max(60),by:z.number().int().min(0).max(60),door:z.boolean(),open:z.boolean()}).strict().refine(w=>w.ax!==w.bx||w.ay!==w.by,{message:"Zero-length wall"});
+export const lightInput=z.object({x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),radius:z.number().int().min(1).max(20)}).strict();
+export type Cell=z.infer<typeof pointSchema>;
+export type Wall=z.infer<typeof wallInput>&{id:string};
+export type Light=z.infer<typeof lightInput>&{id:string};
+export type SceneMeta={id:string;name:string;width:number;height:number;fog:boolean;visionRadius:number};
+export const tokenInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),owner:z.enum(["gm","player"]),hidden:z.boolean(),actorId:id.optional()}).strict();
 export const commandSchema=z.discriminatedUnion("type",[
+ z.object({type:z.literal("scene.create"),id,name:z.string().trim().min(1).max(120),width:z.number().int().min(5).max(60),height:z.number().int().min(5).max(60)}).strict(),
+ z.object({type:z.literal("scene.activate"),id,sceneId:id}).strict(),
+ z.object({type:z.literal("wall.create"),id,sceneId:id,wall:wallInput}).strict(),
+ z.object({type:z.literal("wall.toggle"),id,sceneId:id,wallId:id}).strict(),
+ z.object({type:z.literal("wall.delete"),id,sceneId:id,wallId:id}).strict(),
+ z.object({type:z.literal("light.create"),id,sceneId:id,light:lightInput}).strict(),
+ z.object({type:z.literal("light.delete"),id,sceneId:id,lightId:id}).strict(),
+ z.object({type:z.literal("fog.configure"),id,sceneId:id,enabled:z.boolean(),visionRadius:z.number().int().min(1).max(15)}).strict(),
+ z.object({type:z.literal("fog.reveal"),id,sceneId:id,cells:z.array(pointSchema).min(1).max(400)}).strict(),
+ z.object({type:z.literal("fog.reset"),id,sceneId:id}).strict(),
+ z.object({type:z.literal("map.undo"),id,sceneId:id}).strict(),
+
  z.object({type:z.literal("character.create"),id,sheet:sheetInput}).strict(),
  z.object({type:z.literal("character.update"),id,actorId:id,revision:z.number().int().nonnegative(),sheet:sheetInput}).strict(),
- z.object({type:z.literal("token.move"),id,tokenId:id,revision:z.number().int().nonnegative(),x:z.number().int().min(0).max(19),y:z.number().int().min(0).max(13)}).strict(),
- z.object({type:z.literal("token.create"),id,token:tokenInput}).strict(),
- z.object({type:z.literal("tile.paint"),id,x:z.number().int().min(0).max(19),y:z.number().int().min(0).max(13),terrain:z.enum(["stone","grass","water","wall","empty"])}).strict(),
+ z.object({type:z.literal("token.move"),id,sceneId:id.optional(),teleport:z.boolean().optional(),tokenId:id,revision:z.number().int().nonnegative(),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59)}).strict(),
+ z.object({type:z.literal("token.create"),id,sceneId:id.optional(),token:tokenInput}).strict(),
+ z.object({type:z.literal("tile.paint"),id,sceneId:id.optional(),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),terrain:z.enum(["stone","grass","water","wall","empty"])}).strict(),
  z.object({type:z.literal("dice.roll"),id,sides,count:z.number().int().min(1).max(20),modifier:z.number().int().min(-100).max(100),private:z.boolean()}).strict(),
  z.object({type:z.literal("draft.approve"),id,draftId:id}).strict(),
  z.object({type:z.literal("draft.discard"),id,draftId:id}).strict(),
@@ -37,7 +56,8 @@ export type Token=z.infer<typeof tokenInput> & {id:string;revision:number};
 export type Tile={x:number;y:number;terrain:"stone"|"grass"|"water"|"wall"};
 export type Roll={id:string;by:string;sides:number;values:number[];modifier:number;total:number;private:boolean;at:string};
 export type Draft={id:string;entity:EntityInput;createdAt:string};
-export type Snapshot={sequence:number;tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];entities:Entity[];relations:Relation[];drafts:Draft[]};
+export type SceneData={scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];explored:Cell[]};
+export type Snapshot={sequence:number;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];entities:Entity[];relations:Relation[];drafts:Draft[]};
 export type Receipt={ok:true;sequence:number;resourceId?:string};
 
 export const contentKinds=["spell","creature","item","class","species","background","feat","condition","rule"] as const;

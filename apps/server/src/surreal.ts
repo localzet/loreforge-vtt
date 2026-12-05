@@ -1,8 +1,8 @@
 import {randomUUID} from "node:crypto";
 import {commandSchema,entityInput} from "@loreforge/contracts";
 import type {Principal,Snapshot,Receipt,EntityInput,Draft} from "@loreforge/contracts";
-import {DomainError,empty,project,applyCommand,commandHash,neighborhood} from "./domain.js";
-import type {Storage} from "./domain.js";
+import {DomainError,empty,project,applyCommand,commandHash,neighborhood,normalizeState} from "./domain.js";
+import type {Storage,RoomState} from "./domain.js";
 
 type Config={url:string;username:string;password:string;namespace?:string;database?:string};
 type Statement={status:string;result:unknown};
@@ -38,14 +38,14 @@ export class SurrealStore implements Storage{
   const [record]=await this.query("SELECT * FROM ONLY room:main;");
   return (record??null) as StateRecord|null;
  }
- private async read():Promise<Snapshot>{
+ private async read():Promise<RoomState>{
   const r=await this.readRecord();if(!r)throw Error("Room missing");
-  const state=JSON.parse(r.body) as Snapshot;if(state.sequence!==r.sequence)throw Error("State revision mismatch");
+  const state=normalizeState(JSON.parse(r.body));if(state.sequence!==r.sequence)throw Error("State revision mismatch");
   return state;
  }
  async snapshot(p:Principal){return project(await this.read(),p)}
  private serialized<T>(fn:()=>Promise<T>):Promise<T>{const next=this.tail.then(fn);this.tail=next.then(()=>undefined,()=>undefined);return next}
- private async commit(s:Snapshot,principal:string,action:string,extraSql="",extraVars:Record<string,unknown>={}){
+ private async commit(s:RoomState,principal:string,action:string,extraSql="",extraVars:Record<string,unknown>={}){
   const before=s.sequence;s.sequence++;
   await this.query("BEGIN TRANSACTION; LET $previous=(SELECT VALUE sequence FROM ONLY room:main); IF $previous != $expected { THROW 'stale revision'; }; UPDATE room:main SET sequence=$sequence,body=$body; CREATE audit SET sequence=$sequence,principal=$principal,action=$action,at=time::now(); "+extraSql+" COMMIT TRANSACTION;",
    {expected:before,sequence:s.sequence,body:JSON.stringify(s),principal,action,...extraVars});

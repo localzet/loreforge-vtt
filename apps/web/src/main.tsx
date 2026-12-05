@@ -4,6 +4,8 @@ import {io} from "socket.io-client";
 import type {Socket} from "socket.io-client";
 import type {Command,Principal,Snapshot,Token,EntityInput,Receipt} from "@loreforge/contracts";
 import {Board} from "./Board";
+import {MapControls} from "./MapControls";
+import type {MapMode} from "./MapControls";
 import {Characters} from "./Characters";
 import {Compendium} from "./Compendium";
 import {GMToolkit} from "./GMToolkit";
@@ -16,7 +18,7 @@ type Failure={ok:false;error:string};
 const kinds=["npc","character","deity","pantheon","faction","location","quest","event","item","lore"] as const;
 function App(){
  const [token,setToken]=useState(""),[access,setAccess]=useState(""),[principal,setPrincipal]=useState<Principal|null>(null),[snapshot,setSnapshot]=useState<Snapshot|null>(null),[socket,setSocket]=useState<Socket|null>(null),[connected,setConnected]=useState(false),[error,setError]=useState(""),[selected,setSelected]=useState<string|null>(null);
- const [mode,setMode]=useState<"move"|"stone"|"grass"|"water"|"wall"|"empty">("move"),[name,setName]=useState(""),[owner,setOwner]=useState<"gm"|"player">("player"),[hidden,setHidden]=useState(false),[actorId,setActorId]=useState("");
+ const [mode,setMode]=useState<MapMode>("move"),[zoom,setZoom]=useState(100),[wallStart,setWallStart]=useState<{x:number;y:number}|null>(null),[name,setName]=useState(""),[owner,setOwner]=useState<"gm"|"player">("player"),[hidden,setHidden]=useState(false),[actorId,setActorId]=useState("");
  const [count,setCount]=useState(1),[modifier,setModifier]=useState(0),[privateRoll,setPrivateRoll]=useState(false);
  const [entity,setEntity]=useState<EntityInput>({kind:"npc",name:"",description:"",visibility:"gm"}),[from,setFrom]=useState(""),[to,setTo]=useState(""),[label,setLabel]=useState("");
  const gm=principal?.role==="gm",display=principal?.role==="display";
@@ -36,16 +38,27 @@ function App(){
   if(!socket?.connected){setError("Нет соединения");return}
   setError("");socket.timeout(5000).emit("command",{...intent,id:crypto.randomUUID()},(err:Error|null,receipt:Receipt|Failure)=>{if(err)setError("Нет подтверждения; проверьте состояние перед повтором");else if(!receipt.ok)setError(receipt.error)});
  }
+ function move(t:Token,x:number,y:number){if(snapshot)send({type:"token.move",sceneId:snapshot.scene.id,tokenId:t.id,revision:t.revision,x,y})}
+ function changeMode(m:MapMode){setMode(m);setWallStart(null)}
  function cell(x:number,y:number){
-  if(gm&&mode!=="move"){send({type:"tile.paint",x,y,terrain:mode});return}
-  const t=snapshot?.tokens.find(t=>t.id===selected);if(t)send({type:"token.move",tokenId:t.id,revision:t.revision,x,y});
+  if(!snapshot)return;const sceneId=snapshot.scene.id;
+  if(gm&&mode!=="move"){
+   if(mode==="wall-line"||mode==="door"){if(!wallStart){setWallStart({x,y});return}send({type:"wall.create",sceneId,wall:{ax:wallStart.x,ay:wallStart.y,bx:x,by:y,door:mode==="door",open:false}});setWallStart(null)}
+   else if(mode==="light")send({type:"light.create",sceneId,light:{x,y,radius:4}});
+   else if(mode==="reveal")send({type:"fog.reveal",sceneId,cells:[{x,y}]});
+   else send({type:"tile.paint",sceneId,x,y,terrain:mode});
+   return;
+  }
+  const t=snapshot.tokens.find(t=>t.id===selected);if(t)move(t,x,y);
  }
  function pick(t:Token){if(!display&&(gm||t.owner===principal?.id))setSelected(t.id)}
  if(!principal||!snapshot)return <main className="login"><h1>Loreforge <span>VTT</span></h1><p>Войдите с токеном администратора.</p><form onSubmit={e=>{e.preventDefault();void login()}}><input type="password" autoComplete="off" aria-label="Токен доступа" value={token} onChange={e=>setToken(e.target.value)} required/><button>Войти</button></form>{error&&<p role="alert">{error}</p>}</main>;
  const roll=snapshot.rolls.at(-1);
  return <><header><h1>Loreforge <span>VTT</span></h1><small>{principal.role} · {connected?"Онлайн":"Отключено"} · rev {snapshot.sequence}</small><button onClick={()=>{socket?.disconnect();setSocket(null);setAccess("");setPrincipal(null);setSnapshot(null);setSelected(null);setConnected(false)}}>Выйти</button></header>{error&&<p className="error" role="alert">{error}</p>}
- <main className={display?"layout display":"layout"}><section className="panel tabletop"><h2>Игровой стол</h2>{gm&&<div className="toolbar">{(["move","stone","grass","water","wall","empty"] as const).map(m=><button key={m} className={m===mode?"active":""} onClick={()=>setMode(m)}>{{move:"Токены",stone:"Камень",grass:"Трава",water:"Вода",wall:"Стена",empty:"Ластик"}[m]}</button>)}</div>}<Board snapshot={snapshot} selected={selected} onCell={display?()=>{}:cell} onToken={pick}/><p className="muted">Выберите свой токен, затем клетку назначения. Мастер может рисовать тайлы.</p>
- {gm&&<form className="toolbar" onSubmit={e=>{e.preventDefault();send({type:"token.create",token:{name,x:0,y:0,owner,hidden,...(actorId?{actorId}:{})}});setName("")}}><input aria-label="Имя токена" value={name} onChange={e=>setName(e.target.value)} required maxLength={80}/><select aria-label="Владелец" value={owner} onChange={e=>setOwner(e.target.value as "gm"|"player")}><option value="player">Игрок</option><option value="gm">Мастер</option></select><label><input type="checkbox" checked={hidden} onChange={e=>setHidden(e.target.checked)}/> Скрытый</label><select aria-label="Связанный персонаж" value={actorId} onChange={e=>{setActorId(e.target.value);const c=snapshot.characters.find(c=>c.id===e.target.value);if(c){setName(c.name);setOwner(c.owner)}}}><option value="">Без чарника</option>{snapshot.characters.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><button>Добавить токен</button></form>}</section>
+ <main className={display?"layout display":"layout"}><section className="panel tabletop"><h2>Игровой стол</h2>{gm&&<MapControls snapshot={snapshot} mode={mode} setMode={changeMode} send={send} zoom={zoom} setZoom={setZoom}/>}
+ {wallStart&&<p>Начало стены: {wallStart.x},{wallStart.y}. Выберите конец.</p>}
+ <Board snapshot={snapshot} selected={selected} gm={gm} canMove={t=>!display&&(gm||t.owner===principal.id)} onCell={display?()=>{}:cell} onToken={pick} onMove={move} zoom={zoom}/><p className="muted">Выберите свой токен, затем клетку назначения. Мастер может рисовать тайлы.</p>
+ {gm&&<form className="toolbar" onSubmit={e=>{e.preventDefault();send({type:"token.create",sceneId:snapshot.scene.id,token:{name,x:0,y:0,owner,hidden,...(actorId?{actorId}:{})}});setName("")}}><input aria-label="Имя токена" value={name} onChange={e=>setName(e.target.value)} required maxLength={80}/><select aria-label="Владелец" value={owner} onChange={e=>setOwner(e.target.value as "gm"|"player")}><option value="player">Игрок</option><option value="gm">Мастер</option></select><label><input type="checkbox" checked={hidden} onChange={e=>setHidden(e.target.checked)}/> Скрытый</label><select aria-label="Связанный персонаж" value={actorId} onChange={e=>{setActorId(e.target.value);const c=snapshot.characters.find(c=>c.id===e.target.value);if(c){setName(c.name);setOwner(c.owner)}}}><option value="">Без чарника</option>{snapshot.characters.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><button>Добавить токен</button></form>}</section>
  <aside className="panel"><h2>Кубики</h2>{!display&&<><div className="toolbar"><label>Количество <input type="number" min={1} max={20} value={count} onChange={e=>setCount(Number(e.target.value))}/></label><label>Модификатор <input type="number" min={-100} max={100} value={modifier} onChange={e=>setModifier(Number(e.target.value))}/></label><label><input type="checkbox" checked={privateRoll} onChange={e=>setPrivateRoll(e.target.checked)}/> Скрытый</label></div><div className="toolbar">{([4,6,8,10,12,20,100] as const).map(sides=><button key={sides} onClick={()=>send({type:"dice.roll",sides,count,modifier,private:privateRoll})}>D{sides}</button>)}</div></>}
  {roll&&<Suspense fallback={<p>Результат: {roll.total}</p>}><DicePreview roll={roll}/></Suspense>}<ol className="rolls">{snapshot.rolls.slice(-12).reverse().map(r=><li key={r.id}>{r.by}: {r.values.length}d{r.sides} [{r.values.join(", ")}] {r.modifier>=0?"+":""}{r.modifier} = <strong>{r.total}</strong>{r.private?" 🔒":""}</li>)}</ol></aside>
  {!display&&<Characters characters={snapshot.characters} principal={principal} send={send}/>}
