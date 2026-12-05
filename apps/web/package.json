@@ -14,7 +14,8 @@
     "pixi.js": "^8.9.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "socket.io-client": "^4.8.1"
+    "socket.io-client": "^4.8.1",
+    "@loreforge/rules-dnd5e": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",

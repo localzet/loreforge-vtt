@@ -1,0 +1,29 @@
+import {useEffect,useState} from "react";
+import {abilityKeys,skillKeys} from "@loreforge/contracts";
+import type {Character,Command,Principal,SheetInput} from "@loreforge/contracts";
+import {abilityModifier,proficiencyBonus,skillModifier,saveModifier,pointBuyTotal} from "@loreforge/rules-dnd5e";
+type CharacterCommand=Extract<Command,{type:"character.create"|"character.update"}>;
+const blank=():SheetInput=>({name:"",ruleset:"dnd5e-2024",owner:"player",level:1,className:"",abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10},skills:{},savingThrows:[],hp:10,maxHp:10,armorClass:10,speed:30,inventory:[],spells:[],notes:""});
+const ru={str:"Сила",dex:"Ловкость",con:"Телосложение",int:"Интеллект",wis:"Мудрость",cha:"Харизма"};
+const sign=(n:number)=>n>=0?"+"+n:String(n);
+export function Characters({characters,principal,send}:{characters:Character[];principal:Principal;send:(c:Omit<Extract<CharacterCommand,{type:"character.create"}>,"id">|Omit<Extract<CharacterCommand,{type:"character.update"}>,"id">)=>void}){
+ const [id,setId]=useState(""),[sheet,setSheet]=useState<SheetInput>(blank),[revision,setRevision]=useState(0),[dirty,setDirty]=useState(false);
+ const current=characters.find(a=>a.id===id);
+ useEffect(()=>{if(current&&!dirty){const {id:_,revision,...data}=current;setSheet(data);setRevision(revision)}},[current,dirty]);
+ const select=(next:string)=>{setId(next);setDirty(false);const actor=characters.find(a=>a.id===next);if(actor){const {id:_,revision,...data}=actor;setSheet(data);setRevision(revision)}else{setSheet(blank());setRevision(0)}};
+ const edit=(patch:Partial<SheetInput>)=>{setSheet(s=>({...s,...patch}));setDirty(true)};
+ if(principal.role!=="gm"&&!characters.length)return <section className="panel"><h2>Чарники</h2><p>Мастер ещё не назначил персонажа.</p></section>;
+ const allowed=principal.role==="gm"||!!current;
+ let points:string;try{points=pointBuyTotal(Object.values(sheet.abilities))+" / 27"}catch{points="Вне Point Buy"}
+ return <section className="panel"><h2>Чарники D&D</h2><div className="toolbar"><select value={id} onChange={e=>select(e.target.value)}><option value="">{principal.role==="gm"?"Новый персонаж":"Выберите персонажа"}</option>{characters.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>{current&&current.revision!==revision&&dirty&&<button onClick={()=>select(id)}>Есть новая версия — загрузить</button>}</div>
+ {allowed&&<form onSubmit={e=>{e.preventDefault();if(id)send({type:"character.update",actorId:id,revision,sheet});else send({type:"character.create",sheet});setDirty(false)}}>
+ <div className="toolbar"><input placeholder="Имя" required value={sheet.name} maxLength={120} onChange={e=>edit({name:e.target.value})}/><input placeholder="Класс" value={sheet.className} onChange={e=>edit({className:e.target.value})}/><select value={sheet.ruleset} onChange={e=>edit({ruleset:e.target.value as SheetInput["ruleset"]})}><option value="dnd5e-2014">2014</option><option value="dnd5e-2024">2024</option></select>{principal.role==="gm"&&<select value={sheet.owner} onChange={e=>edit({owner:e.target.value as SheetInput["owner"]})}><option value="player">Игрок</option><option value="gm">Мастер</option></select>}</div>
+ <div className="toolbar"><label>Уровень <input required type="number" min={1} max={20} value={sheet.level} onChange={e=>edit({level:e.target.valueAsNumber||1})}/></label><span>Владение {sign(proficiencyBonus(Math.max(1,Math.min(20,sheet.level))))}</span><label>HP <input required type="number" min={0} max={sheet.maxHp} value={sheet.hp} onChange={e=>edit({hp:e.target.valueAsNumber||0})}/></label><label>Max HP <input required type="number" min={1} max={10000} value={sheet.maxHp} onChange={e=>edit({maxHp:e.target.valueAsNumber||1})}/></label><label>КД <input type="number" min={0} max={100} value={sheet.armorClass} onChange={e=>edit({armorClass:e.target.valueAsNumber||0})}/></label><label>Скорость <input type="number" min={0} max={500} value={sheet.speed} onChange={e=>edit({speed:e.target.valueAsNumber||0})}/></label></div>
+ <div className="toolbar">{abilityKeys.map(k=><label key={k}>{ru[k]} <input type="number" min={1} max={30} value={sheet.abilities[k]} onChange={e=>edit({abilities:{...sheet.abilities,[k]:Math.min(30,Math.max(1,e.target.valueAsNumber||1))}})}/>{sign(abilityModifier(sheet.abilities[k]))}</label>)}</div>
+ <div className="toolbar"><small>Point Buy: {points}</small><button type="button" onClick={()=>edit({abilities:{str:8,dex:8,con:8,int:8,wis:8,cha:8}})}>Сброс Point Buy</button></div>
+ <details><summary>Навыки и спасброски</summary>{skillKeys.map(k=><label className="skill" key={k}>{k} <select value={sheet.skills[k]??0} onChange={e=>edit({skills:{...sheet.skills,[k]:Number(e.target.value) as 0|1|2}})}><option value={0}>Нет</option><option value={1}>Владение</option><option value={2}>Экспертиза</option></select> {sign(skillModifier({...sheet,level:Math.max(1,Math.min(20,sheet.level))},k))}</label>)}{abilityKeys.map(k=><label className="skill" key={k}><input type="checkbox" checked={sheet.savingThrows.includes(k)} onChange={e=>edit({savingThrows:e.target.checked?[...sheet.savingThrows,k]:sheet.savingThrows.filter(x=>x!==k)})}/>{ru[k]} {sign(saveModifier({...sheet,level:Math.max(1,Math.min(20,sheet.level))},k))}</label>)}</details>
+ <label>Инвентарь (через точку с запятой)<input value={sheet.inventory.join("; ")} onChange={e=>edit({inventory:e.target.value.split(";").map(s=>s.trim()).filter(Boolean)})}/></label>
+ <label>Заклинания (через точку с запятой)<input value={sheet.spells.join("; ")} onChange={e=>edit({spells:e.target.value.split(";").map(s=>s.trim()).filter(Boolean)})}/></label>
+ <textarea placeholder="Заметки" value={sheet.notes} onChange={e=>edit({notes:e.target.value})}/><button>Сохранить</button></form>}
+ <p className="muted">Базовый чарник; классовая автоматизация и конструктор шаблонов в следующем этапе.</p></section>
+}

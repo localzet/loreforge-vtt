@@ -7,7 +7,7 @@ export class DomainError extends Error {
  constructor(public readonly status:number,message:string){super(message)}
 }
 const assertGM=(p:Principal)=>{if(p.role!=="gm") throw new DomainError(403,"GM only")};
-const empty=():Snapshot=>({sequence:0,tokens:[],tiles:[],rolls:[],entities:[],relations:[],drafts:[]});
+const empty=():Snapshot=>({sequence:0,tokens:[],characters:[],tiles:[],rolls:[],entities:[],relations:[],drafts:[]});
 export class Store {
  private db:DatabaseSync;
  constructor(path:string){
@@ -16,13 +16,16 @@ export class Store {
   this.db.prepare("INSERT OR IGNORE INTO state VALUES(1,?)").run(JSON.stringify(empty()));
  }
  close(){this.db.close()}
- private read():Snapshot {return JSON.parse(this.db.prepare("SELECT body FROM state WHERE id=1").get()!.body as string) as Snapshot}
+ private read():Snapshot {const state=JSON.parse(this.db.prepare("SELECT body FROM state WHERE id=1").get()!.body as string) as Snapshot;return {...state,characters:state.characters??[]}}
  snapshot(p:Principal):Snapshot {
   const s=this.read();
   if(p.role==="gm")return s;
   const entities=s.entities.filter(e=>e.visibility==="public");
   const visible=new Set(entities.map(e=>e.id));
-  return {...s,tokens:s.tokens.filter(t=>!t.hidden).map(t=>({...t})),rolls:s.rolls.filter(r=>!r.private||r.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&visible.has(r.from)&&visible.has(r.to)),drafts:[]};
+  const characters=p.role==="player"?s.characters.filter(c=>c.owner===p.id):[];
+  const ownActors=new Set(characters.map(c=>c.id));
+  const tokens=s.tokens.filter(t=>!t.hidden).map(t=>{const {actorId,...safe}=t;return actorId&&ownActors.has(actorId)?{...safe,actorId}:safe});
+  return {...s,characters,tokens,rolls:s.rolls.filter(r=>!r.private||r.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&visible.has(r.from)&&visible.has(r.to)),drafts:[]};
  }
  private save(s:Snapshot,principal:string,action:string){
   s.sequence++;
@@ -52,8 +55,20 @@ export class Store {
    }
    const s=this.read();let resourceId:string|undefined;
    switch(c.type){
+    case "character.create":
+     assertGM(p);if(s.characters.length>=500)throw new DomainError(409,"Character limit");
+     resourceId=randomUUID();s.characters.push({...c.sheet,id:resourceId,revision:0});break;
+    case "character.update":{
+     const actor=s.characters.find(a=>a.id===c.actorId);
+     if(!actor||(p.role!=="gm"&&(actor.owner!==p.id||c.sheet.owner!==p.id)))throw new DomainError(403,"Character unavailable");
+     if(actor.revision!==c.revision)throw new DomainError(409,"Stale character revision");
+     Object.assign(actor,c.sheet,{revision:actor.revision+1});resourceId=actor.id;
+     for(const t of s.tokens.filter(t=>t.actorId===actor.id)){if(t.owner!==actor.owner){t.owner=actor.owner;t.revision++}}
+     break;
+    }
     case "token.create":
      assertGM(p);if(s.tokens.length>=500)throw new DomainError(409,"Token limit");
+     if(c.token.actorId&&!s.characters.some(a=>a.id===c.token.actorId&&a.owner===c.token.owner))throw new DomainError(400,"Invalid character link");
      resourceId=randomUUID();s.tokens.push({...c.token,id:resourceId,revision:0});break;
     case "token.move":{
      const t=s.tokens.find(t=>t.id===c.tokenId);
