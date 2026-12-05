@@ -24,7 +24,16 @@ export type Wall=z.infer<typeof wallInput>&{id:string};
 export type Light=z.infer<typeof lightInput>&{id:string};
 export type SceneMeta={id:string;name:string;width:number;height:number;fog:boolean;visionRadius:number};
 export const tokenInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),owner:z.enum(["gm","player"]),hidden:z.boolean(),actorId:id.optional()}).strict();
+export const draftBundleNode=z.object({key:z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/),entity:entityInput,sheet:sheetInput.optional()}).strict();
+export const draftEndpoint=z.discriminatedUnion("type",[z.object({type:z.literal("existing"),id}).strict(),z.object({type:z.literal("new"),key:z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/)}).strict()]);
+export const draftBundleEdge=z.object({from:draftEndpoint,to:draftEndpoint,label:z.string().trim().min(1).max(80),visibility}).strict();
+export const draftBundleInput=z.object({title:z.string().trim().min(1).max(120),nodes:z.array(draftBundleNode).min(1).max(20),edges:z.array(draftBundleEdge).max(60)}).strict();
+export type DraftBundleInput=z.infer<typeof draftBundleInput>;
+export type DraftBundle=DraftBundleInput&{id:string;createdAt:string};
 export const commandSchema=z.discriminatedUnion("type",[
+ z.object({type:z.literal("bundle.approve"),id,bundleId:id}).strict(),
+ z.object({type:z.literal("bundle.discard"),id,bundleId:id}).strict(),
+
  z.object({type:z.literal("combat.setup"),id,sceneId:id,tokenIds:z.array(id).min(1).max(100)}).strict(),
  z.object({type:z.literal("combat.initiative"),id,sceneId:id,combatId:id,tokenId:id,value:z.number().int().min(-20).max(100).optional()}).strict(),
  z.object({type:z.literal("combat.begin"),id,sceneId:id,combatId:id}).strict(),
@@ -67,7 +76,7 @@ export type Draft={id:string;entity:EntityInput;createdAt:string};
 export type Combatant={tokenId:string;initiative:number|null};
 export type Combat={id:string;phase:"setup"|"active";round:number;turnTokenId:string|null;combatants:Combatant[]};
 export type SceneData={combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];explored:Cell[]};
-export type Snapshot={sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];entities:Entity[];relations:Relation[];drafts:Draft[]};
+export type Snapshot={sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[]};
 export type Receipt={ok:true;sequence:number;resourceId?:string};
 
 export const contentKinds=["spell","creature","item","class","species","background","feat","condition","rule"] as const;

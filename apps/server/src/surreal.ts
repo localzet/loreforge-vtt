@@ -1,7 +1,7 @@
 import {randomUUID} from "node:crypto";
 import {commandSchema,entityInput} from "@loreforge/contracts";
-import type {Principal,Snapshot,Receipt,EntityInput,Draft} from "@loreforge/contracts";
-import {DomainError,empty,project,applyCommand,commandHash,neighborhood,normalizeState} from "./domain.js";
+import type {Principal,Snapshot,Receipt,EntityInput,Draft,DraftBundleInput} from "@loreforge/contracts";
+import {DomainError,empty,project,applyCommand,commandHash,neighborhood,normalizeState,addBundle} from "./domain.js";
 import type {Storage,RoomState} from "./domain.js";
 
 type Config={url:string;username:string;password:string;namespace?:string;database?:string};
@@ -60,7 +60,7 @@ export class SurrealStore implements Storage{
    for(let attempt=0;attempt<3;attempt++){
     const old=await this.receipt(p,c.id);
     if(old){if(old.hash!==hash)throw new DomainError(409,"Command ID reused");return JSON.parse(old.body) as Receipt}
-    const s=await this.read();const before=s.sequence;const resourceId=applyCommand(s,p,c);
+    const s=await this.read();const before=s.sequence;const oldEntities=new Set(s.entities.map(e=>e.id)),oldRelations=new Set(s.relations.map(r=>r.id));const resourceId=applyCommand(s,p,c);
     const result:Receipt={ok:true,sequence:before+1,...(resourceId?{resourceId}:{})};
     let sql="CREATE type::record('receipt',$key) SET hash=$hash,body=$receipt;";
     const vars:Record<string,unknown>={key:p.id+"_"+c.id,hash,receipt:JSON.stringify(result)};
@@ -73,6 +73,19 @@ export class SurrealStore implements Storage{
      sql+=" LET $from=type::record('world_entity',$fromId); LET $to=type::record('world_entity',$toId); RELATE $from->world_relation->$to SET uid=$edgeId,label=$label,visibility=$visibility;";
      Object.assign(vars,{fromId:r.from,toId:r.to,edgeId:r.id,label:r.label,visibility:r.visibility});
     }
+    if(c.type==="bundle.approve"){
+     let i=0;
+     for(const e of s.entities.filter(e=>!oldEntities.has(e.id))){
+      const {id,...entity}=e;const k=i++;sql+=" CREATE type::record('world_entity',$bundleId"+k+") CONTENT $bundleEntity"+k+";";
+      vars["bundleId"+k]=id;vars["bundleEntity"+k]={uid:id,...entity};
+     }
+     i=0;
+     for(const r of s.relations.filter(r=>!oldRelations.has(r.id))){
+      const k=i++;
+      sql+=" LET $bf"+k+"=type::record('world_entity',$bfrom"+k+"); LET $bt"+k+"=type::record('world_entity',$bto"+k+"); RELATE $bf"+k+"->world_relation->$bt"+k+" SET uid=$buid"+k+",label=$blabel"+k+",visibility=$bvis"+k+";";
+      vars["bfrom"+k]=r.from;vars["bto"+k]=r.to;vars["buid"+k]=r.id;vars["blabel"+k]=r.label;vars["bvis"+k]=r.visibility;
+     }
+    }
     try{await this.commit(s,p.id,c.type,sql,vars);return result}
     catch(e){
      const latest=await this.readRecord();if(latest?.sequence===before)throw e;
@@ -80,6 +93,9 @@ export class SurrealStore implements Storage{
    }
    throw new DomainError(409,"Concurrent update; retry command");
   });
+ }
+ async createBundle(input:DraftBundleInput){
+  return this.serialized(async()=>{const s=await this.read();const b=addBundle(s,input);await this.commit(s,"mcp","bundle.create");return b});
  }
  async createDraft(input:EntityInput):Promise<Draft>{
   const entity=entityInput.parse(input);

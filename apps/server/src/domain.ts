@@ -1,15 +1,16 @@
 import {randomUUID,randomInt,createHash} from "node:crypto";
+import {draftBundleInput} from "@loreforge/contracts";
 import {key,inBounds,findPath,visibleCells,knownWall} from "@loreforge/geometry";
-import type {Principal,Snapshot,Command,Receipt,EntityInput,Draft,Entity,Relation,SceneData,SceneMeta,Cell,Combat} from "@loreforge/contracts";
+import type {Principal,Snapshot,Command,Receipt,EntityInput,Draft,Entity,Relation,SceneData,SceneMeta,Cell,Combat,DraftBundle,DraftBundleInput} from "@loreforge/contracts";
 export class DomainError extends Error {constructor(public readonly status:number,message:string){super(message)}}
 const assertGM=(p:Principal)=>{if(p.role!=="gm")throw new DomainError(403,"GM only")};
 const initialScene:SceneMeta={id:"00000000-0000-4000-8000-000000000001",name:"Первая сцена",width:20,height:14,fog:false,visionRadius:8};
 const fresh=(scene:SceneMeta):SceneData=>({scene,combat:null,tokens:[],tiles:[],walls:[],lights:[],explored:[]});
 type MapHistory=Pick<SceneData,"scene"|"tiles"|"walls"|"lights"|"explored">;
 export type RoomState=Omit<Snapshot,"scenes"|"visible">&{archives:SceneData[];history:MapHistory[]};
-export const empty=():RoomState=>({sequence:0,...fresh({...initialScene}),characters:[],rolls:[],entities:[],relations:[],drafts:[],archives:[],history:[]});
+export const empty=():RoomState=>({sequence:0,...fresh({...initialScene}),characters:[],rolls:[],entities:[],relations:[],drafts:[],bundles:[],archives:[],history:[]});
 export function normalizeState(raw:unknown):RoomState{
- const s=raw as Partial<RoomState>;return {...empty(),...s,scene:s.scene??{...initialScene},characters:s.characters??[],walls:s.walls??[],lights:s.lights??[],explored:s.explored??[],combat:s.combat??null,archives:(s.archives??[]).map(a=>({...a,combat:a.combat??null})),history:s.history??[]};
+ const s=raw as Partial<RoomState>;return {...empty(),...s,scene:s.scene??{...initialScene},characters:s.characters??[],walls:s.walls??[],lights:s.lights??[],explored:s.explored??[],combat:s.combat??null,bundles:s.bundles??[],archives:(s.archives??[]).map(a=>({...a,combat:a.combat??null})),history:s.history??[]};
 }
 const current=(s:RoomState):SceneData=>({scene:s.scene,combat:s.combat,tokens:s.tokens,tiles:s.tiles,walls:s.walls,lights:s.lights,explored:s.explored});
 const remember=(s:RoomState)=>{s.history.push(structuredClone({scene:s.scene,tiles:s.tiles,walls:s.walls,lights:s.lights,explored:s.explored}));s.history=s.history.slice(-25)};
@@ -29,7 +30,7 @@ export function project(s:RoomState,p:Principal):Snapshot{
  const tokens=s.tokens.filter(t=>!t.hidden&&(!s.scene.fog||visibleKeys.has(key(t)))).map(t=>{const {actorId,...safe}=t;return actorId&&ownActors.has(actorId)?{...safe,actorId}:safe});
  const tokenIds=new Set(tokens.map(t=>t.id));
  const combat=s.combat?{...s.combat,turnTokenId:s.combat.turnTokenId&&tokenIds.has(s.combat.turnTokenId)?s.combat.turnTokenId:null,combatants:s.combat.combatants.filter(a=>tokenIds.has(a.tokenId))}:null;
- return {...view,combat,scenes:[view.scene],visible,characters,tokens,tiles:s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>exploredKeys.has(key(l))):s.lights,rolls:s.rolls.filter(r=>!r.private||r.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[]};
+ return {...view,combat,scenes:[view.scene],visible,characters,tokens,tiles:s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>exploredKeys.has(key(l))):s.lights,rolls:s.rolls.filter(r=>!r.private||r.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[]};
 }
 export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined{
  if(p.role==="display")throw new DomainError(403,"Display is read only");
@@ -37,6 +38,19 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
  if("sceneId" in c&&c.type!=="scene.activate"&&c.sceneId&&c.sceneId!==s.scene.id)throw new DomainError(409,"Scene changed");
    const getCombat=(id:string):Combat=>{if(!s.combat||s.combat.id!==id)throw new DomainError(409,"Combat changed");return s.combat};
    switch(c.type){
+    case "bundle.approve":{
+     assertGM(p);const b=s.bundles.find(b=>b.id===c.bundleId);if(!b)throw new DomainError(404,"Bundle not found");
+     validateBundle(s,b);
+     if(s.entities.length+b.nodes.length>5000||s.relations.length+b.edges.length>10000||s.characters.length+b.nodes.filter(n=>n.sheet).length>500)throw new DomainError(409,"World limit");
+     const ids=new Map<string,string>();
+     for(const n of b.nodes){const id=randomUUID();ids.set(n.key,id);s.entities.push({...n.entity,id});
+      if(n.sheet)s.characters.push({...n.sheet,id,revision:0})}
+     const resolve=(e:DraftBundleInput["edges"][number]["from"])=>e.type==="existing"?e.id:ids.get(e.key)!;
+     for(const e of b.edges)s.relations.push({id:randomUUID(),from:resolve(e.from),to:resolve(e.to),label:e.label,visibility:e.visibility});
+     s.bundles=s.bundles.filter(b=>b.id!==c.bundleId);resourceId=c.bundleId;break;
+    }
+    case "bundle.discard":
+     assertGM(p);if(!s.bundles.some(b=>b.id===c.bundleId))throw new DomainError(404,"Bundle not found");s.bundles=s.bundles.filter(b=>b.id!==c.bundleId);break;
     case "combat.setup":{
      assertGM(p);if(s.combat)throw new DomainError(409,"Combat already exists");
      const ids=[...new Set(c.tokenIds)];if(ids.some(id=>!s.tokens.some(t=>t.id===id)))throw new DomainError(404,"Unknown combatant");
@@ -170,7 +184,21 @@ export function neighborhood(s:RoomState,p:Principal,uid:string,native?:Set<stri
  const ids=new Set([uid,...relations.map(r=>r.to)]);
  return {entities:view.entities.filter(e=>ids.has(e.id)),relations};
 }
+export function validateBundle(s:RoomState,b:DraftBundleInput){
+ const keys=new Set(b.nodes.map(n=>n.key));
+ if(keys.size!==b.nodes.length)throw new DomainError(400,"Duplicate node key");
+ for(const n of b.nodes)if(n.sheet&&(!["character","npc"].includes(n.entity.kind)||n.sheet.name!==n.entity.name))throw new DomainError(400,"Sheet must match NPC or character name");
+ for(const e of b.edges)for(const endpoint of [e.from,e.to]){
+  if(endpoint.type==="new"?!keys.has(endpoint.key):!s.entities.some(n=>n.id===endpoint.id))throw new DomainError(400,"Unknown relation endpoint");
+ }
+}
+export function addBundle(s:RoomState,input:DraftBundleInput):DraftBundle{
+ const b=draftBundleInput.parse(input);validateBundle(s,b);
+ if(s.bundles.length>=20)throw new DomainError(409,"Bundle limit reached");
+ const draft={...b,id:randomUUID(),createdAt:new Date().toISOString()};s.bundles.push(draft);return draft;
+}
 export interface Storage{
+ createBundle(input:DraftBundleInput):DraftBundle|Promise<DraftBundle>;
  snapshot(p:Principal):Snapshot|Promise<Snapshot>;
  command(p:Principal,raw:unknown):Receipt|Promise<Receipt>;
  createDraft(input:EntityInput):Draft|Promise<Draft>;

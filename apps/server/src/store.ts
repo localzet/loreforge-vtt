@@ -1,9 +1,9 @@
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
-import {DomainError,empty,project,applyCommand,commandHash,neighborhood,normalizeState} from "./domain.js";
+import {DomainError,empty,project,applyCommand,commandHash,neighborhood,normalizeState,addBundle} from "./domain.js";
 export {DomainError} from "./domain.js";
 import { commandSchema, entityInput } from "@loreforge/contracts";
-import type { Principal, Snapshot, Receipt, EntityInput } from "@loreforge/contracts";
+import type { Principal, Snapshot, Receipt, EntityInput, DraftBundleInput } from "@loreforge/contracts";
 
 export class Store {
  private db:DatabaseSync;
@@ -23,6 +23,11 @@ export class Store {
   s.sequence++;
   this.db.prepare("UPDATE state SET body=? WHERE id=1").run(JSON.stringify(s));
   this.db.prepare("INSERT INTO audit VALUES(?,?,?,?)").run(s.sequence,principal,action,new Date().toISOString());
+ }
+ createBundle(input:DraftBundleInput){
+  this.db.exec("BEGIN IMMEDIATE");
+  try{const s=this.read();const b=addBundle(s,input);this.save(s,"mcp","bundle.create");this.db.exec("COMMIT");return b}
+  catch(e){this.db.exec("ROLLBACK");throw e}
  }
  createDraft(input:EntityInput){
   const entity=entityInput.parse(input);
