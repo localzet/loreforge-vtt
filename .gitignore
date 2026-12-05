@@ -7,3 +7,7 @@ coverage/
 *.log
 .DS_Store
 .local/
+
+backups/
+apps/web/test-results/
+apps/web/playwright-report/

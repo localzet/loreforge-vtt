@@ -29,6 +29,7 @@ jobs:
           echo LOREFORGE_LOCK_BEGIN
           cat pnpm-lock.yaml
           echo LOREFORGE_LOCK_END
+      - run: bash -n scripts/generate-env.sh scripts/backup.sh scripts/restore.sh
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build

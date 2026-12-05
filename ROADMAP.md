@@ -1,9 +1,39 @@
 # Roadmap
-- [ ] Phase 0: monorepo, contracts, domain boundaries, ADRs, database/dice prototypes, CI and deployment skeleton.
-- [ ] Phase 1: authenticated GM/player/display, persistent scene, token permissions, reconnect/replay, server dice with matching Babylon animation, MCP read and draft/commit world entities.
-- [ ] Phase 2: Map Studio, walls, doors, lighting, fog, geometry, imports/exports, layers and editors.
-- [ ] Phase 3: Character Studio, sheet builder, D&D 2014/2024 rules, compendium, combat, GM tools and Rules Studio.
-- [ ] Phase 4: World graph, deities/pantheons, factions, lore import, quests, timeline, journals, expanded MCP.
-- [ ] Phase 5: multimedia, plugins, PWA/static mode, advanced generators and optional 3D scenes.
 
-Acceptance for first playable slice: two browsers with different roles join same campaign; remote player moves only owned token; both see authorized state and matching dice outcome; refresh/reconnect restores state without duplicate effects; hidden GM data never reaches player; GM can create and approve an NPC via MCP; integration tests and backup/restore instructions exist.
+The original product scope is retained. The branch is a foundation preview, not feature parity with existing mature VTTs.
+
+## Phase 0 — foundation
+- [x] TypeScript monorepo, typed contracts, domain and storage boundaries.
+- [x] SQLite transactional storage and SurrealDB native graph prototype.
+- [x] Numbered polyhedral geometry and server-authoritative RNG.
+- [x] CI, Docker, Traefik configuration.
+- [ ] Lockfile, dependency audit, final database ADR and production storage schema.
+
+## Phase 1 — playable core
+- [x] Single GM/player/display bearer identities; separate MCP credential.
+- [x] Persistent scenes, movement permissions, reconnect snapshots, duplicate-command receipts.
+- [x] Basic sheets and token associations; initiative and rounds.
+- [x] MCP world search, graph neighbors, single/bundle proposals with human approval.
+- [x] Container smoke check.
+- [ ] Individual accounts, invite/revocation, multi-campaign isolation, richer ACL, append-only event replay, reconnection/resend UX, browser coverage and accessibility.
+
+## Phase 2 — Map Studio
+- [x] Multiple scenes, terrain editing, walls/doors, path validation, fog/LOS, visual lights, map undo, drag and zoom.
+- [ ] Asset uploads, tile/object palette, layers, background cropping and calibration, grid variants, portable map import/export, advanced vision/darkvision, dynamic lighting/shadows, measurement and templates, animated movement.
+
+## Phase 3 — Character / Rules Studio
+- [x] Typed D&D 2014/2024 sheets, ability modifiers, skills, saves, point buy, HP, initiative.
+- [x] Starter compendium, license-aware Open5e import utility, encounter budget and probability.
+- [ ] Full SRD import verification and translations, class/level/spell slots, actions, conditions/effects, attacks and damage automation, rest/resources, inventory equipment, custom sheet templates and rule editor.
+
+## Phase 4 — World Studio
+- [x] Typed world nodes incl. pantheon/deity/faction/quest; directed graph and native neighbors.
+- [x] MCP bundles with links, optional character sheets and atomic GM approval.
+- [ ] Editable/versioned lore, search improvements, journals, timeline, quest flow, document import/export, typed domain-specific MCP tools, scoped tokens and OAuth.
+
+## Phase 5 — expansion and release
+- [ ] Multimedia, plugins, PWA/static mode, advanced generators, optional 3D scenes.
+- [ ] Security audit, recovery drills, production deployment and monitored release.
+
+## Acceptance
+Two independent browsers join the same room; player moves only owned token; both see authorized state and matching dice outcome; reconnect restores state; no hidden GM data in player payloads; Codex can create a reviewed lore bundle; integration and backup/restore are verified. Full production release additionally requires account/campaign isolation, data migration, threat review and operational readiness.

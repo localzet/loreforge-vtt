@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Cold backup; does not archive environment secrets or remove volumes.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+mode=${1:-local}
+case "$mode" in
+ local) compose=(docker compose -f compose.local.yaml); services=(loreforge);;
+ proxy) compose=(docker compose -f compose.yaml); services=(loreforge);;
+ graph) compose=(docker compose -f compose.yaml -f compose.graph.yaml); services=(loreforge surreal);;
+ *) echo "Usage: bash scripts/backup.sh local|proxy|graph [backup-directory]" >&2; exit 2;;
+esac
+out=${2:-./backups}
+mkdir -p "$out"; out=$(cd "$out" && pwd)
+target=$(mktemp -d "$out/loreforge-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")
+volumes=()
+for service in "${services[@]}"; do
+ cid=$("${compose[@]}" ps -q "$service")
+ [[ -n "$cid" ]] || { echo "Service $service must be running" >&2; exit 1; }
+ vol=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' "$cid")
+ [[ -n "$vol" ]] || { echo "Missing named /data volume for $service" >&2; exit 1; }
+ volumes+=("$vol")
+done
+docker pull alpine:3.22 >/dev/null
+restart=0
+trap 'if [[ "$restart" == 1 ]]; then "${compose[@]}" start "${services[@]}" >&2 || true; fi' EXIT
+restart=1
+"${compose[@]}" stop "${services[@]}"
+for i in "${!services[@]}"; do
+ service=${services[$i]}; vol=${volumes[$i]}
+ docker run --rm -v "$vol:/source:ro" -v "$target:/backup" alpine:3.22 tar -czf "/backup/$service.tar.gz" -C /source .
+done
+printf '%s\n' "$mode" > "$target/mode"
+(cd "$target" && sha256sum ./*.tar.gz mode > SHA256SUMS)
+chmod -R go-rwx "$target"
+"${compose[@]}" start "${services[@]}"
+restart=0
+echo "Backup: $target (contains private GM data; store securely)"
