@@ -28,7 +28,7 @@ restart=1
 "${compose[@]}" stop "${services[@]}"
 for i in "${!services[@]}"; do
  service=${services[$i]}; vol=${volumes[$i]}
- docker run --rm -v "$vol:/source:ro" -v "$target:/backup" alpine:3.22 tar -czf "/backup/$service.tar.gz" -C /source .
+ docker run --rm -v "$vol:/source:ro" -v "$target:/backup" alpine:3.22 sh -c 'umask 077; tar -czf "$1" -C /source .; chown "$2:$3" "$1"' sh "/backup/$service.tar.gz" "$(id -u)" "$(id -g)"
 done
 printf '%s\n' "$mode" > "$target/mode"
 (cd "$target" && sha256sum ./*.tar.gz mode > SHA256SUMS)

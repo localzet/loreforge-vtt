@@ -33,4 +33,4 @@ No multi-user accounts or multi-campaign isolation; the player token is a single
 - [Roadmap](ROADMAP.md)
 - [Architecture](docs/architecture/OVERVIEW.md)
 
-Local source development: Node 22.13+, corepack enable, pnpm install --no-frozen-lockfile, pnpm typecheck, pnpm test, pnpm build. Export the four independent secrets and VTT_PUBLIC_URL=http://localhost:5173 before pnpm dev.
+Local source development: Node 22.13+, corepack enable, pnpm install --frozen-lockfile, pnpm typecheck, pnpm test, pnpm build. Export the four independent secrets and VTT_PUBLIC_URL=http://localhost:5173 before pnpm dev.

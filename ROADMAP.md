@@ -7,7 +7,8 @@ The original product scope is retained. The branch is a foundation preview, not 
 - [x] SQLite transactional storage and SurrealDB native graph prototype.
 - [x] Numbered polyhedral geometry and server-authoritative RNG.
 - [x] CI, Docker, Traefik configuration.
-- [ ] Lockfile, dependency audit, final database ADR and production storage schema.
+- [x] Generated pnpm lockfile.
+- [ ] Dependency audit, final database ADR and production storage schema.
 
 ## Phase 1 — playable core
 - [x] Single GM/player/display bearer identities; separate MCP credential.

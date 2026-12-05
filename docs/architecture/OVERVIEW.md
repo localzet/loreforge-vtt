@@ -1,5 +1,5 @@
 # Architecture v3
-Status: agreed direction; library compatibility and implementation not yet tested.
+Status: target architecture. The implemented foundation preview is tracked in README.md and ROADMAP.md; only the named CI-tested slices are verified. No production deployment.
 
 ## Product
 Map Studio: square/hex/gridless, layers, terrain/brushes/tiles, walls/doors, levels, objects, dynamic lighting, visibility and fog, triggers, undo/redo, procedural generators, UVTT/Tiled import and portable export.

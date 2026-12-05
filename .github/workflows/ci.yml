@@ -23,13 +23,8 @@ jobs:
         with:
           node-version: '22'
       - run: corepack enable
-      - run: pnpm install --no-frozen-lockfile
-      - name: Record dependency lockfile
-        run: |
-          echo LOREFORGE_LOCK_BEGIN
-          cat pnpm-lock.yaml
-          echo LOREFORGE_LOCK_END
-      - run: bash -n scripts/generate-env.sh scripts/backup.sh scripts/restore.sh
+      - run: pnpm install --frozen-lockfile
+      - run: for script in scripts/*.sh; do bash -n "$script"; done
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
@@ -45,6 +40,25 @@ jobs:
           curl -fsS http://127.0.0.1:3100/ | grep -q Loreforge
           curl -fsS -H 'Authorization: Bearer gm-ci-token-000000000000000000000001' http://127.0.0.1:3100/api/v1/session | grep -q snapshot
           pnpm --filter @loreforge/web test:e2e
+      - name: Cold backup and recovery
+        env:
+          COMPOSE_PROJECT_NAME: loreforge-backup-ci
+        run: |
+          bash scripts/generate-env.sh
+          set -a; source .env; set +a
+          image=$(docker compose -f compose.local.yaml config --images)
+          docker tag loreforge-ci "$image"
+          trap 'docker rm -f loreforge-recovery-ci >/dev/null 2>&1 || true; docker compose -f compose.local.yaml down -v; docker volume rm loreforge-recovery-ci-data >/dev/null 2>&1 || true; rm -f .env' EXIT
+          docker compose -f compose.local.yaml up -d --no-build
+          for i in $(seq 1 30); do curl -fsS http://localhost:3000/health && break; sleep 1; done
+          curl -fsS http://localhost:3000/health
+          curl -fsS -X POST -H "Authorization: Bearer $GM_TOKEN" -H 'Content-Type: application/json' --data '{"id":"00000000-0000-4000-8000-000000000022","type":"world.create","entity":{"kind":"lore","name":"Recovery marker","description":"test only","visibility":"gm"}}' http://localhost:3000/api/v1/commands
+          bash scripts/backup.sh local "$RUNNER_TEMP/loreforge-backup-ci"
+          backup=$(find "$RUNNER_TEMP/loreforge-backup-ci" -mindepth 1 -maxdepth 1 -type d -print -quit)
+          bash scripts/restore.sh "$backup" loreforge-recovery-ci-data
+          docker run -d --name loreforge-recovery-ci -p 127.0.0.1:3101:3000 -v loreforge-recovery-ci-data:/data -e GM_TOKEN -e PLAYER_TOKEN -e DISPLAY_TOKEN -e LOREFORGE_MCP_TOKEN -e VTT_PUBLIC_URL=http://127.0.0.1:3101 loreforge-ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3101/health && break; sleep 1; done
+          curl -fsS -H "Authorization: Bearer $GM_TOKEN" http://127.0.0.1:3101/api/v1/session | grep -q 'Recovery marker'
       - name: Native graph database integration
         env:
           SURREAL_TEST_PASS: loreforge-ci-test-secret-not-for-production
