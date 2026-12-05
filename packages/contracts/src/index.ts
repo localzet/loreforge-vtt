@@ -39,3 +39,9 @@ export type Roll={id:string;by:string;sides:number;values:number[];modifier:numb
 export type Draft={id:string;entity:EntityInput;createdAt:string};
 export type Snapshot={sequence:number;tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];entities:Entity[];relations:Relation[];drafts:Draft[]};
 export type Receipt={ok:true;sequence:number;resourceId?:string};
+
+export const contentKinds=["spell","creature","item","class","species","background","feat","condition","rule"] as const;
+export type ContentKind=typeof contentKinds[number];
+export const compendiumEntrySchema=z.object({id:z.string().min(1).max(300),kind:z.enum(contentKinds),edition:z.enum(["dnd5e-2014","dnd5e-2024"]),name:z.string().min(1).max(300),nameRu:z.string().max(300).optional(),description:z.string().max(100000),source:z.object({document:z.string().min(1).max(300),url:z.string().url(),license:z.literal("CC-BY-4.0"),attribution:z.string().min(1).max(3000)}).strict(),data:z.record(z.unknown())}).strict();
+export type CompendiumEntry=z.infer<typeof compendiumEntrySchema>;
+export const compendiumPackSchema=z.object({version:z.literal(1),entries:z.array(compendiumEntrySchema).max(30000)}).strict();

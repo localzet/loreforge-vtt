@@ -15,7 +15,8 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "socket.io-client": "^4.8.1",
-    "@loreforge/rules-dnd5e": "workspace:*"
+    "@loreforge/rules-dnd5e": "workspace:*",
+    "cytoscape": "^3.32.0"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",
@@ -24,6 +25,7 @@
     "typescript": "^5.8.3",
     "vite": "^6.3.0",
     "tsx": "^4.19.4",
-    "@types/node": "^22.15.0"
+    "@types/node": "^22.15.0",
+    "@types/cytoscape": "^3.21.9"
   }
 }
