@@ -1,0 +1,53 @@
+import {createRoot} from "react-dom/client";
+import {useEffect,useState,lazy,Suspense} from "react";
+import {io} from "socket.io-client";
+import type {Socket} from "socket.io-client";
+import type {Command,Principal,Snapshot,Token,EntityInput,Receipt} from "@loreforge/contracts";
+import {Board} from "./Board";
+import "./style.css";
+const DicePreview=lazy(()=>import("./DicePreview"));
+type WithoutId<T>=T extends unknown?Omit<T,"id">:never;
+type Intent=WithoutId<Command>;
+type Failure={ok:false;error:string};
+const kinds=["npc","character","deity","pantheon","faction","location","quest","event","item","lore"] as const;
+function App(){
+ const [token,setToken]=useState(""),[principal,setPrincipal]=useState<Principal|null>(null),[snapshot,setSnapshot]=useState<Snapshot|null>(null),[socket,setSocket]=useState<Socket|null>(null),[connected,setConnected]=useState(false),[error,setError]=useState(""),[selected,setSelected]=useState<string|null>(null);
+ const [mode,setMode]=useState<"move"|"stone"|"grass"|"water"|"wall"|"empty">("move"),[name,setName]=useState(""),[owner,setOwner]=useState<"gm"|"player">("player"),[hidden,setHidden]=useState(false);
+ const [count,setCount]=useState(1),[modifier,setModifier]=useState(0),[privateRoll,setPrivateRoll]=useState(false);
+ const [entity,setEntity]=useState<EntityInput>({kind:"npc",name:"",description:"",visibility:"gm"}),[from,setFrom]=useState(""),[to,setTo]=useState(""),[label,setLabel]=useState("");
+ const gm=principal?.role==="gm",display=principal?.role==="display";
+ useEffect(()=>()=>{socket?.disconnect()},[socket]);
+ async function login(){
+  setError("");
+  try{
+   const res=await fetch("/api/v1/session",{headers:{Authorization:"Bearer "+token}});
+   if(!res.ok)throw Error("Вход не выполнен");
+   const data=await res.json() as {principal:Principal;snapshot:Snapshot};setPrincipal(data.principal);setSnapshot(data.snapshot);
+   const s=io({auth:{token},autoConnect:false});
+   s.on("snapshot",(next:Snapshot)=>setSnapshot(old=>!old||next.sequence>=old.sequence?next:old));
+   s.on("connect",()=>{setConnected(true);setError("")});s.on("disconnect",()=>setConnected(false));s.on("connect_error",()=>{setConnected(false);setError("Нет соединения с сервером")});setSocket(s);s.connect();setToken("");
+  }catch(e){setError((e as Error).message)}
+ }
+ function send(intent:Intent){
+  if(!socket?.connected){setError("Нет соединения");return}
+  setError("");socket.timeout(5000).emit("command",{...intent,id:crypto.randomUUID()},(err:Error|null,receipt:Receipt|Failure)=>{if(err)setError("Нет подтверждения; проверьте состояние перед повтором");else if(!receipt.ok)setError(receipt.error)});
+ }
+ function cell(x:number,y:number){
+  if(gm&&mode!=="move"){send({type:"tile.paint",x,y,terrain:mode});return}
+  const t=snapshot?.tokens.find(t=>t.id===selected);if(t)send({type:"token.move",tokenId:t.id,revision:t.revision,x,y});
+ }
+ function pick(t:Token){if(!display&&(gm||t.owner===principal?.id))setSelected(t.id)}
+ if(!principal||!snapshot)return <main className="login"><h1>Loreforge <span>VTT</span></h1><p>Войдите с токеном администратора.</p><form onSubmit={e=>{e.preventDefault();void login()}}><input type="password" autoComplete="off" aria-label="Токен доступа" value={token} onChange={e=>setToken(e.target.value)} required/><button>Войти</button></form>{error&&<p role="alert">{error}</p>}</main>;
+ const roll=snapshot.rolls.at(-1);
+ return <><header><h1>Loreforge <span>VTT</span></h1><small>{principal.role} · {connected?"Онлайн":"Отключено"} · rev {snapshot.sequence}</small><button onClick={()=>{socket?.disconnect();setSocket(null);setPrincipal(null);setSnapshot(null);setSelected(null);setConnected(false)}}>Выйти</button></header>{error&&<p className="error" role="alert">{error}</p>}
+ <main className={display?"layout display":"layout"}><section className="panel tabletop"><h2>Игровой стол</h2>{gm&&<div className="toolbar">{(["move","stone","grass","water","wall","empty"] as const).map(m=><button key={m} className={m===mode?"active":""} onClick={()=>setMode(m)}>{{move:"Токены",stone:"Камень",grass:"Трава",water:"Вода",wall:"Стена",empty:"Ластик"}[m]}</button>)}</div>}<Board snapshot={snapshot} selected={selected} onCell={display?()=>{}:cell} onToken={pick}/><p className="muted">Выберите свой токен, затем клетку назначения. Мастер может рисовать тайлы.</p>
+ {gm&&<form className="toolbar" onSubmit={e=>{e.preventDefault();send({type:"token.create",token:{name,x:0,y:0,owner,hidden}});setName("")}}><input aria-label="Имя токена" value={name} onChange={e=>setName(e.target.value)} required maxLength={80}/><select aria-label="Владелец" value={owner} onChange={e=>setOwner(e.target.value as "gm"|"player")}><option value="player">Игрок</option><option value="gm">Мастер</option></select><label><input type="checkbox" checked={hidden} onChange={e=>setHidden(e.target.checked)}/> Скрытый</label><button>Добавить токен</button></form>}</section>
+ <aside className="panel"><h2>Кубики</h2>{!display&&<><div className="toolbar"><label>Количество <input type="number" min={1} max={20} value={count} onChange={e=>setCount(Number(e.target.value))}/></label><label>Модификатор <input type="number" min={-100} max={100} value={modifier} onChange={e=>setModifier(Number(e.target.value))}/></label><label><input type="checkbox" checked={privateRoll} onChange={e=>setPrivateRoll(e.target.checked)}/> Скрытый</label></div><div className="toolbar">{([4,6,8,10,12,20,100] as const).map(sides=><button key={sides} onClick={()=>send({type:"dice.roll",sides,count,modifier,private:privateRoll})}>D{sides}</button>)}</div></>}
+ {roll&&<Suspense fallback={<p>Результат: {roll.total}</p>}><DicePreview roll={roll}/></Suspense>}<ol className="rolls">{snapshot.rolls.slice(-12).reverse().map(r=><li key={r.id}>{r.by}: {r.values.length}d{r.sides} [{r.values.join(", ")}] {r.modifier>=0?"+":""}{r.modifier} = <strong>{r.total}</strong>{r.private?" 🔒":""}</li>)}</ol></aside>
+ {!display&&<section className="panel world"><h2>Мир и связи</h2>{gm&&<form onSubmit={e=>{e.preventDefault();send({type:"world.create",entity});setEntity({...entity,name:"",description:""})}}><div className="toolbar"><select value={entity.kind} onChange={e=>setEntity({...entity,kind:e.target.value as EntityInput["kind"]})}>{kinds.map(k=><option key={k}>{k}</option>)}</select><input placeholder="Название" required maxLength={120} value={entity.name} onChange={e=>setEntity({...entity,name:e.target.value})}/><select value={entity.visibility} onChange={e=>setEntity({...entity,visibility:e.target.value as EntityInput["visibility"]})}><option value="gm">Тайна GM</option><option value="public">Публичное</option></select><button>Создать</button></div><textarea placeholder="Описание" maxLength={12000} value={entity.description} onChange={e=>setEntity({...entity,description:e.target.value})}/></form>}
+ <div className="entity-list">{snapshot.entities.map(e=><article key={e.id}><small>{e.kind} · {e.visibility}</small><h3>{e.name}</h3><p>{e.description}</p></article>)}</div>
+ {gm&&<form className="toolbar" onSubmit={e=>{e.preventDefault();send({type:"world.link",relation:{from,to,label,visibility:"gm"}});setLabel("")}}><select required value={from} onChange={e=>setFrom(e.target.value)}><option value="">От</option>{snapshot.entities.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select><select required value={to} onChange={e=>setTo(e.target.value)}><option value="">К</option>{snapshot.entities.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select><input placeholder="Связь" required maxLength={80} value={label} onChange={e=>setLabel(e.target.value)}/><button>Связать</button></form>}
+ <ul>{snapshot.relations.map(r=><li key={r.id}>{snapshot.entities.find(e=>e.id===r.from)?.name} → {r.label} → {snapshot.entities.find(e=>e.id===r.to)?.name}</li>)}</ul></section>}
+ {gm&&<section className="panel"><h2>Черновики Codex</h2>{snapshot.drafts.length===0&&<p className="muted">Нет черновиков</p>}{snapshot.drafts.map(d=><article key={d.id}><small>{d.entity.kind} · {d.entity.visibility}</small><h3>{d.entity.name}</h3><p>{d.entity.description}</p><div className="toolbar"><button onClick={()=>send({type:"draft.approve",draftId:d.id})}>Утвердить</button><button onClick={()=>send({type:"draft.discard",draftId:d.id})}>Отклонить</button></div></article>)}</section>}</main></>
+}
+createRoot(document.getElementById("root")!).render(<App/>);
