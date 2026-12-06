@@ -1,9 +1,9 @@
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
-import {DomainError,empty,project,applyCommand,commandHash,neighborhood,normalizeState,addBundle} from "./domain.js";
+import {DomainError,empty,project,applyCommand,commandHash,neighborhood,normalizeState,addBundle,addDraft} from "./domain.js";
 export {DomainError} from "./domain.js";
 import { commandSchema, entityInput } from "@loreforge/contracts";
-import type { Principal, Snapshot, Receipt, EntityInput, DraftBundleInput } from "@loreforge/contracts";
+import type { Principal, Snapshot, Receipt, EntityInput, DraftBundleInput,DraftTarget } from "@loreforge/contracts";
 
 export class Store {
  private db:DatabaseSync;
@@ -29,15 +29,10 @@ export class Store {
   try{const s=this.read();const b=addBundle(s,input);this.save(s,"mcp","bundle.create");this.db.exec("COMMIT");return b}
   catch(e){this.db.exec("ROLLBACK");throw e}
  }
- createDraft(input:EntityInput){
-  const entity=entityInput.parse(input);
+ createDraft(input:EntityInput,target?:DraftTarget){
   this.db.exec("BEGIN IMMEDIATE");
-  try{
-   const s=this.read();
-   if(s.drafts.length>=100)throw new DomainError(409,"Draft limit reached");
-   const draft={id:randomUUID(),entity,createdAt:new Date().toISOString()};
-   s.drafts.push(draft);this.save(s,"mcp","draft.create");this.db.exec("COMMIT");return draft;
-  }catch(e){this.db.exec("ROLLBACK");throw e}
+  try{const state=this.read();const draft=addDraft(state,input,target);this.save(state,"mcp",target?"draft.update":"draft.create");this.db.exec("COMMIT");return draft}
+  catch(e){this.db.exec("ROLLBACK");throw e}
  }
  command(p:Principal,raw:unknown):Receipt {
   const c=commandSchema.parse(raw);

@@ -62,3 +62,8 @@ Two independent browsers join the same room; player moves only owned token; both
 ## Campaign boundaries
 - [x] Operator-configured separate campaign stores, credentials, managed player directories, assets, socket broadcasts and MCP scope; root campaign migration is additive.
 - [ ] Account lifecycle, UI campaign administration, multi-campaign memberships and OAuth.
+
+## MCP increment
+- [x] Campaign summary, full lore reads, paginated character list and single-sheet reads.
+- [x] Revision-bound lore update drafts, preview and transactional approval in both storage adapters.
+- [ ] Character and scene change proposals, fine-grained scoped MCP credentials and OAuth.

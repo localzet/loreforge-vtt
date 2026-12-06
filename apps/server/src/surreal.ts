@@ -1,7 +1,7 @@
 import {randomUUID} from "node:crypto";
 import {commandSchema,entityInput} from "@loreforge/contracts";
-import type {Principal,Snapshot,Receipt,EntityInput,Draft,DraftBundleInput} from "@loreforge/contracts";
-import {DomainError,empty,project,applyCommand,commandHash,neighborhood,normalizeState,addBundle} from "./domain.js";
+import type {Principal,Snapshot,Receipt,EntityInput,Draft,DraftBundleInput,DraftTarget} from "@loreforge/contracts";
+import {DomainError,empty,project,applyCommand,commandHash,neighborhood,normalizeState,addBundle,addDraft} from "./domain.js";
 import type {Storage,RoomState} from "./domain.js";
 
 type Config={url:string;username:string;password:string;namespace?:string;database?:string};
@@ -70,7 +70,7 @@ export class SurrealStore implements Storage{
      const e=s.entities.find(x=>x.id===resourceId)!;const {id,...entity}=e;
      sql+=" CREATE type::record('world_entity',$entityId) CONTENT $entity;";
      Object.assign(vars,{entityId:id,entity:{uid:id,...entity}});
-    }else if(c.type==="world.update"){
+    }else if(c.type==="world.update"||c.type==="draft.approve"){
      const e=s.entities.find(x=>x.id===resourceId)!;const {id,...entity}=e;
      sql+=" UPDATE type::record('world_entity',$entityId) CONTENT $entity;";
      Object.assign(vars,{entityId:id,entity:{uid:id,...entity}});
@@ -105,13 +105,8 @@ export class SurrealStore implements Storage{
  async createBundle(input:DraftBundleInput){
   return this.serialized(async()=>{const s=await this.read();const b=addBundle(s,input);await this.commit(s,"mcp","bundle.create");return b});
  }
- async createDraft(input:EntityInput):Promise<Draft>{
-  const entity=entityInput.parse(input);
-  return this.serialized(async()=>{
-   const s=await this.read();if(s.drafts.length>=100)throw new DomainError(409,"Draft limit reached");
-   const draft={id:randomUUID(),entity,createdAt:new Date().toISOString()};
-   s.drafts.push(draft);await this.commit(s,"mcp","draft.create");return draft;
-  });
+ async createDraft(input:EntityInput,target?:DraftTarget):Promise<Draft>{
+  return this.serialized(async()=>{const state=await this.read();const draft=addDraft(state,input,target);await this.commit(state,"mcp",target?"draft.update":"draft.create");return draft});
  }
  async neighbors(p:Principal,uid:string){
   const s=await this.read();

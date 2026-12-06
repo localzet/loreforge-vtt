@@ -1,8 +1,8 @@
 import {randomUUID,randomInt,createHash} from "node:crypto";
 import {applyCharacterRule} from "./character-rules.js";
-import {draftBundleInput,defaultVitals} from "@loreforge/contracts";
+import {draftBundleInput,defaultVitals,entityInput,draftTargetSchema} from "@loreforge/contracts";
 import {key,inBounds,findPath,visibleCells,knownWall} from "@loreforge/geometry";
-import type {Principal,Snapshot,Command,Receipt,EntityInput,Draft,Entity,Relation,SceneData,SceneMeta,Cell,Combat,DraftBundle,DraftBundleInput} from "@loreforge/contracts";
+import type {Principal,Snapshot,Command,Receipt,EntityInput,Draft,Entity,Relation,SceneData,SceneMeta,Cell,Combat,DraftBundle,DraftBundleInput,DraftTarget} from "@loreforge/contracts";
 export class DomainError extends Error {constructor(public readonly status:number,message:string){super(message)}}
 const assertGM=(p:Principal)=>{if(p.role!=="gm")throw new DomainError(403,"GM only")};
 const initialScene:SceneMeta={id:"00000000-0000-4000-8000-000000000001",name:"Первая сцена",width:20,height:14,fog:false,visionRadius:8};
@@ -205,8 +205,15 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
     case "draft.approve":{
      assertGM(p);const d=s.drafts.find(d=>d.id===c.draftId);
      if(!d)throw new DomainError(404,"Draft not found");
-     if(s.entities.length>=5000)throw new DomainError(409,"Entity limit");
-     resourceId=randomUUID();s.entities.push({...d.entity,id:resourceId,revision:0});s.drafts=s.drafts.filter(d=>d.id!==c.draftId);break;
+     if(d.target){
+      const target=s.entities.find(e=>e.id===d.target!.entityId);
+      if(!target||target.revision!==d.target.revision)throw new DomainError(409,"Draft target changed; review and create a fresh proposal");
+      resourceId=target.id;s.entities[s.entities.indexOf(target)]={...d.entity,id:target.id,revision:target.revision+1};
+     }else{
+      if(s.entities.length>=5000)throw new DomainError(409,"Entity limit");
+      resourceId=randomUUID();s.entities.push({...d.entity,id:resourceId,revision:0});
+     }
+     s.drafts=s.drafts.filter(d=>d.id!==c.draftId);break;
     }
     case "draft.discard":
      assertGM(p);if(!s.drafts.some(d=>d.id===c.draftId))throw new DomainError(404,"Draft not found");
@@ -235,11 +242,18 @@ export function addBundle(s:RoomState,input:DraftBundleInput):DraftBundle{
  if(s.bundles.length>=20)throw new DomainError(409,"Bundle limit reached");
  const draft={...b,id:randomUUID(),createdAt:new Date().toISOString()};s.bundles.push(draft);return draft;
 }
+export function addDraft(s:RoomState,input:EntityInput,target?:DraftTarget):Draft{
+ const entity=entityInput.parse(input),ref=target?draftTargetSchema.parse(target):undefined;
+ if(ref&&!s.entities.some(e=>e.id===ref.entityId&&e.revision===ref.revision))throw new DomainError(409,"Draft target missing or stale");
+ if(s.drafts.length>=100)throw new DomainError(409,"Draft limit reached");
+ const draft:Draft={id:randomUUID(),entity,createdAt:new Date().toISOString(),...(ref?{target:ref}:{})};
+ s.drafts.push(draft);return draft;
+}
 export interface Storage{
  createBundle(input:DraftBundleInput):DraftBundle|Promise<DraftBundle>;
  snapshot(p:Principal):Snapshot|Promise<Snapshot>;
  command(p:Principal,raw:unknown):Receipt|Promise<Receipt>;
- createDraft(input:EntityInput):Draft|Promise<Draft>;
+ createDraft(input:EntityInput,target?:DraftTarget):Draft|Promise<Draft>;
  neighbors(p:Principal,uid:string):ReturnType<typeof neighborhood>|Promise<ReturnType<typeof neighborhood>>;
  close():void|Promise<void>;
 }
