@@ -1,6 +1,6 @@
 import {randomUUID,randomInt,createHash} from "node:crypto";
 import {applyCharacterRule,resolveAttack} from "./character-rules.js";
-import {draftBundleInput,defaultVitals,entityInput,draftTargetSchema} from "@loreforge/contracts";
+import {draftBundleInput,defaultVitals,entityInput,draftTargetSchema,parseDiceFormula,evaluateDiceFormula} from "@loreforge/contracts";
 import {key,inBounds,findPath,visibleCells,knownWall} from "@loreforge/geometry";
 import type {Principal,Snapshot,Command,Receipt,EntityInput,Draft,Entity,Relation,SceneData,SceneMeta,Cell,Combat,DraftBundle,DraftBundleInput,DraftTarget} from "@loreforge/contracts";
 export class DomainError extends Error {constructor(public readonly status:number,message:string){super(message)}}
@@ -9,9 +9,9 @@ const initialScene:SceneMeta={id:"00000000-0000-4000-8000-000000000001",name:"П
 const fresh=(scene:SceneMeta):SceneData=>({scene,combat:null,tokens:[],tiles:[],walls:[],lights:[],explored:[]});
 type MapHistory=Pick<SceneData,"scene"|"tiles"|"walls"|"lights"|"explored">;
 export type RoomState=Omit<Snapshot,"scenes"|"visible">&{archives:SceneData[];history:MapHistory[]};
-export const empty=():RoomState=>({sequence:0,...fresh({...initialScene}),characters:[],rolls:[],chat:[],entities:[],relations:[],drafts:[],bundles:[],archives:[],history:[]});
+export const empty=():RoomState=>({sequence:0,...fresh({...initialScene}),characters:[],rolls:[],macros:[],chat:[],entities:[],relations:[],drafts:[],bundles:[],archives:[],history:[]});
 export function normalizeState(raw:unknown):RoomState{
- const s=raw as Partial<RoomState>;return {...empty(),...s,scene:s.scene??{...initialScene},characters:s.characters??[],entities:(s.entities??[]).map(e=>({...e,revision:e.revision??0})),walls:s.walls??[],lights:s.lights??[],explored:s.explored??[],combat:s.combat??null,bundles:s.bundles??[],chat:s.chat??[],archives:(s.archives??[]).map(a=>({...a,combat:a.combat??null})),history:s.history??[]};
+ const s=raw as Partial<RoomState>;return {...empty(),...s,scene:s.scene??{...initialScene},characters:s.characters??[],entities:(s.entities??[]).map(e=>({...e,revision:e.revision??0})),walls:s.walls??[],lights:s.lights??[],explored:s.explored??[],combat:s.combat??null,bundles:s.bundles??[],chat:s.chat??[],macros:s.macros??[],archives:(s.archives??[]).map(a=>({...a,combat:a.combat??null})),history:s.history??[]};
 }
 const current=(s:RoomState):SceneData=>({scene:s.scene,combat:s.combat,tokens:s.tokens,tiles:s.tiles,walls:s.walls,lights:s.lights,explored:s.explored});
 const remember=(s:RoomState)=>{s.history.push(structuredClone({scene:s.scene,tiles:s.tiles,walls:s.walls,lights:s.lights,explored:s.explored}));s.history=s.history.slice(-25)};
@@ -32,7 +32,7 @@ export function project(s:RoomState,p:Principal):Snapshot{
  const tokenIds=new Set(tokens.map(t=>t.id));
  const combat=s.combat?{...s.combat,turnTokenId:s.combat.turnTokenId&&tokenIds.has(s.combat.turnTokenId)?s.combat.turnTokenId:null,combatants:s.combat.combatants.filter(a=>tokenIds.has(a.tokenId))}:null;
  const scene=s.scene.fog?{...s.scene,backgroundId:undefined}:s.scene;
- return {...view,scene,combat,scenes:[scene],visible,characters,tokens,tiles:s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>exploredKeys.has(key(l))):s.lights,rolls:s.rolls.filter(r=>!r.private||r.by===p.id),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[]};
+ return {...view,scene,combat,scenes:[scene],visible,characters,tokens,tiles:s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>exploredKeys.has(key(l))):s.lights,rolls:s.rolls.filter(r=>!r.private||r.by===p.id),macros:s.macros.filter(m=>p.role==="player"&&m.owner===p.id),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[]};
 }
 export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined{
  if(p.role==="display")throw new DomainError(403,"Display is read only");
@@ -40,6 +40,27 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
  if("sceneId" in c&&c.type!=="scene.activate"&&c.sceneId&&c.sceneId!==s.scene.id)throw new DomainError(409,"Scene changed");
    const getCombat=(id:string):Combat=>{if(!s.combat||s.combat.id!==id)throw new DomainError(409,"Combat changed");return s.combat};
    switch(c.type){
+    case "dice.macro.save":{
+     let formula:string;try{formula=parseDiceFormula(c.formula).normalized}catch(e){throw new DomainError(400,(e as Error).message)}
+     const existing=c.macroId?s.macros.find(m=>m.id===c.macroId&&m.owner===p.id):undefined;
+     if(c.macroId&&!existing)throw new DomainError(404,"Macro unavailable");
+     if(!existing&&s.macros.filter(m=>m.owner===p.id).length>=30)throw new DomainError(409,"Macro limit");
+     if(existing){Object.assign(existing,{name:c.name,formula,private:c.private});resourceId=existing.id}
+     else{resourceId=randomUUID();s.macros.push({id:resourceId,owner:p.id,name:c.name,formula,private:c.private})}
+     break;
+    }
+    case "dice.macro.delete":
+     if(!s.macros.some(m=>m.id===c.macroId&&m.owner===p.id))throw new DomainError(404,"Macro unavailable");
+     s.macros=s.macros.filter(m=>m.id!==c.macroId);break;
+    case "dice.formula":
+    case "dice.macro.roll":{
+     const macro=c.type==="dice.macro.roll"?s.macros.find(m=>m.id===c.macroId&&m.owner===p.id):undefined;
+     if(c.type==="dice.macro.roll"&&!macro)throw new DomainError(404,"Macro unavailable");
+     let parsed;try{parsed=parseDiceFormula(c.type==="dice.formula"?c.formula:macro!.formula)}catch(e){throw new DomainError(400,(e as Error).message)}
+     const result=evaluateDiceFormula(parsed,sides=>randomInt(1,sides+1)),first=result.groups[0]!;
+     resourceId=randomUUID();s.rolls.push({...result,id:resourceId,by:p.id,sides:first.sides,values:first.values,private:c.type==="dice.formula"?c.private:macro!.private,at:new Date().toISOString(),label:c.type==="dice.formula"?c.label:macro!.name});
+     s.rolls=s.rolls.slice(-200);break;
+    }
     case "character.attack":{
      assertGM(p);
      const attacker=s.characters.find(a=>a.id===c.actorId),target=s.characters.find(a=>a.id===c.targetId);

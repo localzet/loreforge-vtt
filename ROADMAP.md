@@ -69,3 +69,7 @@ Two independent browsers join the same room; player moves only owned token; both
 - [ ] Character and scene change proposals, fine-grained scoped MCP credentials and OAuth.
 
 - [x] Configurable saved attack profiles and GM-resolved server attacks with critical damage, partial cover, resistance and revision checks (assisted combat).
+
+## Dice increment
+- [x] Bounded mixed signed dice formula parsing, server evaluation, stored per-principal macros and mixed-polyhedra presentation.
+- [ ] Keep/drop, reroll/explode and richer dice themes.

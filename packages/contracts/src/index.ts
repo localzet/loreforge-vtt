@@ -1,3 +1,6 @@
+import type {DiceGroup} from "./dice.js";
+export {parseDiceFormula,evaluateDiceFormula} from "./dice.js";
+export type {DiceGroup,DiceTerm,ParsedFormula} from "./dice.js";
 import { z } from "zod";
 export const id = z.string().uuid();
 export const role = z.enum(["gm","player","display"]);
@@ -45,6 +48,10 @@ export type DraftBundle=DraftBundleInput&{id:string;createdAt:string};
 export const rollMode=z.enum(["normal","advantage","disadvantage"]);
 export type RollMode=z.infer<typeof rollMode>;
 export const commandSchema=z.discriminatedUnion("type",[
+ z.object({type:z.literal("dice.formula"),id,formula:z.string().min(1).max(160),private:z.boolean(),label:z.string().max(120).optional()}).strict(),
+ z.object({type:z.literal("dice.macro.save"),id,macroId:id.optional(),name:z.string().trim().min(1).max(80),formula:z.string().min(1).max(160),private:z.boolean()}).strict(),
+ z.object({type:z.literal("dice.macro.delete"),id,macroId:id}).strict(),
+ z.object({type:z.literal("dice.macro.roll"),id,macroId:id}).strict(),
  z.object({type:z.literal("character.attack"),id,actorId:id,revision:z.number().int().nonnegative(),targetId:id,targetRevision:z.number().int().nonnegative(),attackKey:z.string().max(40),mode:rollMode,cover:z.union([z.literal(0),z.literal(2),z.literal(5)])}).strict(),
  z.object({type:z.literal("character.damage"),id,actorId:id,revision:z.number().int().nonnegative(),amount:z.number().int().min(0).max(10000),damageType:z.enum(damageTypes),critical:z.boolean()}).strict(),
  z.object({type:z.literal("character.rest"),id,actorId:id,revision:z.number().int().nonnegative(),rest:z.enum(["short","long"]),hitDice:z.number().int().min(0).max(20)}).strict(),
@@ -100,14 +107,15 @@ export type Relation=z.infer<typeof relationInput> & {id:string};
 export type Token=z.infer<typeof tokenInput> & {id:string;revision:number};
 export type Tile={x:number;y:number;terrain:"stone"|"grass"|"water"|"wall"};
 export type ChatMessage={id:string;by:string;text:string;private:boolean;at:string};
-export type Roll={id:string;mode?:RollMode;manual?:boolean;label?:string;by:string;sides:number;values:number[];modifier:number;total:number;private:boolean;at:string};
+export type DiceMacro={id:string;owner:string;name:string;formula:string;private:boolean};
+export type Roll={id:string;formula?:string;groups?:DiceGroup[];mode?:RollMode;manual?:boolean;label?:string;by:string;sides:number;values:number[];modifier:number;total:number;private:boolean;at:string};
 export const draftTargetSchema=z.object({entityId:id,revision:z.number().int().nonnegative()}).strict();
 export type DraftTarget=z.infer<typeof draftTargetSchema>;
 export type Draft={id:string;entity:EntityInput;createdAt:string;target?:DraftTarget};
 export type Combatant={tokenId:string;initiative:number|null};
 export type Combat={id:string;phase:"setup"|"active";round:number;turnTokenId:string|null;combatants:Combatant[]};
 export type SceneData={combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];explored:Cell[]};
-export type Snapshot={sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[]};
+export type Snapshot={sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[]};
 export type Receipt={ok:true;sequence:number;resourceId?:string};
 
 export const contentKinds=["spell","creature","item","class","species","background","feat","condition","rule"] as const;

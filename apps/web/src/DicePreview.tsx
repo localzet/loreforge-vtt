@@ -23,7 +23,7 @@ export default function DicePreview({roll}:{roll:Roll}){
   let engine:Engine|undefined,disposed=false,free: (()=>void)|undefined;
   try{
    engine=new Engine(canvas.current,true);const scene=new Scene(engine);scene.clearColor=new Color4(.09,.11,.15,1);
-   const dice=displayDice(roll.sides,roll.values).slice(0,6);
+   const dice=(roll.groups?roll.groups.flatMap(g=>displayDice(g.sides,g.values)):displayDice(roll.sides,roll.values)).slice(0,6);
    const camera=new ArcRotateCamera("cam",-Math.PI/2,.7,Math.max(4,dice.length*2.7),Vector3.Zero(),scene);camera.setTarget(Vector3.Zero());camera.getViewMatrix();
    new HemisphericLight("light",new Vector3(1,2,-1),scene);
    const material=new StandardMaterial("bronze",scene);material.diffuseColor=new Color3(.67,.42,.18);material.specularColor=new Color3(.9,.75,.45);material.backFaceCulling=false;
@@ -90,5 +90,5 @@ export default function DicePreview({roll}:{roll:Roll}){
   }catch{engine?.dispose();return}
   return()=>{disposed=true;engine?.dispose();free?.()};
  },[roll.id]);
- return <div className="dice-preview"><canvas ref={canvas} width={480} height={180}/><strong>{roll.total}</strong><small>Серверный результат: {roll.values.join(", ")}. {physics?"Физика Rapier + выравнивание заданных сервером граней.":"3D-анимация заданных граней (резервный режим)." }</small></div>
+ return <div className="dice-preview"><canvas ref={canvas} width={480} height={180}/><strong>{roll.total}</strong><small>Серверный результат: {roll.groups?roll.groups.map(g=>(g.sign<0?"−":"+")+"D"+g.sides+" ["+g.values.join(", ")+"]").join(" "):roll.values.join(", ")}. {physics?"Физика Rapier + выравнивание заданных сервером граней.":"3D-анимация заданных граней (резервный режим)." }</small></div>
 }
