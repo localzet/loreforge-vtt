@@ -7,6 +7,14 @@ import type {Storage} from "../src/domain.js";
 const gm={id:"gm",role:"gm"} as const,p={id:"player",role:"player"} as const;
 async function check(s:Storage){
  const command=(data:object,who:typeof gm|typeof p=gm)=>Promise.resolve(s.command(who,{id:randomUUID(),...data}));
+ const sheet={name:"Draft actor",ruleset:"dnd5e-2024" as const,owner:"player" as const,level:1,className:"Fighter",abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10},skills:{},savingThrows:[],hp:10,maxHp:10,armorClass:10,speed:30,inventory:[],spells:[],notes:""};
+ const actorId=(await command({type:"character.create",sheet})).resourceId!;
+ const first=await s.createPreparation("Actor update",{type:"character.update",actorId,revision:0,sheet:{...sheet,notes:"Approved"}});
+ const stale=await s.createPreparation("Stale actor update",{type:"character.update",actorId,revision:0,sheet:{...sheet,notes:"Stale"}});
+ await command({type:"preparation.approve",proposalId:first.id});
+ await assert.rejects(async()=>command({type:"preparation.approve",proposalId:stale.id}),/Stale character revision/);
+ assert.equal((await s.snapshot(gm)).characters.find(a=>a.id===actorId)?.notes,"Approved");
+ await command({type:"preparation.discard",proposalId:stale.id});
  const before=await s.snapshot(gm);
  const draft=await s.createPreparation("Dungeon",{type:"scene.generate",name:"Prepared dungeon",width:20,height:20,seed:42,rooms:3});
  assert.equal((await s.snapshot(gm)).scene.id,before.scene.id);
