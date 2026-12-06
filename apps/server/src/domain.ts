@@ -223,6 +223,22 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
     }
     case "bundle.discard":
      assertGM(p);if(!s.bundles.some(b=>b.id===c.bundleId))throw new DomainError(404,"Bundle not found");s.bundles=s.bundles.filter(b=>b.id!==c.bundleId);break;
+    case "combat.economy":{
+     const combat=getCombat(c.combatId);
+     if(combat.phase!=="active"||combat.round!==c.round)throw new DomainError(409,"Combat turn changed");
+     const token=s.tokens.find(t=>t.id===c.tokenId),entry=combat.combatants.find(a=>a.tokenId===c.tokenId);
+     if(!token||!entry||(p.role!=="gm"&&(token.owner!==p.id||token.hidden)))throw new DomainError(403,"Combatant unavailable");
+     if((entry.economyRevision??0)!==c.economyRevision)throw new DomainError(409,"Action economy changed");
+     if(p.role!=="gm"){
+      if(c.delta!==-1)throw new DomainError(403,"Only GM can restore actions");
+      if(c.kind!=="reaction"&&combat.turnTokenId!==token.id)throw new DomainError(409,"Not your turn");
+      const actor=s.characters.find(a=>a.id===token.actorId);
+      if(actor&&(actor.hp===0||actor.vitals?.dead||actor.vitals?.conditions.some(x=>["incapacitated","paralyzed","petrified","stunned","unconscious"].includes(x))))throw new DomainError(409,"Combatant cannot act");
+     }
+     const economy=entry.economy??{action:1,bonus:1,reaction:1},next=economy[c.kind]+c.delta;
+     if(next<0||next>5)throw new DomainError(409,"Action economy limit");
+     entry.economy={...economy,[c.kind]:next};entry.economyRevision=(entry.economyRevision??0)+1;break;
+    }
     case "combat.setup":{
      assertGM(p);if(s.combat)throw new DomainError(409,"Combat already exists");
      const ids=[...new Set(c.tokenIds)];if(ids.some(id=>!s.tokens.some(t=>t.id===id)))throw new DomainError(404,"Unknown combatant");
@@ -240,7 +256,8 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      assertGM(p);const combat=getCombat(c.combatId);
      if(combat.phase!=="setup"||combat.combatants.some(a=>a.initiative===null))throw new DomainError(409,"Initiative incomplete");
      combat.combatants.sort((a,b)=>(b.initiative??0)-(a.initiative??0));
-     combat.phase="active";combat.round=1;combat.turnTokenId=combat.combatants[0]!.tokenId;break;
+     combat.phase="active";combat.round=1;combat.turnTokenId=combat.combatants[0]!.tokenId;
+     for(const a of combat.combatants){a.economy={action:1,bonus:1,reaction:1};a.economyRevision=(a.economyRevision??0)+1}break;
     }
     case "combat.next":{
      assertGM(p);const combat=getCombat(c.combatId);
@@ -248,7 +265,8 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      const index=combat.combatants.findIndex(a=>a.tokenId===combat.turnTokenId);
      if(index<0)throw new DomainError(409,"Invalid combat state");
      const next=(index+1)%combat.combatants.length;if(next===0)combat.round++;
-     combat.turnTokenId=combat.combatants[next]!.tokenId;break;
+     const incoming=combat.combatants[next]!;combat.turnTokenId=incoming.tokenId;
+     incoming.economy={action:1,bonus:1,reaction:1};incoming.economyRevision=(incoming.economyRevision??0)+1;break;
     }
     case "combat.end":
      assertGM(p);getCombat(c.combatId);s.combat=null;break;

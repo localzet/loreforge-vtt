@@ -168,6 +168,7 @@ export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("bundle.approve"),id,bundleId:id}).strict(),
  z.object({type:z.literal("bundle.discard"),id,bundleId:id}).strict(),
 
+ z.object({type:z.literal("combat.economy"),id,sceneId:id,combatId:id,tokenId:id,round:z.number().int().min(1),economyRevision:z.number().int().nonnegative(),kind:z.enum(["action","bonus","reaction"]),delta:z.union([z.literal(-1),z.literal(1)])}).strict(),
  z.object({type:z.literal("combat.setup"),id,sceneId:id,tokenIds:z.array(id).min(1).max(100)}).strict(),
  z.object({type:z.literal("combat.initiative"),id,sceneId:id,combatId:id,tokenId:id,value:z.number().int().min(-20).max(100).optional()}).strict(),
  z.object({type:z.literal("combat.begin"),id,sceneId:id,combatId:id}).strict(),
@@ -213,7 +214,8 @@ export type Roll={id:string;formula?:string;groups?:DiceGroup[];mode?:RollMode;m
 export const draftTargetSchema=z.object({entityId:id,revision:z.number().int().nonnegative()}).strict();
 export type DraftTarget=z.infer<typeof draftTargetSchema>;
 export type Draft={id:string;entity:EntityInput;createdAt:string;target?:DraftTarget};
-export type Combatant={tokenId:string;initiative:number|null};
+export type ActionEconomy={action:number;bonus:number;reaction:number};
+export type Combatant={tokenId:string;initiative:number|null;economy?:ActionEconomy;economyRevision?:number};
 export type Combat={id:string;phase:"setup"|"active";round:number;turnTokenId:string|null;combatants:Combatant[]};
 export type SceneData={combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[]};
 export type Snapshot={extensions?:InstalledExtension[];audioTracks?:AudioTrack[];audioPlayback?:AudioPlayback|null;illuminated?:Cell[];areaCells?:{id:string;name:string;color:MapArea["color"];cells:Cell[]}[];sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];templates:SheetTemplate[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[];preparations:PreparationDraft[]};

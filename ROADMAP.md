@@ -143,3 +143,7 @@ Two independent browsers join the same room; player moves only owned token; both
 - [x] Six independent player sockets and 48 idempotent/private commands tested by disposable container load smoke (run must pass).
 - [x] Separate production dependency audit workflow and documented v1.0 acceptance gates.
 - [ ] Independent security audit, production image CVE scan, realistic scale and soak, actual deployment and session acceptance.
+
+## Combat economy increment
+- [x] Server-validated manual action, bonus action and reaction counters, owner/turn checks, GM adjustments, refresh on own turn and duplicate-command safety.
+- [ ] Automatic action cost integration, movement budget, class exceptions, duration and condition triggers.
