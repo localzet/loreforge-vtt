@@ -9,7 +9,14 @@ export function CombatTracker({snapshot,principal,send}:{snapshot:Snapshot;princ
  {c.phase==="setup"&&(gm||(principal.role==="player"&&t.owner===principal.id&&a.initiative===null))&&<button onClick={()=>send({type:"combat.initiative",sceneId,combatId:c.id,tokenId:t.id})}>D20 + ЛОВ</button>}
  {gm&&c.phase==="setup"&&<input aria-label={"Инициатива "+t.name} type="number" min={-20} max={100} value={a.initiative??""} onChange={e=>{if(e.target.value!=="")send({type:"combat.initiative",sceneId,combatId:c.id,tokenId:t.id,value:Number(e.target.value)})}}/>}
  {actor&&(gm||actor.owner===principal.id)&&<><small>HP {actor.hp}/{actor.maxHp}</small><button onClick={()=>send({type:"character.hp",actorId:actor.id,revision:actor.revision,delta:-1})}>−1 HP</button><button onClick={()=>send({type:"character.hp",actorId:actor.id,revision:actor.revision,delta:1})}>+1 HP</button></>}
- </div></li>})}</ol>
+ </div>
+ {c.phase==="active"&&(gm||(principal.role==="player"&&t.owner===principal.id))&&<div className="toolbar" aria-label={"Экономика действий "+t.name}>{(["action","bonus","reaction"] as const).map(kind=>{
+ const remaining=a.economy?.[kind]??1, title={action:"Действие",bonus:"Бонусное",reaction:"Реакция"}[kind];
+ const payload={type:"combat.economy" as const,sceneId,combatId:c.id,tokenId:t.id,round:c.round,economyRevision:a.economyRevision??0,kind};
+ return <span key={kind} className="action-counter"><small>{title}: {remaining}</small> <button disabled={remaining===0||(!gm&&kind!=="reaction"&&c.turnTokenId!==t.id)} aria-label={"Потратить "+title+" "+t.name} onClick={()=>send({...payload,delta:-1})}>−</button>{gm&&<button disabled={remaining>=5} aria-label={"Восстановить "+title+" "+t.name} onClick={()=>send({...payload,delta:1})}>+</button>}</span>
+ })}</div>}
+ </li>})}</ol>
+ {c.phase==="active"&&<small>Реакция восстанавливается в начале собственного хода. Учёт ручной: атаки и правила пока не списывают действия автоматически.</small>}
  {gm&&<div className="toolbar">{c.phase==="setup"?<button disabled={c.combatants.some(a=>a.initiative===null)} onClick={()=>send({type:"combat.begin",sceneId,combatId:c.id})}>Начать бой</button>:c.turnTokenId&&<button onClick={()=>send({type:"combat.next",sceneId,combatId:c.id,round:c.round,turnTokenId:c.turnTokenId!})}>Следующий ход</button>}<button onClick={()=>send({type:"combat.end",sceneId,combatId:c.id})}>Завершить бой</button></div>}
  </>}
  </section>
