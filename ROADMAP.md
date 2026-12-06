@@ -72,7 +72,8 @@ Two independent browsers join the same room; player moves only owned token; both
 
 ## Dice increment
 - [x] Bounded mixed signed dice formula parsing, server evaluation, stored per-principal macros and mixed-polyhedra presentation.
-- [ ] Keep/drop, reroll/explode and richer dice themes.
+- [x] Bounded keep/drop highest/lowest with deterministic ties, original results and explicit excluded dice in history and preview.
+- [ ] Reroll/explode and richer dice themes.
 
 ## Map increment
 - [x] Atomic rectangular paint, undo/redo, scene cell scale, deterministic connected dungeon generation.
