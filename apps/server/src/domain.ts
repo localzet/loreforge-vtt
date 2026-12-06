@@ -4,7 +4,7 @@ import {generateDungeon} from "./dungeon.js";
 import {applyCharacterRule,resolveAttack} from "./character-rules.js";
 import {preparationActionSchema,draftBundleInput,defaultVitals,entityInput,draftTargetSchema,parseDiceFormula,evaluateDiceFormula} from "@loreforge/contracts";
 import {key,inBounds,findPath,visibleCells,knownWall,illuminatedCells,darkVisibleCells,areaCells} from "@loreforge/geometry";
-import type {Principal,Snapshot,Command,Receipt,EntityInput,Draft,Entity,Relation,SceneData,SceneMeta,Cell,Combat,DraftBundle,DraftBundleInput,DraftTarget,PreparationAction,PreparationDraft,SheetInput,SheetTemplate,ActionCost,CombatCostRef} from "@loreforge/contracts";
+import type {Principal,Snapshot,Command,Receipt,EntityInput,Draft,Entity,Relation,SceneData,SceneMeta,Cell,Combat,DraftBundle,DraftBundleInput,DraftTarget,PreparationAction,PreparationDraft,SheetInput,SheetTemplate,ActionCost,CombatCostRef,Combatant} from "@loreforge/contracts";
 export class DomainError extends Error {constructor(public readonly status:number,message:string){super(message)}}
 const assertGM=(p:Principal)=>{if(p.role!=="gm")throw new DomainError(403,"GM only")};
 const initialScene:SceneMeta={id:"00000000-0000-4000-8000-000000000001",name:"Первая сцена",width:20,height:14,fog:false,visionRadius:8};
@@ -36,7 +36,7 @@ export function project(s:RoomState,p:Principal):Snapshot{
  const visible=s.scene.fog?vision(s,light):[],visibleKeys=new Set(visible.map(key)),exploredKeys=new Set([...s.explored,...visible].map(key));
  const tokens=s.tokens.filter(t=>!t.hidden&&(!s.scene.fog||visibleKeys.has(key(t)))).map(t=>{const {actorId,...safe}=t;return actorId&&ownActors.has(actorId)?{...safe,actorId}:safe});
  const tokenIds=new Set(tokens.map(t=>t.id));
- const combat=s.combat?{...s.combat,turnTokenId:s.combat.turnTokenId&&tokenIds.has(s.combat.turnTokenId)?s.combat.turnTokenId:null,combatants:s.combat.combatants.filter(a=>tokenIds.has(a.tokenId))}:null;
+ const combat=s.combat?{...s.combat,turnTokenId:s.combat.turnTokenId&&tokenIds.has(s.combat.turnTokenId)?s.combat.turnTokenId:null,combatants:s.combat.combatants.filter(a=>tokenIds.has(a.tokenId)).map(a=>{if(p.role==="player"&&s.tokens.some(t=>t.id===a.tokenId&&t.owner===p.id))return a;const {movementBase:_base,movementRemaining:_remaining,economy:_economy,economyRevision:_revision,...safe}=a;return safe})}:null;
  const {areas:_secretAreas,...safeScene}=s.scene;
  const scene=s.scene.fog?{...safeScene,backgroundId:undefined}:safeScene;
  const areaViews=areas.filter(a=>!a.hidden).map(({hidden,cells,...a})=>({...a,cells:s.scene.fog?cells.filter(c=>visibleKeys.has(key(c))):cells})).filter(a=>a.cells.length);
@@ -59,6 +59,24 @@ function chargeCombatCost(s:RoomState,actorId:string,kind:ActionCost|undefined,r
  const economy=entry.economy??{action:1,bonus:1,reaction:1};
  if(economy[kind]<1)throw new DomainError(409,"Action unavailable");
  entry.economy={...economy,[kind]:economy[kind]-1};entry.economyRevision=(entry.economyRevision??0)+1;
+}
+function movementSpeed(s:RoomState,entry:Combatant){
+ const token=s.tokens.find(t=>t.id===entry.tokenId),actor=s.characters.find(a=>a.id===token?.actorId);
+ if(actor&&(actor.hp===0||actor.vitals?.dead||actor.vitals?.conditions.some(x=>["grappled","restrained","incapacitated","paralyzed","petrified","stunned","unconscious"].includes(x))))return 0;
+ return actor?.speed??30;
+}
+function resetMovement(s:RoomState,entry:Combatant){
+ entry.movementBase=movementSpeed(s,entry);entry.movementRemaining=entry.movementBase;
+}
+function movementEntry(s:RoomState,p:Principal,ref:CombatCostRef){
+ const c=s.combat;
+ if(!c||!c.enforceMovement||c.phase!=="active"||ref.sceneId!==s.scene.id||ref.combatId!==c.id||ref.round!==c.round)throw new DomainError(409,"Movement context changed");
+ const entry=c.combatants.find(a=>a.tokenId===ref.tokenId),token=s.tokens.find(t=>t.id===ref.tokenId);
+ if(!entry||!token||(p.role!=="gm"&&(token.owner!==p.id||token.hidden)))throw new DomainError(403,"Combatant unavailable");
+ if(c.turnTokenId!==entry.tokenId)throw new DomainError(409,"Not your turn");
+ if((entry.economyRevision??0)!==ref.economyRevision)throw new DomainError(409,"Action economy changed");
+ if(movementSpeed(s,entry)<=0)throw new DomainError(409,"Movement unavailable");
+ return entry;
 }
 export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined{
  if(p.role==="display")throw new DomainError(403,"Display is read only");
@@ -259,10 +277,17 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      if(next<0||next>5)throw new DomainError(409,"Action economy limit");
      entry.economy={...economy,[c.kind]:next};entry.economyRevision=(entry.economyRevision??0)+1;break;
     }
+    case "combat.dash":{
+     const entry=movementEntry(s,p,c.context),economy=entry.economy??{action:1,bonus:1,reaction:1};
+     if(economy.action<1)throw new DomainError(409,"Action unavailable");
+     const extra=Math.min(entry.movementBase??0,movementSpeed(s,entry));
+     if(!extra)throw new DomainError(409,"Movement unavailable");
+     entry.economy={...economy,action:economy.action-1};entry.movementRemaining=Math.min(3000,(entry.movementRemaining??0)+extra);entry.economyRevision=(entry.economyRevision??0)+1;break;
+    }
     case "combat.setup":{
      assertGM(p);if(s.combat)throw new DomainError(409,"Combat already exists");
      const ids=[...new Set(c.tokenIds)];if(ids.some(id=>!s.tokens.some(t=>t.id===id)))throw new DomainError(404,"Unknown combatant");
-     resourceId=randomUUID();s.combat={id:resourceId,phase:"setup",round:0,turnTokenId:null,combatants:ids.map(tokenId=>({tokenId,initiative:null}))};break;
+     resourceId=randomUUID();s.combat={id:resourceId,phase:"setup",round:0,turnTokenId:null,enforceMovement:c.enforceMovement??false,combatants:ids.map(tokenId=>({tokenId,initiative:null}))};break;
     }
     case "combat.initiative":{
      const combat=getCombat(c.combatId);if(combat.phase!=="setup")throw new DomainError(409,"Initiative locked");
@@ -277,7 +302,7 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      if(combat.phase!=="setup"||combat.combatants.some(a=>a.initiative===null))throw new DomainError(409,"Initiative incomplete");
      combat.combatants.sort((a,b)=>(b.initiative??0)-(a.initiative??0));
      combat.phase="active";combat.round=1;combat.turnTokenId=combat.combatants[0]!.tokenId;
-     for(const a of combat.combatants){a.economy={action:1,bonus:1,reaction:1};a.economyRevision=(a.economyRevision??0)+1}break;
+     for(const a of combat.combatants){a.economy={action:1,bonus:1,reaction:1};a.economyRevision=(a.economyRevision??0)+1;if(combat.enforceMovement)resetMovement(s,a)}break;
     }
     case "combat.next":{
      assertGM(p);const combat=getCombat(c.combatId);
@@ -286,7 +311,7 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      if(index<0)throw new DomainError(409,"Invalid combat state");
      const next=(index+1)%combat.combatants.length;if(next===0)combat.round++;
      const incoming=combat.combatants[next]!;combat.turnTokenId=incoming.tokenId;
-     incoming.economy={action:1,bonus:1,reaction:1};incoming.economyRevision=(incoming.economyRevision??0)+1;break;
+     incoming.economy={action:1,bonus:1,reaction:1};incoming.economyRevision=(incoming.economyRevision??0)+1;if(combat.enforceMovement)resetMovement(s,incoming);break;
     }
     case "combat.end":
      assertGM(p);getCombat(c.combatId);s.combat=null;break;
@@ -365,7 +390,22 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      if(!t||(p.role!=="gm"&&(t.hidden||t.owner!==p.id)))throw new DomainError(403,"Token unavailable");
      if(t.revision!==c.revision)throw new DomainError(409,"Stale token revision");
      assertCell(s,c);if(blocked(s,c))throw new DomainError(409,"Wall cell");
-     if(!(p.role==="gm"&&c.teleport)&&!findPath(s.scene,t,c,s.tiles,s.walls))throw new DomainError(409,"No traversable path");
+     const override=p.role==="gm"&&c.teleport;
+     const tracked=s.combat?.phase==="active"&&s.combat.enforceMovement&&s.combat.combatants.some(a=>a.tokenId===t.id);
+     if(tracked&&!override){
+      if(!c.movementContext||c.movementContext.tokenId!==t.id)throw new DomainError(409,"Movement context changed");
+      const entry=movementEntry(s,p,c.movementContext);
+      const known=p.role!=="gm"&&s.scene.fog?new Set([...s.explored,...vision(s),t].map(key)):undefined;
+      const path=findPath(s.scene,t,c,s.tiles,s.walls,known);
+      if(!path)throw new DomainError(409,"No traversable path");
+      const cost=Math.round((path.length-1)*(s.scene.cellFeet??5)*1000)/1000;
+      if(cost>(entry.movementRemaining??0))throw new DomainError(409,"Movement budget exceeded");
+      entry.movementRemaining=Math.round(((entry.movementRemaining??0)-cost)*1000)/1000;
+      entry.economyRevision=(entry.economyRevision??0)+1;
+     }else{
+      if(c.movementContext&&!override)throw new DomainError(409,"Movement context changed");
+      if(!override&&!findPath(s.scene,t,c,s.tiles,s.walls))throw new DomainError(409,"No traversable path");
+     }
      Object.assign(t,{x:c.x,y:c.y,revision:t.revision+1});resourceId=t.id;break;
     }
     case "tile.paint":

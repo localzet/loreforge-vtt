@@ -2,6 +2,7 @@ import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import rateLimit from "@fastify/rate-limit";
 import { Server } from "socket.io";
+import type {Socket} from "socket.io";
 import { ZodError,z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -17,6 +18,7 @@ import {mcpScopes} from "./players.js";
 import {CampaignDirectory} from "./campaigns.js";
 import type {CampaignOptions,CampaignContext} from "./campaigns.js";
 import {MAX_IMAGE_BYTES,MAX_TILE_PACK,MAX_AUDIO_BYTES} from "./assets.js";
+import {RealtimeLimits} from "./realtime-limits.js";
 import {randomUUID} from "node:crypto";
 import {exportCampaign,importCampaign,MAX_ARCHIVE_BYTES} from "./campaign-archive.js";
 import {Compendium} from "./compendium.js";
@@ -31,14 +33,24 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
  for(const mime of ["image/png","image/jpeg","image/webp"])app.addContentTypeParser(mime,{parseAs:"buffer",bodyLimit:MAX_IMAGE_BYTES},(_req,body,done)=>done(null,body));
  const allowed=(origin:unknown)=>origin===undefined||origin===opts.origin;
  const io=new Server(app.server,{maxHttpBufferSize:64*1024,allowRequest:(req,cb)=>cb(null,allowed(req.headers.origin))});
+ const limits=new RealtimeLimits();
+ const sameSession=(socket:Socket)=>{
+  const session=campaigns.authenticate(socket.handshake.auth.token);
+  return !!session&&session.campaign.id===socket.data.campaignId&&session.p.id===socket.data.principal?.id&&session.p.role===socket.data.principal?.role;
+ };
  const broadcast=async(campaign:CampaignContext)=>{for(const socket of io.sockets.sockets.values()){
   if(socket.data.campaignId!==campaign.id)continue;
   const session=campaigns.authenticate(socket.handshake.auth.token);
   if(!session||session.campaign.id!==campaign.id||session.p.id!==socket.data.principal?.id){socket.disconnect(true);continue}
   const view=await campaign.store.snapshot(session.p);
-  if(socket.connected&&campaigns.authenticate(socket.handshake.auth.token)?.campaign.id===campaign.id)socket.emit("snapshot",view);
+  if(socket.connected&&sameSession(socket))socket.emit("snapshot",view);else socket.disconnect(true);
  }};
- const notify=(campaign:CampaignContext)=>{void broadcast(campaign).catch(()=>{for(const socket of io.sockets.sockets.values())if(socket.data.campaignId===campaign.id)socket.disconnect(true)})};
+ const broadcasts=new Map<string,{dirty:boolean}>();
+ const notify=(campaign:CampaignContext)=>{
+  const existing=broadcasts.get(campaign.id);if(existing){existing.dirty=true;return}
+  const job={dirty:true};broadcasts.set(campaign.id,job);
+  void (async()=>{try{while(job.dirty){job.dirty=false;await broadcast(campaign)}}catch{for(const socket of io.sockets.sockets.values())if(socket.data.campaignId===campaign.id)socket.disconnect(true)}finally{broadcasts.delete(campaign.id)}})();
+ };
  const error=(e:unknown)=>e instanceof DomainError?{status:e.status,message:e.message}:e instanceof ZodError?{status:400,message:"Invalid command"}:e&&typeof e==="object"&&"statusCode" in e&&typeof e.statusCode==="number"&&[400,401,403,404,413,415,429,503].includes(e.statusCode)?{status:e.statusCode,message:"Request rejected"}:{status:500,message:"Internal error"};
  await app.register(rateLimit,{max:120,timeWindow:"1 minute",keyGenerator:req=>{const token=bearer(req.headers.authorization);const session=campaigns.authenticate(token),mcp=campaigns.mcp(token);return session?"principal:"+session.campaign.id+":"+session.p.id:mcp?"mcp:"+mcp.campaign.id:"ip:"+req.ip}});
  app.addHook("onRequest",async(req,reply)=>{
@@ -246,22 +258,24 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
  io.use((socket,next)=>{
   const session=campaigns.authenticate(socket.handshake.auth.token);
   if(!session)return next(new Error("Unauthorized"));
+  const existing=[...io.sockets.sockets.values()];
+  if(existing.length>=256||existing.filter(s=>s.data.campaignId===session.campaign.id&&s.data.principal?.id===session.p.id).length>=6)return next(new Error("Connection limit"));
   socket.data.principal=session.p;socket.data.campaignId=session.campaign.id;next();
  });
  io.on("connection",async socket=>{
   const p=socket.data.principal as Principal,campaign=campaigns.get(String(socket.data.campaignId));
   if(!campaign){socket.disconnect(true);return}
   const {store}=campaign;
-  try{socket.emit("snapshot",await store.snapshot(p))}catch{socket.disconnect(true);return}
-  let windowStart=Date.now(),count=0;
+  const key=campaign.id+":"+p.id;
+  try{const view=await store.snapshot(p);if(!socket.connected||!sameSession(socket)){socket.disconnect(true);return}socket.emit("snapshot",view)}catch{socket.disconnect(true);return}
   socket.on("command",async(raw:unknown,ack:unknown)=>{
    if(typeof ack!=="function")return;
    const session=campaigns.authenticate(socket.handshake.auth.token);
    if(!session||session.campaign.id!==campaign.id||session.p.id!==p.id){ack({ok:false,error:"Access revoked",status:401});socket.disconnect(true);return}
-   if(Date.now()-windowStart>1000){windowStart=Date.now();count=0}
-   if(++count>20){ack({ok:false,error:"Rate limited",status:429});return}
+   const release=limits.begin(key);
+   if(!release){ack({ok:false,error:"Rate limited",status:429});return}
    try{const receipt=await store.command(p,raw);notify(campaign);ack(receipt)}
-   catch(e){const x=error(e);ack({ok:false,error:x.message,status:x.status})}
+   catch(e){const x=error(e);ack({ok:false,error:x.message,status:x.status})}finally{release()}
   });
  });
  app.post("/mcp",async(req,reply)=>{

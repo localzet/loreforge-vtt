@@ -30,13 +30,13 @@ export function visibleCells(scene:SceneMeta,origins:Cell[],tiles:Tile[],walls:W
  }}
  return [...found.values()];
 }
-export function findPath(scene:SceneMeta,from:Cell,to:Cell,tiles:Tile[],walls:Wall[]):Cell[]|null{
+export function findPath(scene:SceneMeta,from:Cell,to:Cell,tiles:Tile[],walls:Wall[],allowed?:ReadonlySet<string>):Cell[]|null{
  if(!inBounds(scene,from)||!inBounds(scene,to))return null;
  const blocked=new Set(tiles.filter(t=>t.terrain==="wall").map(key));
- if(blocked.has(key(to)))return null;
+ if(blocked.has(key(to))||allowed&&!allowed.has(key(to)))return null;
  const queue=[from],seen=new Map<string,Cell|null>([[key(from),null]]);
  for(let i=0;i<queue.length;i++){const p=queue[i]!;if(key(p)===key(to)){const result=[p];let prev=seen.get(key(p));while(prev){result.push(prev);prev=seen.get(key(prev))}return result.reverse()}
-  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]] as const){const n={x:p.x+dx,y:p.y+dy};if(!inBounds(scene,n)||blocked.has(key(n))||seen.has(key(n))||wallBlocks(center(p),center(n),walls))continue;seen.set(key(n),p);queue.push(n)}
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]] as const){const n={x:p.x+dx,y:p.y+dy};if(!inBounds(scene,n)||blocked.has(key(n))||seen.has(key(n))||allowed&&!allowed.has(key(n))||wallBlocks(center(p),center(n),walls))continue;seen.set(key(n),p);queue.push(n)}
  }
  return null;
 }
