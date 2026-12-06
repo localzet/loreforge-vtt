@@ -96,3 +96,7 @@ Two independent browsers join the same room; player moves only owned token; both
 ## Portable campaign content archive
 - [x] Validated GM-only versioned content archive, maps and image checksum, stable character/lore IDs and graph, rules and macros, import restricted to empty campaign; no credentials or runtime history.
 - [ ] Large streamed ZIP, resumable import, full event/session archive and asset garbage collection.
+
+## Account increment
+- [x] Password-based accounts, scrypt, multi-campaign memberships, revocable campaign-scoped sessions, password changes and logout, UI campaign creation by main GM, persistent registry.
+- [ ] Account recovery, MFA, OAuth, account admin and campaign rename/delete, independent security audit.

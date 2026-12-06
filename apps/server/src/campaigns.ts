@@ -2,6 +2,7 @@ import {z} from "zod";
 import {resolve} from "node:path";
 import {DomainError} from "./domain.js";
 import {Store} from "./store.js";
+import type {AccountDirectory,Membership} from "./accounts.js";
 import type {McpScope} from "./players.js";
 import {PlayerDirectory} from "./players.js";
 import {AssetStore} from "./assets.js";
@@ -38,9 +39,18 @@ function validate(options:CampaignOptions[]){
 }
 export class CampaignDirectory{
  readonly all:Context[];
- constructor(options:CampaignOptions[]){
-  validate(options);
-  this.all=options.map(o=>({id:o.id,name:o.name,secrets:o.secrets,store:o.storage??new Store(o.dbPath),directory:new PlayerDirectory(o.playerDirectoryPath??":memory:",o.secrets),assets:o.assetRoot?new AssetStore(o.assetRoot):null}));
+ private options:CampaignOptions[];
+ constructor(options:CampaignOptions[],private accounts?:AccountDirectory){
+  validate(options);this.options=[...options];
+  this.all=options.map(o=>this.context(o));
+ }
+ private context(o:CampaignOptions):Context{return {id:o.id,name:o.name,secrets:o.secrets,store:o.storage??new Store(o.dbPath),directory:new PlayerDirectory(o.playerDirectoryPath??":memory:",o.secrets),assets:o.assetRoot?new AssetStore(o.assetRoot):null}}
+ add(o:CampaignOptions){
+  validate([...this.options,o]);const context=this.context(o);this.options.push(o);this.all.push(context);return context;
+ }
+ async removeUnregistered(id:string){const i=this.all.findIndex(c=>c.id===id);if(i<0)return;const [c]=this.all.splice(i,1);this.options=this.options.filter(o=>o.id!==id);await c!.store.close();c!.directory.close()}
+ allows(m:Membership){
+  const c=this.get(m.campaignId);return !!c&&(m.role==="gm"?m.principalId==="gm":c.directory.ids().includes(m.principalId));
  }
  get(id:string){return this.all.find(c=>c.id===id)}
  mcp(token:unknown):{campaign:Context;scope:McpScope}|null{
@@ -58,6 +68,9 @@ export class CampaignDirectory{
  }
  authenticate(token:unknown):{campaign:Context;p:Principal}|null{
   if(typeof token!=="string"||token.length>1024||this.all.some(c=>matches(token,c.secrets.mcp)||c.directory.authenticateMcp(token)))return null;
+  const member=this.accounts?.authenticateCampaign(token);
+  if(member&&this.all.some(x=>x.directory.authenticate(token)))return null;
+  if(member)return this.allows(member)?{campaign:this.get(member.campaignId)!,p:{id:member.principalId,role:member.role}}:null;
   let found:{campaign:Context;p:Principal}|null=null;
   for(const campaign of this.all){const p=campaign.directory.authenticate(token);if(p){if(found)return null;found={campaign,p}}}
   return found;

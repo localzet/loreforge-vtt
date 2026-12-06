@@ -11,6 +11,8 @@ import { DomainError } from "./store.js";
 import { bearer } from "./auth.js";
 import type { Secrets } from "./auth.js";
 import type {Storage} from "./domain.js";
+import {AccountDirectory} from "./accounts.js";
+import type {AccountSession} from "./accounts.js";
 import {mcpScopes} from "./players.js";
 import {CampaignDirectory} from "./campaigns.js";
 import type {CampaignOptions,CampaignContext} from "./campaigns.js";
@@ -20,8 +22,9 @@ import {exportCampaign,importCampaign,MAX_ARCHIVE_BYTES} from "./campaign-archiv
 import {Compendium} from "./compendium.js";
 import {contentKinds} from "@loreforge/contracts";
 
-export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;webRoot?:string;storage?:Storage;compendiumPath?:string;assetRoot?:string;playerDirectoryPath?:string;campaigns?:CampaignOptions[];campaignName?:string}){
- const campaigns=new CampaignDirectory([{...opts,id:"main",name:opts.campaignName??"Основная кампания"},...(opts.campaigns??[])]);
+export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;webRoot?:string;storage?:Storage;compendiumPath?:string;assetRoot?:string;playerDirectoryPath?:string;campaigns?:CampaignOptions[];campaignName?:string;accounts?:AccountDirectory;campaignFactory?:(id:string,name:string)=>Promise<CampaignOptions>}){
+ const accounts=opts.accounts??new AccountDirectory(":memory:");
+ const campaigns=new CampaignDirectory([{...opts,id:"main",name:opts.campaignName??"Основная кампания"},...(opts.campaigns??[])],accounts);
  const store=campaigns.all[0]!.store;
  const app=Fastify({logger:false,bodyLimit:1024*1024});
  const compendium=new Compendium(opts.compendiumPath);
@@ -53,6 +56,53 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
  });
  const gmOnly=(header:unknown)=>{const session=campaigns.authenticate(bearer(header));if(!session)throw new DomainError(401,"Unauthorized");if(session.p.role!=="gm")throw new DomainError(403,"GM only");return session.campaign};
  const disconnectPlayer=(campaign:CampaignContext,id:string)=>{for(const socket of io.sockets.sockets.values()){if(socket.data.campaignId===campaign.id&&socket.data.principal?.id===id)socket.disconnect(true)}};
+ const accountOnly=(header:unknown)=>{const s=accounts.authenticate(bearer(header));if(!s)throw new DomainError(401,"Account session required");return s};
+ const memberships=(s:AccountSession)=>accounts.memberships(s.accountId).filter(m=>campaigns.allows(m)).map(m=>({...m,name:campaigns.get(m.campaignId)!.name}));
+ const accountInfo=(token:string)=>{const s=accounts.authenticate(token)!;return {token,username:s.username,memberships:memberships(s)}};
+ const disconnectInvalid=()=>{for(const socket of io.sockets.sockets.values()){const s=campaigns.authenticate(socket.handshake.auth.token);if(!s||s.campaign.id!==socket.data.campaignId||s.p.id!==socket.data.principal?.id)socket.disconnect(true)}};
+ const credentials=z.object({username:z.string().regex(/^[a-z0-9][a-z0-9_.-]{2,39}$/),password:z.string().min(12).max(128)}).strict();
+ const campaignId=z.string().regex(/^[a-z][a-z0-9_]{0,31}$/);
+ app.post("/api/v1/accounts/register",{config:{rateLimit:{max:5,timeWindow:"1 minute"}}},async(req,reply)=>{
+  const raw=bearer(req.headers.authorization),s=campaigns.authenticate(raw);if(!s||typeof raw!=="string"||raw.startsWith("lfc_"))throw new DomainError(401,"Existing personal credential required");
+  const input=credentials.parse(req.body);
+  const issued=await accounts.register(input.username,input.password,s.campaign.id,s.p,()=>{const current=campaigns.authenticate(raw);return current?.campaign.id===s.campaign.id&&current.p.id===s.p.id});
+  return reply.code(201).send(accountInfo(issued.token));
+ });
+ app.post("/api/v1/accounts/login",{config:{rateLimit:{max:8,timeWindow:"1 minute"}}},async(req)=>{
+  const input=credentials.parse(req.body),issued=await accounts.login(input.username,input.password);return accountInfo(issued.token);
+ });
+ app.get("/api/v1/accounts/me",async(req)=>{const s=accountOnly(req.headers.authorization);return {username:s.username,memberships:memberships(s)}});
+ app.post("/api/v1/accounts/link",async(req)=>{
+  const s=accountOnly(req.headers.authorization),{credential}=z.object({credential:z.string().min(32).max(1024)}).strict().parse(req.body);
+  if(credential.startsWith("lfc_"))throw new DomainError(400,"Personal campaign credential required");
+  const linked=campaigns.authenticate(credential);if(!linked)throw new DomainError(401,"Invalid campaign credential");
+  accounts.addMembership(s,linked.campaign.id,linked.p);return {username:s.username,memberships:memberships(s)};
+ });
+ app.post("/api/v1/accounts/select",async(req)=>{
+  const s=accountOnly(req.headers.authorization),{campaignId:cid}=z.object({campaignId}).strict().parse(req.body);
+  if(!memberships(s).some(m=>m.campaignId===cid))throw new DomainError(403,"Campaign unavailable");
+  const selected=accounts.select(s,cid);disconnectInvalid();return selected;
+ });
+ app.post("/api/v1/accounts/logout",async(req)=>{accounts.logout(accountOnly(req.headers.authorization));disconnectInvalid();return {ok:true}});
+ app.post("/api/v1/accounts/password",{config:{rateLimit:{max:5,timeWindow:"1 minute"}}},async(req)=>{
+  const s=accountOnly(req.headers.authorization),input=z.object({current:z.string().min(12).max(128),next:z.string().min(12).max(128)}).strict().parse(req.body);
+  const issued=await accounts.changePassword(s,input.current,input.next);disconnectInvalid();return accountInfo(issued.token);
+ });
+ const pendingCampaigns=new Set<string>();
+ app.post("/api/v1/accounts/campaigns",async(req,reply)=>{
+  const s=accountOnly(req.headers.authorization);
+  if(!memberships(s).some(m=>m.campaignId==="main"&&m.role==="gm"))throw new DomainError(403,"Main campaign administrator only");
+  if(!opts.campaignFactory)throw new DomainError(503,"Campaign creation not configured");
+  const {id,name}=z.object({id:campaignId.refine(x=>x!=="main"),name:z.string().trim().min(1).max(120)}).strict().parse(req.body);
+  if(campaigns.get(id)||pendingCampaigns.has(id)||campaigns.all.length+pendingCampaigns.size>=21)throw new DomainError(409,"Campaign exists or campaign limit reached");
+  pendingCampaigns.add(id);
+  try{
+   const options=await opts.campaignFactory(id,name);
+   try{campaigns.add(options)}catch(e){await options.storage?.close();throw e}
+   try{accounts.registerCampaign(s,id,name)}catch(e){await campaigns.removeUnregistered(id);throw e}
+   return reply.code(201).send({username:s.username,memberships:memberships(s)});
+  }finally{pendingCampaigns.delete(id)}
+ });
  app.get("/api/v1/players",async(req)=>{return gmOnly(req.headers.authorization).directory.list()});
  app.post("/api/v1/players",async(req,reply)=>{
   const campaign=gmOnly(req.headers.authorization),directory=campaign.directory;const {name}=z.object({name:z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/)}).strict().parse(req.body);
@@ -213,6 +263,6 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
  app.route({method:["GET","DELETE"],url:"/mcp",handler:async(_req,reply)=>reply.code(405).header("Allow","POST").send({error:"Stateless MCP: POST only"})});
  if(opts.webRoot)await app.register(fastifyStatic,{root:opts.webRoot,index:"index.html"});
  app.addHook("preClose",async()=>{io.disconnectSockets(true)});
- app.addHook("onClose",async()=>{await new Promise<void>(resolve=>io.close(()=>resolve()));await campaigns.close()});
+ app.addHook("onClose",async()=>{await new Promise<void>(resolve=>io.close(()=>resolve()));await campaigns.close();accounts.close()});
  return {app,store,io};
 }
