@@ -47,7 +47,22 @@ export type DraftBundleInput=z.infer<typeof draftBundleInput>;
 export type DraftBundle=DraftBundleInput&{id:string;createdAt:string};
 export const rollMode=z.enum(["normal","advantage","disadvantage"]);
 export type RollMode=z.infer<typeof rollMode>;
+export const ruleResourceSchema=z.discriminatedUnion("kind",[z.object({kind:z.literal("slot"),level:z.number().int().min(1).max(9)}).strict(),z.object({kind:z.literal("custom"),key:z.string().min(1).max(40)}).strict()]);
+export const ruleSaveSchema=z.object({ability:z.enum(abilityKeys),dc:z.discriminatedUnion("kind",[z.object({kind:z.literal("fixed"),value:z.number().int().min(1).max(40)}).strict(),z.object({kind:z.literal("spell"),ability:z.enum(abilityKeys)}).strict()])}).strict();
+const ruleWhen=z.enum(["always","failure","success"]);
+export const ruleEffectSchema=z.discriminatedUnion("kind",[
+ z.object({kind:z.literal("damage"),formula:z.string().min(1).max(160),damageType:z.enum(damageTypes),onSave:z.enum(["none","half","full"])}).strict(),
+ z.object({kind:z.literal("heal"),formula:z.string().min(1).max(160),when:ruleWhen}).strict(),
+ z.object({kind:z.literal("condition"),condition:z.enum(conditionKeys),operation:z.enum(["add","remove"]),when:ruleWhen}).strict()
+]);
+export const ruleInput=z.object({name:z.string().trim().min(1).max(100),description:z.string().max(2000),edition:z.enum(["dnd5e-2014","dnd5e-2024"]),save:ruleSaveSchema.optional(),cost:z.object({resource:ruleResourceSchema,amount:z.number().int().min(1).max(20)}).strict().optional(),concentration:z.boolean(),effects:z.array(ruleEffectSchema).min(1).max(8)}).strict();
+export type RuleInput=z.infer<typeof ruleInput>;
+export type RuleEffect=z.infer<typeof ruleEffectSchema>;
+export type RuleDefinition=RuleInput&{id:string;revision:number};
 export const commandSchema=z.discriminatedUnion("type",[
+ z.object({type:z.literal("rule.save"),id,ruleId:id.optional(),revision:z.number().int().nonnegative().optional(),rule:ruleInput}).strict(),
+ z.object({type:z.literal("rule.delete"),id,ruleId:id,revision:z.number().int().nonnegative()}).strict(),
+ z.object({type:z.literal("rule.execute"),id,ruleId:id,ruleRevision:z.number().int().nonnegative(),actorId:id,revision:z.number().int().nonnegative(),targets:z.array(z.object({actorId:id,revision:z.number().int().nonnegative(),mode:rollMode}).strict()).min(1).max(20)}).strict(),
  z.object({type:z.literal("scene.generate"),id,name:z.string().trim().min(1).max(120),width:z.number().int().min(12).max(60),height:z.number().int().min(12).max(60),seed:z.number().int().min(0).max(4294967295),rooms:z.number().int().min(2).max(20)}).strict(),
  z.object({type:z.literal("map.paintRect"),id,sceneId:id,from:pointSchema,to:pointSchema,terrain:z.enum(["stone","grass","water","wall","empty"])}).strict(),
  z.object({type:z.literal("map.scale"),id,sceneId:id,cellFeet:z.number().min(1).max(100)}).strict(),
@@ -119,7 +134,7 @@ export type Draft={id:string;entity:EntityInput;createdAt:string;target?:DraftTa
 export type Combatant={tokenId:string;initiative:number|null};
 export type Combat={id:string;phase:"setup"|"active";round:number;turnTokenId:string|null;combatants:Combatant[]};
 export type SceneData={combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];explored:Cell[]};
-export type Snapshot={sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[]};
+export type Snapshot={sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[]};
 export type Receipt={ok:true;sequence:number;resourceId?:string};
 
 export const contentKinds=["spell","creature","item","class","species","background","feat","condition","rule"] as const;

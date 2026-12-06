@@ -83,3 +83,7 @@ Two independent browsers join the same room; player moves only owned token; both
 - [x] Expiring, revocable campaign-scoped MCP keys with public-read, gm-read and worldbuilder profiles.
 - [x] Atomic single-use invitations for new named players, GM UI and redemption.
 - [ ] Multi-campaign account membership, password/account recovery, OAuth and campaign administration UI.
+
+## Declarative rule studio increment
+- [x] GM-managed revisioned block definitions, saved costs and concentration, fixed/computed save DC, multi-target typed damage/healing/conditions, safe formula evaluation, transactional execution.
+- [ ] Graph-based trigger editor, duration/condition automation, player action requests, full class/rules content.
