@@ -3,14 +3,14 @@ import {validateRule,executeRule} from "./rule-engine.js";
 import {generateDungeon} from "./dungeon.js";
 import {applyCharacterRule,resolveAttack} from "./character-rules.js";
 import {preparationActionSchema,draftBundleInput,defaultVitals,entityInput,draftTargetSchema,parseDiceFormula,evaluateDiceFormula} from "@loreforge/contracts";
-import {key,inBounds,findPath,visibleCells,knownWall} from "@loreforge/geometry";
+import {key,inBounds,findPath,visibleCells,knownWall,illuminatedCells,darkVisibleCells,areaCells} from "@loreforge/geometry";
 import type {Principal,Snapshot,Command,Receipt,EntityInput,Draft,Entity,Relation,SceneData,SceneMeta,Cell,Combat,DraftBundle,DraftBundleInput,DraftTarget,PreparationAction,PreparationDraft,SheetInput,SheetTemplate} from "@loreforge/contracts";
 export class DomainError extends Error {constructor(public readonly status:number,message:string){super(message)}}
 const assertGM=(p:Principal)=>{if(p.role!=="gm")throw new DomainError(403,"GM only")};
 const initialScene:SceneMeta={id:"00000000-0000-4000-8000-000000000001",name:"Первая сцена",width:20,height:14,fog:false,visionRadius:8};
 const fresh=(scene:SceneMeta):SceneData=>({scene,combat:null,tokens:[],tiles:[],walls:[],lights:[],objects:[],explored:[]});
 type MapHistory=Pick<SceneData,"scene"|"tiles"|"walls"|"lights"|"objects"|"explored">;
-export type RoomState=Omit<Snapshot,"scenes"|"visible">&{archives:SceneData[];history:MapHistory[];redo:MapHistory[]};
+export type RoomState=Omit<Snapshot,"scenes"|"visible"|"illuminated"|"areaCells">&{archives:SceneData[];history:MapHistory[];redo:MapHistory[]};
 export const empty=():RoomState=>({sequence:0,...fresh({...initialScene}),characters:[],rolls:[],macros:[],rules:[],templates:[],chat:[],entities:[],relations:[],drafts:[],bundles:[],preparations:[],archives:[],history:[],redo:[]});
 export function normalizeState(raw:unknown):RoomState{
  const s=raw as Partial<RoomState>;return {...empty(),...s,scene:s.scene??{...initialScene},characters:s.characters??[],entities:(s.entities??[]).map(e=>({...e,revision:e.revision??0})),walls:s.walls??[],lights:s.lights??[],objects:s.objects??[],explored:s.explored??[],combat:s.combat??null,bundles:s.bundles??[],preparations:s.preparations??[],chat:s.chat??[],macros:s.macros??[],rules:s.rules??[],templates:s.templates??[],archives:(s.archives??[]).map(a=>({...a,combat:a.combat??null,objects:a.objects??[]})),history:(s.history??[]).map(h=>({...h,objects:h.objects??[]})),redo:(s.redo??[]).map(h=>({...h,objects:h.objects??[]}))};
@@ -20,22 +20,27 @@ const mapState=(s:RoomState):MapHistory=>structuredClone({scene:s.scene,tiles:s.
 const remember=(s:RoomState)=>{s.history.push(mapState(s));s.history=s.history.slice(-25);s.redo=[]};
 const assertCell=(s:RoomState,p:Cell)=>{if(!inBounds(s.scene,p))throw new DomainError(400,"Cell outside scene")};
 const blocked=(s:RoomState,p:Cell)=>s.tiles.some(t=>t.x===p.x&&t.y===p.y&&t.terrain==="wall");
-const vision=(s:RoomState)=>visibleCells(s.scene,s.tokens.filter(t=>t.owner!=="gm"&&!t.hidden),s.tiles,s.walls);
+const lit=(s:RoomState)=>illuminatedCells(s.scene,s.lights,s.tiles,s.walls);
+const vision=(s:RoomState,light= s.scene.lighting==="dark"?lit(s):[])=>darkVisibleCells(s.scene,s.tokens.filter(t=>t.owner!=="gm"&&!t.hidden),s.tiles,s.walls,light);
 function explore(s:RoomState){if(s.scene.fog){const found=new Map(s.explored.map(p=>[key(p),p]));for(const p of vision(s))found.set(key(p),p);s.explored=[...found.values()]}}
 function activate(s:RoomState,target:SceneData){s.archives=s.archives.filter(a=>a.scene.id!==target.scene.id);s.archives.push(current(s));Object.assign(s,target,{history:[],redo:[]})}
 
 export const commandHash=(c:Command)=>createHash("sha256").update(JSON.stringify(c)).digest("hex");
 export function project(s:RoomState,p:Principal):Snapshot{
  const {archives,history:_history,redo:_redo,...view}=s;
- if(p.role==="gm")return {...view,scenes:[view.scene,...archives.map(a=>a.scene)],visible:[]};
+ const light=lit(s);
+ const areas=(s.scene.areas??[]).map(a=>({id:a.id,name:a.name,color:a.color,cells:areaCells(s.scene,a),hidden:a.hidden}));
+ if(p.role==="gm")return {...view,scenes:[view.scene,...archives.map(a=>a.scene)],visible:[],illuminated:light,areaCells:areas.map(({hidden,...a})=>a)};
  const entities=s.entities.filter(e=>e.visibility==="public"),knownEntities=new Set(entities.map(e=>e.id));
  const characters=p.role==="player"?s.characters.filter(c=>c.owner===p.id):[],ownActors=new Set(characters.map(c=>c.id));
- const visible=s.scene.fog?vision(s):[],visibleKeys=new Set(visible.map(key)),exploredKeys=new Set([...s.explored,...visible].map(key));
+ const visible=s.scene.fog?vision(s,light):[],visibleKeys=new Set(visible.map(key)),exploredKeys=new Set([...s.explored,...visible].map(key));
  const tokens=s.tokens.filter(t=>!t.hidden&&(!s.scene.fog||visibleKeys.has(key(t)))).map(t=>{const {actorId,...safe}=t;return actorId&&ownActors.has(actorId)?{...safe,actorId}:safe});
  const tokenIds=new Set(tokens.map(t=>t.id));
  const combat=s.combat?{...s.combat,turnTokenId:s.combat.turnTokenId&&tokenIds.has(s.combat.turnTokenId)?s.combat.turnTokenId:null,combatants:s.combat.combatants.filter(a=>tokenIds.has(a.tokenId))}:null;
- const scene=s.scene.fog?{...s.scene,backgroundId:undefined}:s.scene;
- return {...view,scene,combat,scenes:[scene],visible,characters,tokens,tiles:s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>exploredKeys.has(key(l))):s.lights,objects:s.objects.filter(o=>!o.hidden&&(!s.scene.fog||Array.from({length:o.width*o.height},(_,i)=>({x:o.x+i%o.width,y:o.y+Math.floor(i/o.width)})).every(c=>exploredKeys.has(key(c))))),rolls:s.rolls.filter(r=>!r.private||r.by===p.id),macros:s.macros.filter(m=>p.role==="player"&&m.owner===p.id),rules:[],templates:s.templates.filter(t=>characters.some(c=>c.templateId===t.id)),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[],preparations:[]};
+ const {areas:_secretAreas,...safeScene}=s.scene;
+ const scene=s.scene.fog?{...safeScene,backgroundId:undefined}:safeScene;
+ const areaViews=areas.filter(a=>!a.hidden).map(({hidden,cells,...a})=>({...a,cells:s.scene.fog?cells.filter(c=>visibleKeys.has(key(c))):cells})).filter(a=>a.cells.length);
+ return {...view,scene,combat,scenes:[scene],visible,illuminated:s.scene.fog?light.filter(c=>visibleKeys.has(key(c))):light,areaCells:areaViews,characters,tokens,tiles:s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>visibleKeys.has(key(l))):s.lights,objects:s.objects.filter(o=>!o.hidden&&(!s.scene.fog||Array.from({length:o.width*o.height},(_,i)=>({x:o.x+i%o.width,y:o.y+Math.floor(i/o.width)})).every(c=>exploredKeys.has(key(c))))),rolls:s.rolls.filter(r=>!r.private||r.by===p.id),macros:s.macros.filter(m=>p.role==="player"&&m.owner===p.id),rules:[],templates:s.templates.filter(t=>characters.some(c=>c.templateId===t.id)),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[],preparations:[]};
 }
 export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined{
  if(p.role==="display")throw new DomainError(403,"Display is read only");
@@ -43,6 +48,15 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
  if("sceneId" in c&&c.type!=="scene.activate"&&c.sceneId&&c.sceneId!==s.scene.id)throw new DomainError(409,"Scene changed");
    const getCombat=(id:string):Combat=>{if(!s.combat||s.combat.id!==id)throw new DomainError(409,"Combat changed");return s.combat};
    switch(c.type){
+    case "map.lighting":
+     assertGM(p);remember(s);s.scene={...s.scene,lighting:c.lighting};break;
+    case "area.create":
+     assertGM(p);assertCell(s,c.area.from);assertCell(s,c.area.to);
+     if((s.scene.areas??[]).length>=30)throw new DomainError(409,"Area limit");
+     remember(s);resourceId=randomUUID();s.scene={...s.scene,areas:[...(s.scene.areas??[]),{...c.area,id:resourceId}]};break;
+    case "area.delete":
+     assertGM(p);if(!s.scene.areas?.some(a=>a.id===c.areaId))throw new DomainError(404,"Area unavailable");
+     remember(s);s.scene={...s.scene,areas:s.scene.areas.filter(a=>a.id!==c.areaId)};break;
     case "template.save":{
      assertGM(p);const old=c.templateId?s.templates.find(t=>t.id===c.templateId):undefined;
      if(c.templateId&&(!old||old.revision!==c.revision))throw new DomainError(409,"Stale template revision");
@@ -87,7 +101,7 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
     case "scene.import":{
      assertGM(p);if(s.archives.length>=30)throw new DomainError(409,"Scene limit");
      const m=c.map;resourceId=randomUUID();
-     const scene=fresh({id:resourceId,name:m.name,width:m.width,height:m.height,cellFeet:m.cellFeet,fog:true,visionRadius:m.visionRadius});
+     const scene=fresh({id:resourceId,name:m.name,width:m.width,height:m.height,cellFeet:m.cellFeet,fog:true,visionRadius:m.visionRadius,lighting:m.lighting,areas:m.areas?.map(a=>({...a,id:randomUUID()}))});
      scene.tiles=m.tiles;scene.walls=m.walls.map(w=>({...w,id:randomUUID()}));scene.lights=m.lights.map(l=>({...l,id:randomUUID()}));scene.objects=m.objects.map(o=>({...o,id:randomUUID()}));
      activate(s,scene);break;
     }
@@ -218,7 +232,7 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      assertGM(p);const t=s.tokens.find(t=>t.id===c.tokenId);if(!t)throw new DomainError(404,"Token not found");
      if(t.revision!==c.revision)throw new DomainError(409,"Stale token revision");
      if(c.actorId&&!s.characters.some(a=>a.id===c.actorId&&a.owner===c.owner))throw new DomainError(400,"Invalid character link");
-     Object.assign(t,{name:c.name,owner:c.owner,hidden:c.hidden,revision:t.revision+1});if(c.actorId)t.actorId=c.actorId;else delete t.actorId;resourceId=t.id;break;
+     Object.assign(t,{name:c.name,owner:c.owner,hidden:c.hidden,revision:t.revision+1,...(c.darkvision!==undefined?{darkvision:c.darkvision}:{})});if(c.actorId)t.actorId=c.actorId;else delete t.actorId;resourceId=t.id;break;
     }
     case "token.delete":
      assertGM(p);if(!s.tokens.some(t=>t.id===c.tokenId))throw new DomainError(404,"Token not found");

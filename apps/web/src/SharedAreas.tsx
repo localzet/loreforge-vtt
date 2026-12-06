@@ -1,0 +1,7 @@
+import {useState} from "react";
+import type {Cell,Command,Snapshot,MapArea} from "@loreforge/contracts";
+type WithoutId<T>=T extends unknown?Omit<T,"id">:never;
+export function SharedAreas({snapshot,from,to,kind,send}:{snapshot:Snapshot;from:Cell|null;to:Cell|null;kind:"off"|"ruler"|"circle"|"square";send:(c:WithoutId<Command>)=>void}){
+ const [name,setName]=useState("Область"),[color,setColor]=useState<MapArea["color"]>("amber"),[hidden,setHidden]=useState(false);
+ return <details><summary>Общие области заклинаний</summary><p className="muted">Выберите две клетки линейкой, кругом или прямоугольником, затем сохраните область.</p><div className="toolbar"><input aria-label="Имя области" value={name} maxLength={80} onChange={e=>setName(e.target.value)}/><select aria-label="Цвет области" value={color} onChange={e=>setColor(e.target.value as MapArea["color"])}>{["amber","blue","red","green"].map(c=><option key={c}>{c}</option>)}</select><label><input type="checkbox" checked={hidden} onChange={e=>setHidden(e.target.checked)}/> Только GM</label><button disabled={!from||!to||kind==="off"||!name.trim()} onClick={()=>{if(from&&to&&kind!=="off")send({type:"area.create",sceneId:snapshot.scene.id,area:{name,from,to,kind:kind==="ruler"?"line":kind,color,hidden}})}}>Сохранить область</button></div>{(snapshot.scene.areas??[]).map(a=><div key={a.id} className="toolbar"><span>{a.name}{a.hidden?" (GM)":""}</span><button onClick={()=>send({type:"area.delete",sceneId:snapshot.scene.id,areaId:a.id})}>Удалить</button></div>)}</details>
+}

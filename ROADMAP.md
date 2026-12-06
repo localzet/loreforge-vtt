@@ -120,3 +120,7 @@ Two independent browsers join the same room; player moves only owned token; both
 - [x] Actual licensed SRD import verified by Actions (1,899 entries at the verification run); release builds require and validate a bundled content pack for both editions.
 - [x] Account and campaign lifecycle, scoped credentials, typed preparation, custom fields and map interchange increments are covered by implementation and test gates.
 - [ ] v1.0 remains gated by original product scope, full localization, advanced map vision/lighting, media and plugins, security/performance review and production deployment.
+
+## Lighting and shared area increment
+- [x] Optional darkness, cell-based shadow-aware lights, token darkvision, server-authorized shared area overlays and portable map metadata.
+- [ ] Continuous soft shadow polygons, individual vision rather than party-shared vision, advanced cones and grid variants.
