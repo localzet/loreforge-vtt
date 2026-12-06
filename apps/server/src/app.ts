@@ -16,6 +16,7 @@ import {CampaignDirectory} from "./campaigns.js";
 import type {CampaignOptions,CampaignContext} from "./campaigns.js";
 import {MAX_IMAGE_BYTES,MAX_TILE_PACK} from "./assets.js";
 import {randomUUID} from "node:crypto";
+import {exportCampaign,importCampaign,MAX_ARCHIVE_BYTES} from "./campaign-archive.js";
 import {Compendium} from "./compendium.js";
 import {contentKinds} from "@loreforge/contracts";
 
@@ -85,6 +86,15 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
  app.post("/api/v1/invites/redeem",{config:{rateLimit:{max:10,timeWindow:"1 minute"}}},async(req,reply)=>{
   const {code}=z.object({code:z.string().regex(/^lfi_[0-9a-f]{64}$/)}).strict().parse(req.body);
   return reply.code(201).send(campaigns.redeemInvite(code));
+ });
+ app.get("/api/v1/campaign/archive",async(req,reply)=>{
+  const campaign=gmOnly(req.headers.authorization);
+  const archive=await exportCampaign(campaign.store,campaign.assets,{id:"gm",role:"gm"},campaign.name);
+  return reply.header("Content-Disposition","attachment; filename=loreforge-campaign.json").send(archive);
+ });
+ app.post("/api/v1/campaign/archive",{bodyLimit:MAX_ARCHIVE_BYTES,config:{rateLimit:{max:4,timeWindow:"1 minute"}}},async(req,reply)=>{
+  const campaign=gmOnly(req.headers.authorization);
+  const result=await importCampaign(campaign.store,campaign.assets,{id:"gm",role:"gm"},req.body);notify(campaign);return reply.code(201).send(result);
  });
  app.get("/api/v1/compendium",async(req,reply)=>{
   if(!campaigns.authenticate(bearer(req.headers.authorization)))return reply.code(401).send({error:"Unauthorized"});

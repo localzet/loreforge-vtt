@@ -45,6 +45,18 @@ export class SurrealStore implements Storage{
   const state=normalizeState(JSON.parse(r.body));if(state.sequence!==r.sequence)throw Error("State revision mismatch");
   return state;
  }
+ async exportState(p:Principal){if(p.role!=="gm")throw new DomainError(403,"GM only");return this.read()}
+ async restoreState(p:Principal,state:RoomState){
+  if(p.role!=="gm")throw new DomainError(403,"GM only");
+  return this.serialized(async()=>{
+   if((await this.read()).sequence!==0||state.sequence!==0)throw new DomainError(409,"Destination campaign must be empty");
+   // IDs are passed as values, never interpolated into SurrealQL.
+   const entities=state.entities.map(({id,...entity})=>({uid:id,...entity}));
+   const relations=state.relations.map(r=>({uid:r.id,fromId:r.from,toId:r.to,label:r.label,visibility:r.visibility}));
+   const sql="FOR $entity IN $entities { CREATE type::record('world_entity',$entity.uid) CONTENT $entity; }; FOR $edge IN $relations { LET $from=type::record('world_entity',$edge.fromId); LET $to=type::record('world_entity',$edge.toId); RELATE $from->world_relation->$to SET uid=$edge.uid,label=$edge.label,visibility=$edge.visibility; };";
+   await this.commit(structuredClone(state),p.id,"campaign.import",sql,{entities,relations});
+  });
+ }
  async snapshot(p:Principal){return project(await this.read(),p)}
  private serialized<T>(fn:()=>Promise<T>):Promise<T>{const next=this.tail.then(fn);this.tail=next.then(()=>undefined,()=>undefined);return next}
  private async commit(s:RoomState,principal:string,action:string,extraSql="",extraVars:Record<string,unknown>={}){

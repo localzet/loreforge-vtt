@@ -336,6 +336,8 @@ export function addDraft(s:RoomState,input:EntityInput,target?:DraftTarget):Draf
  s.drafts.push(draft);return draft;
 }
 export interface Storage{
+ exportState(p:Principal):RoomState|Promise<RoomState>;
+ restoreState(p:Principal,state:RoomState):void|Promise<void>;
  createBundle(input:DraftBundleInput):DraftBundle|Promise<DraftBundle>;
  snapshot(p:Principal):Snapshot|Promise<Snapshot>;
  command(p:Principal,raw:unknown):Receipt|Promise<Receipt>;
