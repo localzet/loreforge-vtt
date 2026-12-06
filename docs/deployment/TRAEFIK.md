@@ -47,3 +47,6 @@ bash scripts/restore.sh ./backups/<backup-dir> loreforge-restored-app loreforge-
 
 ## Подготовка игроков и карт
 Для ближайшей игры используйте [инструкцию SESSION_SETUP.md](../guides/SESSION_SETUP.md). Существующий .env не перезаписывайте генератором; добавьте PLAYER_TOKENS_JSON вручную и пересоздайте контейнер. Новые фоновые карты и их плитки сохраняются в /data/assets и включаются в backup.
+
+## Версионированные образы
+Если CI опубликовал prerelease, используйте [RELEASES.md](RELEASES.md) для установки готового образа GHCR. Не используйте непроверенный latest.

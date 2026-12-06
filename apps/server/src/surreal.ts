@@ -68,6 +68,12 @@ export class SurrealStore implements Storage{
      const e=s.entities.find(x=>x.id===resourceId)!;const {id,...entity}=e;
      sql+=" CREATE type::record('world_entity',$entityId) CONTENT $entity;";
      Object.assign(vars,{entityId:id,entity:{uid:id,...entity}});
+    }else if(c.type==="world.update"){
+     const e=s.entities.find(x=>x.id===resourceId)!;const {id,...entity}=e;
+     sql+=" UPDATE type::record('world_entity',$entityId) CONTENT $entity;";
+     Object.assign(vars,{entityId:id,entity:{uid:id,...entity}});
+    }else if(c.type==="world.unlink"){
+     sql+=" DELETE world_relation WHERE uid=$edgeId;";vars.edgeId=c.relationId;
     }else if(c.type==="world.link"){
      const r=s.relations.find(x=>x.id===resourceId)!;
      sql+=" LET $from=type::record('world_entity',$fromId); LET $to=type::record('world_entity',$toId); RELATE $from->world_relation->$to SET uid=$edgeId,label=$label,visibility=$visibility;";

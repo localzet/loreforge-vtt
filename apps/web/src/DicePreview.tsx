@@ -89,6 +89,6 @@ export default function DicePreview({roll}:{roll:Roll}){
    };void run();
   }catch{engine?.dispose();return}
   return()=>{disposed=true;engine?.dispose();free?.()};
- },[roll.id,roll.sides,roll.values]);
+ },[roll.id]);
  return <div className="dice-preview"><canvas ref={canvas} width={480} height={180}/><strong>{roll.total}</strong><small>Серверный результат: {roll.values.join(", ")}. {physics?"Физика Rapier + выравнивание заданных сервером граней.":"3D-анимация заданных граней (резервный режим)." }</small></div>
 }

@@ -7,6 +7,8 @@ import {MapBackgroundControls,useMapBackground,useMapTiles} from "./MapBackgroun
 import {Board} from "./Board";
 import {MapControls} from "./MapControls";
 import type {MapMode} from "./MapControls";
+import {LoreEditor} from "./LoreEditor";
+import {PlayerAccess} from "./PlayerAccess";
 import {SessionChat} from "./SessionChat";
 import {PhysicalDice} from "./PhysicalDice";
 import {TokenEditor} from "./TokenEditor";
@@ -20,7 +22,7 @@ const WorldGraph=lazy(()=>import("./WorldGraph"));
 type WithoutId<T>=T extends unknown?Omit<T,"id">:never;
 type Intent=WithoutId<Command>;
 type Failure={ok:false;error:string};
-const kinds=["npc","character","deity","pantheon","faction","location","quest","event","item","lore"] as const;
+const kinds=["npc","character","deity","pantheon","faction","location","quest","event","item","lore","journal"] as const;
 function App(){
  const [token,setToken]=useState(""),[access,setAccess]=useState(""),[playerIds,setPlayerIds]=useState<string[]>(["player"]),[principal,setPrincipal]=useState<Principal|null>(null),[snapshot,setSnapshot]=useState<Snapshot|null>(null),[socket,setSocket]=useState<Socket|null>(null),[connected,setConnected]=useState(false),[error,setError]=useState(""),[selected,setSelected]=useState<string|null>(null);
  const [mode,setMode]=useState<MapMode>("move"),[zoom,setZoom]=useState(100),[wallStart,setWallStart]=useState<{x:number;y:number}|null>(null),[name,setName]=useState(""),[owner,setOwner]=useState("player"),[spawnX,setSpawnX]=useState(1),[spawnY,setSpawnY]=useState(1),[hidden,setHidden]=useState(false),[actorId,setActorId]=useState("");
@@ -36,12 +38,13 @@ function App(){
   const controller=new AbortController();let busy=false;
   async function refresh(){if(busy)return;busy=true;try{
    const res=await fetch("/api/v1/session",{headers:{Authorization:"Bearer "+access},signal:controller.signal,cache:"no-store"});
-   if(!res.ok)return;const data=await res.json() as {snapshot:Snapshot};
-   if(!controller.signal.aborted)setSnapshot(old=>!old||data.snapshot.sequence>=old.sequence?data.snapshot:old);
+   if(res.status===401){socket?.disconnect();setSocket(null);setAccess("");setPrincipal(null);setSnapshot(null);setConnected(false);setError("Доступ отозван или изменён");return}
+   if(!res.ok)return;const data=await res.json() as {snapshot:Snapshot;playerIds?:string[]};if(data.playerIds)setPlayerIds(data.playerIds);
+   if(!controller.signal.aborted)setSnapshot(old=>!old||data.snapshot.sequence>old.sequence?data.snapshot:old);
   }catch{}finally{busy=false}}
   const timer=setInterval(()=>void refresh(),3000);
   return()=>{controller.abort();clearInterval(timer)};
- },[access,principal]);
+ },[access,principal,socket]);
  useEffect(()=>{setSelected(null);setWallStart(null);setSpawnX(1);setSpawnY(1)},[snapshot?.scene.id]);
  async function login(){
   setError("");
@@ -50,13 +53,22 @@ function App(){
    if(!res.ok)throw Error("Вход не выполнен");
    const data=await res.json() as {principal:Principal;snapshot:Snapshot;playerIds?:string[]};setPlayerIds(data.playerIds??["player"]);setPrincipal(data.principal);setSnapshot(data.snapshot);setAccess(token);
    const s=io({auth:{token},autoConnect:false});
-   s.on("snapshot",(next:Snapshot)=>setSnapshot(old=>!old||next.sequence>=old.sequence?next:old));
+   s.on("snapshot",(next:Snapshot)=>setSnapshot(old=>!old||next.sequence>old.sequence?next:old));
    s.on("connect",()=>{setConnected(true);setError("")});s.on("disconnect",()=>setConnected(false));s.on("connect_error",()=>{setConnected(false);setError("Нет соединения с сервером")});setSocket(s);s.connect();setToken("");
   }catch(e){setError((e as Error).message)}
  }
  function send(intent:Intent){
   if(!socket?.connected){setError("Нет соединения");return}
-  setError("");socket.timeout(5000).emit("command",{...intent,id:crypto.randomUUID()},(err:Error|null,receipt:Receipt|Failure)=>{if(err)setError("Нет подтверждения; проверьте состояние перед повтором");else if(!receipt.ok)setError(receipt.error)});
+  setError("");
+  const command={...intent,id:crypto.randomUUID()};
+  const attempt=(remaining:number)=>{
+   if(!socket.connected){setError("Соединение потеряно; проверьте состояние перед повтором");return}
+   socket.timeout(5000).emit("command",command,(err:Error|null,receipt:Receipt|Failure)=>{
+    if(err){if(remaining&&socket.connected)attempt(remaining-1);else setError("Нет подтверждения; проверьте состояние перед повтором")}
+    else if(!receipt.ok)setError(receipt.error);
+   });
+  };
+  attempt(1);
  }
  function move(t:Token,x:number,y:number){if(snapshot)send({type:"token.move",sceneId:snapshot.scene.id,tokenId:t.id,revision:t.revision,x,y})}
  function changeMode(m:MapMode){setMode(m);setWallStart(null)}
@@ -84,6 +96,7 @@ function App(){
  {gm&&<form className="toolbar" onSubmit={e=>{e.preventDefault();send({type:"token.create",sceneId:snapshot.scene.id,token:{name,x:spawnX-1,y:spawnY-1,owner,hidden,...(actorId?{actorId}:{})}});setName("")}}><input aria-label="Имя токена" value={name} onChange={e=>setName(e.target.value)} required maxLength={80}/><select aria-label="Владелец" value={owner} onChange={e=>setOwner(e.target.value)}>{playerIds.map(id=><option key={id} value={id}>{id==="player"?"Игрок (общий)":id.replace("player:","")}</option>)}<option value="gm">Мастер</option></select><label><input type="checkbox" checked={hidden} onChange={e=>setHidden(e.target.checked)}/> Скрытый</label><select aria-label="Связанный персонаж" value={actorId} onChange={e=>{setActorId(e.target.value);const c=snapshot.characters.find(c=>c.id===e.target.value);if(c){setName(c.name);setOwner(c.owner)}}}><option value="">Без чарника</option>{snapshot.characters.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><label>X <input aria-label="Клетка X" type="number" min={1} max={snapshot.scene.width} required value={spawnX} onChange={e=>setSpawnX(Number(e.target.value))}/></label><label>Y <input aria-label="Клетка Y" type="number" min={1} max={snapshot.scene.height} required value={spawnY} onChange={e=>setSpawnY(Number(e.target.value))}/></label><button>Добавить токен</button></form>}</section>
  <aside className="panel"><h2>Кубики</h2>{!display&&<><div className="toolbar"><label>Количество <input type="number" min={1} max={20} value={count} onChange={e=>setCount(Number(e.target.value))}/></label><label>Модификатор <input type="number" min={-100} max={100} value={modifier} onChange={e=>setModifier(Number(e.target.value))}/></label><label><input type="checkbox" checked={privateRoll} onChange={e=>setPrivateRoll(e.target.checked)}/> Скрытый</label></div><label>Режим D20 <select value={rollMode} onChange={e=>setRollMode(e.target.value as RollMode)}><option value="normal">Обычный</option><option value="advantage">Преимущество</option><option value="disadvantage">Помеха</option></select></label><div className="toolbar">{([4,6,8,10,12,20,100] as const).map(sides=><button key={sides} disabled={rollMode!=="normal"&&sides!==20} onClick={()=>send({type:"dice.roll",sides,count:rollMode==="normal"?count:1,modifier,private:privateRoll,mode:rollMode})}>D{sides}</button>)}</div><PhysicalDice send={send} privateRoll={privateRoll} modifier={modifier}/></>}
  {roll&&<Suspense fallback={<p>Результат: {roll.total}</p>}><DicePreview roll={roll}/></Suspense>}<ol className="rolls">{snapshot.rolls.slice(-12).reverse().map(r=><li key={r.id}>{r.by}: {r.label?r.label+" · ":""}{r.manual?"ручной · ":""}{r.mode==="advantage"?"преимущество · ":r.mode==="disadvantage"?"помеха · ":""}{r.values.length}d{r.sides} [{r.values.join(", ")}] {r.modifier>=0?"+":""}{r.modifier} = <strong>{r.total}</strong>{r.private?" 🔒":""}</li>)}</ol></aside>
+ {gm&&<PlayerAccess access={access} onChanged={setPlayerIds}/>}
  <SessionChat snapshot={snapshot} principal={principal} send={send}/>
  {<CombatTracker snapshot={snapshot} principal={principal} send={send}/>}
  {gm&&selectedToken&&<TokenEditor token={selectedToken} snapshot={snapshot} playerIds={playerIds} send={send}/>}
@@ -92,9 +105,9 @@ function App(){
  {!display&&<Compendium access={access}/>}
  {gm&&<GMToolkit/>}
  {!display&&<section className="panel world"><h2>Мир и связи</h2>{gm&&<form onSubmit={e=>{e.preventDefault();send({type:"world.create",entity});setEntity({...entity,name:"",description:""})}}><div className="toolbar"><select value={entity.kind} onChange={e=>setEntity({...entity,kind:e.target.value as EntityInput["kind"]})}>{kinds.map(k=><option key={k}>{k}</option>)}</select><input placeholder="Название" required maxLength={120} value={entity.name} onChange={e=>setEntity({...entity,name:e.target.value})}/><select value={entity.visibility} onChange={e=>setEntity({...entity,visibility:e.target.value as EntityInput["visibility"]})}><option value="gm">Тайна GM</option><option value="public">Публичное</option></select><button>Создать</button></div><textarea placeholder="Описание" maxLength={12000} value={entity.description} onChange={e=>setEntity({...entity,description:e.target.value})}/></form>}
- <div className="entity-list">{snapshot.entities.map(e=><article key={e.id}><small>{e.kind} · {e.visibility}</small><h3>{e.name}</h3><p>{e.description}</p></article>)}</div>
+ <LoreEditor snapshot={snapshot} gm={gm} send={send}/>
  {gm&&<form className="toolbar" onSubmit={e=>{e.preventDefault();send({type:"world.link",relation:{from,to,label,visibility:"gm"}});setLabel("")}}><select required value={from} onChange={e=>setFrom(e.target.value)}><option value="">От</option>{snapshot.entities.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select><select required value={to} onChange={e=>setTo(e.target.value)}><option value="">К</option>{snapshot.entities.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select><input placeholder="Связь" required maxLength={80} value={label} onChange={e=>setLabel(e.target.value)}/><button>Связать</button></form>}
- <Suspense fallback={<p>Загрузка графа…</p>}><WorldGraph entities={snapshot.entities} relations={snapshot.relations}/></Suspense><ul>{snapshot.relations.map(r=><li key={r.id}>{snapshot.entities.find(e=>e.id===r.from)?.name} → {r.label} → {snapshot.entities.find(e=>e.id===r.to)?.name}</li>)}</ul></section>}
+ <Suspense fallback={<p>Загрузка графа…</p>}><WorldGraph entities={snapshot.entities} relations={snapshot.relations}/></Suspense><ul>{snapshot.relations.map(r=><li key={r.id}>{snapshot.entities.find(e=>e.id===r.from)?.name} → {r.label} → {snapshot.entities.find(e=>e.id===r.to)?.name} {gm&&<button onClick={()=>{if(confirm("Удалить связь?"))send({type:"world.unlink",relationId:r.id})}}>Удалить связь</button>}</li>)}</ul></section>}
  {gm&&<section className="panel"><h2>Черновики Codex</h2>{snapshot.drafts.length===0&&snapshot.bundles.length===0&&<p className="muted">Нет черновиков</p>}{snapshot.bundles.map(b=><article key={b.id}><h3>{b.title}</h3><p>{b.nodes.length} сущностей · {b.edges.length} связей</p>{b.nodes.map(n=><details key={n.key}><summary>{n.key}: {n.entity.name} · {n.entity.visibility}{n.sheet?" · чарник":""}</summary><p>{n.entity.description}</p>{n.sheet&&<pre>{JSON.stringify(n.sheet,null,2)}</pre>}</details>)}<ul>{b.edges.map((e,i)=><li key={i}>{e.from.type==="new"?e.from.key:entityName(e.from.id)} → {e.label} → {e.to.type==="new"?e.to.key:entityName(e.to.id)} ({e.visibility})</li>)}</ul><div className="toolbar"><button onClick={()=>send({type:"bundle.approve",bundleId:b.id})}>Утвердить пакет</button><button onClick={()=>send({type:"bundle.discard",bundleId:b.id})}>Отклонить</button></div></article>)}{snapshot.drafts.map(d=><article key={d.id}><small>{d.entity.kind} · {d.entity.visibility}</small><h3>{d.entity.name}</h3><p>{d.entity.description}</p><div className="toolbar"><button onClick={()=>send({type:"draft.approve",draftId:d.id})}>Утвердить</button><button onClick={()=>send({type:"draft.discard",draftId:d.id})}>Отклонить</button></div></article>)}</section>}</main></>
 }
 createRoot(document.getElementById("root")!).render(<App/>);

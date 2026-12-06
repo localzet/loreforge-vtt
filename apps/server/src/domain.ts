@@ -10,7 +10,7 @@ type MapHistory=Pick<SceneData,"scene"|"tiles"|"walls"|"lights"|"explored">;
 export type RoomState=Omit<Snapshot,"scenes"|"visible">&{archives:SceneData[];history:MapHistory[]};
 export const empty=():RoomState=>({sequence:0,...fresh({...initialScene}),characters:[],rolls:[],chat:[],entities:[],relations:[],drafts:[],bundles:[],archives:[],history:[]});
 export function normalizeState(raw:unknown):RoomState{
- const s=raw as Partial<RoomState>;return {...empty(),...s,scene:s.scene??{...initialScene},characters:s.characters??[],walls:s.walls??[],lights:s.lights??[],explored:s.explored??[],combat:s.combat??null,bundles:s.bundles??[],chat:s.chat??[],archives:(s.archives??[]).map(a=>({...a,combat:a.combat??null})),history:s.history??[]};
+ const s=raw as Partial<RoomState>;return {...empty(),...s,scene:s.scene??{...initialScene},characters:s.characters??[],entities:(s.entities??[]).map(e=>({...e,revision:e.revision??0})),walls:s.walls??[],lights:s.lights??[],explored:s.explored??[],combat:s.combat??null,bundles:s.bundles??[],chat:s.chat??[],archives:(s.archives??[]).map(a=>({...a,combat:a.combat??null})),history:s.history??[]};
 }
 const current=(s:RoomState):SceneData=>({scene:s.scene,combat:s.combat,tokens:s.tokens,tiles:s.tiles,walls:s.walls,lights:s.lights,explored:s.explored});
 const remember=(s:RoomState)=>{s.history.push(structuredClone({scene:s.scene,tiles:s.tiles,walls:s.walls,lights:s.lights,explored:s.explored}));s.history=s.history.slice(-25)};
@@ -48,7 +48,7 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      validateBundle(s,b);
      if(s.entities.length+b.nodes.length>5000||s.relations.length+b.edges.length>10000||s.characters.length+b.nodes.filter(n=>n.sheet).length>500)throw new DomainError(409,"World limit");
      const ids=new Map<string,string>();
-     for(const n of b.nodes){const id=randomUUID();ids.set(n.key,id);s.entities.push({...n.entity,id});
+     for(const n of b.nodes){const id=randomUUID();ids.set(n.key,id);s.entities.push({...n.entity,id,revision:0});
       if(n.sheet)s.characters.push({...n.sheet,id,revision:0})}
      const resolve=(e:DraftBundleInput["edges"][number]["from"])=>e.type==="existing"?e.id:ids.get(e.key)!;
      for(const e of b.edges)s.relations.push({id:randomUUID(),from:resolve(e.from),to:resolve(e.to),label:e.label,visibility:e.visibility});
@@ -175,9 +175,17 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      resourceId=randomUUID();s.rolls.push({id:resourceId,by:p.id,sides:c.sides,values,modifier:c.modifier,total,private:c.private,at:new Date().toISOString(),mode,manual:c.type==="dice.manual",...(c.label?{label:c.label}:{})});
      s.rolls=s.rolls.slice(-200);break;
     }
+    case "world.update":{
+     assertGM(p);const e=s.entities.find(e=>e.id===c.entityId);if(!e)throw new DomainError(404,"Entity unavailable");
+     if(e.revision!==c.revision)throw new DomainError(409,"Stale lore revision");
+     const index=s.entities.indexOf(e);s.entities[index]={...c.entity,id:e.id,revision:e.revision+1};resourceId=e.id;break;
+    }
+    case "world.unlink":
+     assertGM(p);if(!s.relations.some(r=>r.id===c.relationId))throw new DomainError(404,"Relation unavailable");
+     s.relations=s.relations.filter(r=>r.id!==c.relationId);break;
     case "world.create":
      assertGM(p);if(s.entities.length>=5000)throw new DomainError(409,"Entity limit");
-     resourceId=randomUUID();s.entities.push({...c.entity,id:resourceId});break;
+     resourceId=randomUUID();s.entities.push({...c.entity,id:resourceId,revision:0});break;
     case "world.link":
      assertGM(p);if(s.relations.length>=10000)throw new DomainError(409,"Relation limit");
      if(!s.entities.some(e=>e.id===c.relation.from)||!s.entities.some(e=>e.id===c.relation.to))throw new DomainError(404,"Unknown endpoint");
@@ -186,7 +194,7 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      assertGM(p);const d=s.drafts.find(d=>d.id===c.draftId);
      if(!d)throw new DomainError(404,"Draft not found");
      if(s.entities.length>=5000)throw new DomainError(409,"Entity limit");
-     resourceId=randomUUID();s.entities.push({...d.entity,id:resourceId});s.drafts=s.drafts.filter(d=>d.id!==c.draftId);break;
+     resourceId=randomUUID();s.entities.push({...d.entity,id:resourceId,revision:0});s.drafts=s.drafts.filter(d=>d.id!==c.draftId);break;
     }
     case "draft.discard":
      assertGM(p);if(!s.drafts.some(d=>d.id===c.draftId))throw new DomainError(404,"Draft not found");
