@@ -13,3 +13,5 @@
 - Docker Compose / Traefik, local deployment, frozen dependencies, automated browser tests, cold backups and restoration.
 
 This is a prerelease for one trusted gaming group, not a feature-complete Foundry replacement. No multi-campaign account isolation, full rules/sheet design studio, full licensed compendium import verification, plugin marketplace, advanced lighting/audio or independent production security audit. Backup before upgrades. Existing player secrets from environment still work; managed access has separate persistence. Do not mix database backends without migration.
+
+Release distribution: verified Docker archive for linux/amd64 with SHA-256 checksum; GHCR is an optional additional channel when registry permissions permit.

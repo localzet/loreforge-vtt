@@ -117,29 +117,60 @@ jobs:
           fi
           echo "publish=true" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Build and publish private GHCR image
+      - name: Build and archive release image
         if: steps.release.outputs.publish == 'true'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -o pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.version=$VERSION" -t "$image:$VERSION" -t "$image:sha-$GITHUB_SHA" .
+          test "$(docker image inspect "$image:$VERSION" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
+          docker save "$image:$VERSION" | gzip -1 > "loreforge-$VERSION-linux-amd64.tar.gz"
+          sha256sum "loreforge-$VERSION-linux-amd64.tar.gz" > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          gzip -t "loreforge-$VERSION-linux-amd64.tar.gz"
+          docker image inspect "$image:$VERSION" --format '{{.Id}}' > image-id.txt
+      - name: Try private GHCR distribution
+        if: steps.release.outputs.publish == 'true'
+        id: registry
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.release.outputs.version }}
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.version=$VERSION" -t "$image:$VERSION" -t "$image:sha-$GITHUB_SHA" .
-          docker push "$image:sha-$GITHUB_SHA"
-          docker push "$image:$VERSION"
-          docker image inspect "$image:$VERSION" --format '{{range .RepoDigests}}{{println .}}{{end}}' > release-digests.txt
-          grep -Eq '^ghcr\.io/.+@sha256:[0-9a-f]{64}$' release-digests.txt
-          docker logout ghcr.io
-      - name: Create GitHub prerelease
+          if printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin && docker push "$image:sha-$GITHUB_SHA" && docker push "$image:$VERSION"; then
+            docker image inspect "$image:$VERSION" --format '{{range .RepoDigests}}{{println .}}{{end}}' > release-digests.txt
+            if grep -Eq '^ghcr\.io/.+@sha256:[0-9a-f]{64}$' release-digests.txt; then
+              echo "available=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::warning::Registry digest not verified; use release archive."
+              rm -f release-digests.txt
+              echo "available=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "::warning::GHCR push failed; verified Docker archive remains the distribution channel."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+          docker logout ghcr.io || true
+      - name: Create GitHub prerelease with verified Docker archive
         if: steps.release.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.release.outputs.version }}
+          REGISTRY_AVAILABLE: ${{ steps.registry.outputs.available }}
         run: |
           cp CHANGELOG.md release-notes.md
-          printf '\n## Verified source\nCommit: %s\n\nContainer digest(s):\n' "$GITHUB_SHA" >> release-notes.md
-          cat release-digests.txt >> release-notes.md
+          printf '\n## Verified source\nCommit: %s\n\nDocker archive (linux/amd64), SHA-256:\n' "$GITHUB_SHA" >> release-notes.md
+          cat SHA256SUMS >> release-notes.md
+          printf '\nImage ID:\n' >> release-notes.md
+          cat image-id.txt >> release-notes.md
+          if [[ "$REGISTRY_AVAILABLE" == true ]]; then
+            printf '\nGHCR digest(s):\n' >> release-notes.md
+            cat release-digests.txt >> release-notes.md
+          else
+            printf '\nGHCR publication unavailable; use the attached verified Docker archive.\n' >> release-notes.md
+          fi
           if existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" --jq '.object.type + ":" + .object.sha' 2>ref-error.txt); then
             test "$existing" = "commit:$GITHUB_SHA"
           elif grep -q 'HTTP 404' ref-error.txt; then
@@ -147,4 +178,5 @@ jobs:
           else
             cat ref-error.txt >&2; exit 1
           fi
-          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Loreforge VTT $VERSION" --prerelease --notes-file release-notes.md
+          gh release create "$VERSION" "loreforge-$VERSION-linux-amd64.tar.gz" SHA256SUMS image-id.txt --repo "$GITHUB_REPOSITORY" --verify-tag --title "Loreforge VTT $VERSION" --prerelease --notes-file release-notes.md
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json tagName,isPrerelease,assets,url
