@@ -11,6 +11,7 @@ export class PlayerDirectory{
  constructor(path:string,private secrets:Secrets){
   this.db=new DatabaseSync(path);
   this.db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, digest TEXT NOT NULL UNIQUE, enabled INTEGER NOT NULL CHECK(enabled IN(0,1)));");
+  const staticIds=new Set(playerIds(secrets));if((this.db.prepare("SELECT id FROM players").all() as {id:string}[]).some(r=>staticIds.has(r.id))){this.db.close();throw Error("Managed player collides with configured identity") }
  }
  authenticate(token:unknown):Principal|null{
   const staticUser=authenticate(token,this.secrets);if(staticUser)return staticUser;

@@ -7,6 +7,7 @@ import {MapBackgroundControls,useMapBackground,useMapTiles} from "./MapBackgroun
 import {Board} from "./Board";
 import {MapControls} from "./MapControls";
 import type {MapMode} from "./MapControls";
+import {LoreEditor} from "./LoreEditor";
 import {PlayerAccess} from "./PlayerAccess";
 import {SessionChat} from "./SessionChat";
 import {PhysicalDice} from "./PhysicalDice";
@@ -21,7 +22,7 @@ const WorldGraph=lazy(()=>import("./WorldGraph"));
 type WithoutId<T>=T extends unknown?Omit<T,"id">:never;
 type Intent=WithoutId<Command>;
 type Failure={ok:false;error:string};
-const kinds=["npc","character","deity","pantheon","faction","location","quest","event","item","lore"] as const;
+const kinds=["npc","character","deity","pantheon","faction","location","quest","event","item","lore","journal"] as const;
 function App(){
  const [token,setToken]=useState(""),[access,setAccess]=useState(""),[playerIds,setPlayerIds]=useState<string[]>(["player"]),[principal,setPrincipal]=useState<Principal|null>(null),[snapshot,setSnapshot]=useState<Snapshot|null>(null),[socket,setSocket]=useState<Socket|null>(null),[connected,setConnected]=useState(false),[error,setError]=useState(""),[selected,setSelected]=useState<string|null>(null);
  const [mode,setMode]=useState<MapMode>("move"),[zoom,setZoom]=useState(100),[wallStart,setWallStart]=useState<{x:number;y:number}|null>(null),[name,setName]=useState(""),[owner,setOwner]=useState("player"),[spawnX,setSpawnX]=useState(1),[spawnY,setSpawnY]=useState(1),[hidden,setHidden]=useState(false),[actorId,setActorId]=useState("");
@@ -95,9 +96,9 @@ function App(){
  {!display&&<Compendium access={access}/>}
  {gm&&<GMToolkit/>}
  {!display&&<section className="panel world"><h2>Мир и связи</h2>{gm&&<form onSubmit={e=>{e.preventDefault();send({type:"world.create",entity});setEntity({...entity,name:"",description:""})}}><div className="toolbar"><select value={entity.kind} onChange={e=>setEntity({...entity,kind:e.target.value as EntityInput["kind"]})}>{kinds.map(k=><option key={k}>{k}</option>)}</select><input placeholder="Название" required maxLength={120} value={entity.name} onChange={e=>setEntity({...entity,name:e.target.value})}/><select value={entity.visibility} onChange={e=>setEntity({...entity,visibility:e.target.value as EntityInput["visibility"]})}><option value="gm">Тайна GM</option><option value="public">Публичное</option></select><button>Создать</button></div><textarea placeholder="Описание" maxLength={12000} value={entity.description} onChange={e=>setEntity({...entity,description:e.target.value})}/></form>}
- <div className="entity-list">{snapshot.entities.map(e=><article key={e.id}><small>{e.kind} · {e.visibility}</small><h3>{e.name}</h3><p>{e.description}</p></article>)}</div>
+ <LoreEditor snapshot={snapshot} gm={gm} send={send}/>
  {gm&&<form className="toolbar" onSubmit={e=>{e.preventDefault();send({type:"world.link",relation:{from,to,label,visibility:"gm"}});setLabel("")}}><select required value={from} onChange={e=>setFrom(e.target.value)}><option value="">От</option>{snapshot.entities.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select><select required value={to} onChange={e=>setTo(e.target.value)}><option value="">К</option>{snapshot.entities.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select><input placeholder="Связь" required maxLength={80} value={label} onChange={e=>setLabel(e.target.value)}/><button>Связать</button></form>}
- <Suspense fallback={<p>Загрузка графа…</p>}><WorldGraph entities={snapshot.entities} relations={snapshot.relations}/></Suspense><ul>{snapshot.relations.map(r=><li key={r.id}>{snapshot.entities.find(e=>e.id===r.from)?.name} → {r.label} → {snapshot.entities.find(e=>e.id===r.to)?.name}</li>)}</ul></section>}
+ <Suspense fallback={<p>Загрузка графа…</p>}><WorldGraph entities={snapshot.entities} relations={snapshot.relations}/></Suspense><ul>{snapshot.relations.map(r=><li key={r.id}>{snapshot.entities.find(e=>e.id===r.from)?.name} → {r.label} → {snapshot.entities.find(e=>e.id===r.to)?.name} {gm&&<button onClick={()=>{if(confirm("Удалить связь?"))send({type:"world.unlink",relationId:r.id})}}>Удалить связь</button>}</li>)}</ul></section>}
  {gm&&<section className="panel"><h2>Черновики Codex</h2>{snapshot.drafts.length===0&&snapshot.bundles.length===0&&<p className="muted">Нет черновиков</p>}{snapshot.bundles.map(b=><article key={b.id}><h3>{b.title}</h3><p>{b.nodes.length} сущностей · {b.edges.length} связей</p>{b.nodes.map(n=><details key={n.key}><summary>{n.key}: {n.entity.name} · {n.entity.visibility}{n.sheet?" · чарник":""}</summary><p>{n.entity.description}</p>{n.sheet&&<pre>{JSON.stringify(n.sheet,null,2)}</pre>}</details>)}<ul>{b.edges.map((e,i)=><li key={i}>{e.from.type==="new"?e.from.key:entityName(e.from.id)} → {e.label} → {e.to.type==="new"?e.to.key:entityName(e.to.id)} ({e.visibility})</li>)}</ul><div className="toolbar"><button onClick={()=>send({type:"bundle.approve",bundleId:b.id})}>Утвердить пакет</button><button onClick={()=>send({type:"bundle.discard",bundleId:b.id})}>Отклонить</button></div></article>)}{snapshot.drafts.map(d=><article key={d.id}><small>{d.entity.kind} · {d.entity.visibility}</small><h3>{d.entity.name}</h3><p>{d.entity.description}</p><div className="toolbar"><button onClick={()=>send({type:"draft.approve",draftId:d.id})}>Утвердить</button><button onClick={()=>send({type:"draft.discard",draftId:d.id})}>Отклонить</button></div></article>)}</section>}</main></>
 }
 createRoot(document.getElementById("root")!).render(<App/>);
