@@ -10,6 +10,8 @@ import {Board} from "./Board";
 import {MapControls} from "./MapControls";
 import type {MapMode} from "./MapControls";
 import {LoreEditor} from "./LoreEditor";
+import {AccountStudio} from "./AccountStudio";
+import type {Account} from "./AccountStudio";
 import {CampaignArchivePanel} from "./CampaignArchivePanel";
 import {AccessStudio} from "./AccessStudio";
 import {PlayerAccess} from "./PlayerAccess";
@@ -30,6 +32,7 @@ type Intent=WithoutId<Command>;
 type Failure={ok:false;error:string};
 const kinds=["npc","character","deity","pantheon","faction","location","quest","event","item","lore","journal"] as const;
 function App(){
+ const [account,setAccount]=useState<Account|null>(null),[loginBusy,setLoginBusy]=useState(false);
  const [measurementKind,setMeasurementKind]=useState<"off"|"ruler"|"circle"|"square">("off"),[measureFrom,setMeasureFrom]=useState<{x:number;y:number}|null>(null),[measureTo,setMeasureTo]=useState<{x:number;y:number}|null>(null),[rectTerrain,setRectTerrain]=useState<"stone"|"grass"|"water"|"wall"|"empty">("stone"),[campaignName,setCampaignName]=useState(""),[token,setToken]=useState(""),[access,setAccess]=useState(""),[playerIds,setPlayerIds]=useState<string[]>(["player"]),[principal,setPrincipal]=useState<Principal|null>(null),[snapshot,setSnapshot]=useState<Snapshot|null>(null),[socket,setSocket]=useState<Socket|null>(null),[connected,setConnected]=useState(false),[error,setError]=useState(""),[selected,setSelected]=useState<string|null>(null);
  const [mode,setMode]=useState<MapMode>("move"),[zoom,setZoom]=useState(100),[wallStart,setWallStart]=useState<{x:number;y:number}|null>(null),[name,setName]=useState(""),[owner,setOwner]=useState("player"),[spawnX,setSpawnX]=useState(1),[spawnY,setSpawnY]=useState(1),[hidden,setHidden]=useState(false),[actorId,setActorId]=useState("");
  const [count,setCount]=useState(1),[modifier,setModifier]=useState(0),[privateRoll,setPrivateRoll]=useState(false),[rollMode,setRollMode]=useState<RollMode>("normal");
@@ -44,6 +47,7 @@ function App(){
   const controller=new AbortController();let busy=false;
   async function refresh(){if(busy)return;busy=true;try{
    const res=await fetch("/api/v1/session",{headers:{Authorization:"Bearer "+access},signal:controller.signal,cache:"no-store"});
+   if(controller.signal.aborted)return;
    if(res.status===401){socket?.disconnect();setSocket(null);setAccess("");setPrincipal(null);setSnapshot(null);setConnected(false);setError("Доступ отозван или изменён");return}
    if(!res.ok)return;const data=await res.json() as {snapshot:Snapshot;playerIds?:string[]};if(data.playerIds)setPlayerIds(data.playerIds);
    if(!controller.signal.aborted)setSnapshot(old=>!old||data.snapshot.sequence>old.sequence?data.snapshot:old);
@@ -52,25 +56,30 @@ function App(){
   return()=>{controller.abort();clearInterval(timer)};
  },[access,principal,socket]);
  useEffect(()=>{setSelected(null);setWallStart(null);setSpawnX(1);setSpawnY(1);setMeasureFrom(null);setMeasureTo(null)},[snapshot?.scene.id]);
+ function disconnect(){socket?.removeAllListeners();socket?.disconnect();setSocket(null);setAccess("");setPrincipal(null);setSnapshot(null);setSelected(null);setConnected(false)}
+ async function connectCredential(credential:string){
+  const res=await fetch("/api/v1/session",{headers:{Authorization:"Bearer "+credential}});
+  if(!res.ok)throw Error("Вход не выполнен");
+  const data=await res.json() as {principal:Principal;snapshot:Snapshot;playerIds?:string[];campaign?:{id:string;name:string}};
+  disconnect();
+  setCampaignName(data.campaign?.name??"");setPlayerIds(data.playerIds??["player"]);setPrincipal(data.principal);setSnapshot(data.snapshot);setAccess(credential);
+  const s=io({auth:{token:credential},autoConnect:false});
+  s.on("snapshot",(next:Snapshot)=>setSnapshot(old=>!old||next.sequence>old.sequence?next:old));
+  s.on("connect",()=>{setConnected(true);setError("")});s.on("disconnect",()=>setConnected(false));s.on("connect_error",()=>{setConnected(false);setError("Нет соединения с сервером")});setSocket(s);s.connect();setToken("");
+ }
  async function login(){
-  setError("");
+  if(loginBusy)return;setLoginBusy(true);setError("");
   try{
    let credential=token.trim();
    if(credential.startsWith("lfi_")){
     const r=await fetch("/api/v1/invites/redeem",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:credential})});
     if(!r.ok)throw Error("Приглашение недействительно или истекло");
-    const redeemed=await r.json() as {token:string};credential=redeemed.token;
-    setToken(credential);
-    // Keep the new bearer visible for one-time copying; do not put it in a URL or browser storage.
-    if(!window.confirm("Сохраните новый персональный токен в менеджере паролей:\n"+credential+"\n\nНажмите OK для входа или Отмена, чтобы скопировать из поля."))return;
+    const redeemed=await r.json() as {token:string};credential=redeemed.token;setToken(credential);
+    // Present the replacement key in a copyable field before entering.
+    setError("Приглашение принято. Сохраните новый токен из поля доступа и нажмите «Войти» повторно.");return;
    }
-   const res=await fetch("/api/v1/session",{headers:{Authorization:"Bearer "+credential}});
-   if(!res.ok)throw Error("Вход не выполнен");
-   const data=await res.json() as {principal:Principal;snapshot:Snapshot;playerIds?:string[];campaign?:{id:string;name:string}};setCampaignName(data.campaign?.name??"");setPlayerIds(data.playerIds??["player"]);setPrincipal(data.principal);setSnapshot(data.snapshot);setAccess(credential);
-   const s=io({auth:{token:credential},autoConnect:false});
-   s.on("snapshot",(next:Snapshot)=>setSnapshot(old=>!old||next.sequence>old.sequence?next:old));
-   s.on("connect",()=>{setConnected(true);setError("")});s.on("disconnect",()=>setConnected(false));s.on("connect_error",()=>{setConnected(false);setError("Нет соединения с сервером")});setSocket(s);s.connect();setToken("");
-  }catch(e){setError((e as Error).message)}
+   await connectCredential(credential);
+  }catch(e){setError((e as Error).message)}finally{setLoginBusy(false)}
  }
  function send(intent:Intent){
   if(!socket?.connected){setError("Нет соединения");return}
@@ -101,11 +110,11 @@ function App(){
   const t=snapshot.tokens.find(t=>t.id===selected);if(t)move(t,x,y);
  }
  function pick(t:Token){if(!display&&(gm||t.owner===principal?.id))setSelected(t.id)}
- if(!principal||!snapshot)return <main className="login"><h1>Loreforge <span>VTT</span></h1><p>Введите персональный токен доступа или одноразовое приглашение.</p><form onSubmit={e=>{e.preventDefault();void login()}}><input type="password" autoComplete="off" aria-label="Токен доступа" value={token} onChange={e=>setToken(e.target.value)} required/><button>Войти</button></form>{error&&<p role="alert">{error}</p>}</main>;
+ if(!principal||!snapshot)return <main className="login"><h1>Loreforge <span>VTT</span></h1><p>Введите персональный токен доступа или одноразовое приглашение.</p><form onSubmit={e=>{e.preventDefault();void login()}}><input type="password" autoComplete="off" aria-label="Токен доступа" value={token} onChange={e=>setToken(e.target.value)} required/><button disabled={loginBusy}>Войти</button></form>{token&&!token.startsWith("lfi_")&&error.startsWith("Приглашение принято")&&<button onClick={()=>void navigator.clipboard.writeText(token).catch(()=>setError("Скопируйте токен вручную из поля"))}>Скопировать новый токен</button>}{error&&<p role="alert">{error}</p>}<AccountStudio account={account} setAccount={setAccount} access="" connect={connectCredential} disconnect={disconnect}/></main>;
  const roll=snapshot.rolls.at(-1);
  const selectedToken=snapshot.tokens.find(t=>t.id===selected);
  const entityName=(id:string)=>snapshot.entities.find(n=>n.id===id)?.name??id;
- return <><header><h1>Loreforge <span>VTT</span></h1><small>{campaignName} · {principal.id} · {connected?"Онлайн":"Отключено"} · rev {snapshot.sequence}</small><button onClick={()=>{socket?.disconnect();setSocket(null);setAccess("");setPrincipal(null);setSnapshot(null);setSelected(null);setConnected(false)}}>Выйти</button></header>{error&&<p className="error" role="alert">{error}</p>}
+ return <><header><h1>Loreforge <span>VTT</span></h1><small>{campaignName} · {principal.id} · {connected?"Онлайн":"Отключено"} · rev {snapshot.sequence}</small><button onClick={disconnect}>Выйти</button></header>{error&&<p className="error" role="alert">{error}</p>}
  <main className={display?"layout display":"layout"}><section className="panel tabletop"><h2>Игровой стол</h2>{gm&&<MapControls snapshot={snapshot} mode={mode} setMode={changeMode} send={send} zoom={zoom} setZoom={setZoom} rectTerrain={rectTerrain} setRectTerrain={setRectTerrain}/>}
  {gm&&<MapBackgroundControls snapshot={snapshot} access={access} send={send}/> }{gm&&<MapInterchangePanel snapshot={snapshot} access={access}/>} {gm&&<MapObjects key={snapshot.scene.id} snapshot={snapshot} send={send}/>}
  {!display&&<div className="toolbar"><label>Локальный инструмент <select value={measurementKind} onChange={e=>{setMeasurementKind(e.target.value as typeof measurementKind);setMeasureFrom(null);setMeasureTo(null);setWallStart(null)}}><option value="off">Выключен</option><option value="ruler">Линейка</option><option value="circle">Круг</option><option value="square">Прямоугольник</option></select></label>{measurementKind!=="off"&&<><button onClick={()=>{setMeasureFrom(null);setMeasureTo(null)}}>Очистить</button><small>{measureFrom&&measureTo?`${(Math.hypot(measureTo.x-measureFrom.x,measureTo.y-measureFrom.y)*(snapshot.scene.cellFeet??5)).toFixed(1)} фт по прямой · ${Math.max(Math.abs(measureTo.x-measureFrom.x),Math.abs(measureTo.y-measureFrom.y))*(snapshot.scene.cellFeet??5)} фт по клеткам`:"Выберите две клетки"}</small></>}</div>}{wallStart&&<p>Начальная клетка: {wallStart.x},{wallStart.y}. Выберите конец.</p>}
@@ -113,6 +122,7 @@ function App(){
  {gm&&<form className="toolbar" onSubmit={e=>{e.preventDefault();send({type:"token.create",sceneId:snapshot.scene.id,token:{name,x:spawnX-1,y:spawnY-1,owner,hidden,...(actorId?{actorId}:{})}});setName("")}}><input aria-label="Имя токена" value={name} onChange={e=>setName(e.target.value)} required maxLength={80}/><select aria-label="Владелец" value={owner} onChange={e=>setOwner(e.target.value)}>{playerIds.map(id=><option key={id} value={id}>{id==="player"?"Игрок (общий)":id.replace("player:","")}</option>)}<option value="gm">Мастер</option></select><label><input type="checkbox" checked={hidden} onChange={e=>setHidden(e.target.checked)}/> Скрытый</label><select aria-label="Связанный персонаж" value={actorId} onChange={e=>{setActorId(e.target.value);const c=snapshot.characters.find(c=>c.id===e.target.value);if(c){setName(c.name);setOwner(c.owner)}}}><option value="">Без чарника</option>{snapshot.characters.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><label>X <input aria-label="Клетка X" type="number" min={1} max={snapshot.scene.width} required value={spawnX} onChange={e=>setSpawnX(Number(e.target.value))}/></label><label>Y <input aria-label="Клетка Y" type="number" min={1} max={snapshot.scene.height} required value={spawnY} onChange={e=>setSpawnY(Number(e.target.value))}/></label><button>Добавить токен</button></form>}</section>
  <aside className="panel"><h2>Кубики</h2>{!display&&<><div className="toolbar"><label>Количество <input type="number" min={1} max={20} value={count} onChange={e=>setCount(Number(e.target.value))}/></label><label>Модификатор <input type="number" min={-100} max={100} value={modifier} onChange={e=>setModifier(Number(e.target.value))}/></label><label><input type="checkbox" checked={privateRoll} onChange={e=>setPrivateRoll(e.target.checked)}/> Скрытый</label></div><label>Режим D20 <select value={rollMode} onChange={e=>setRollMode(e.target.value as RollMode)}><option value="normal">Обычный</option><option value="advantage">Преимущество</option><option value="disadvantage">Помеха</option></select></label><div className="toolbar">{([4,6,8,10,12,20,100] as const).map(sides=><button key={sides} disabled={rollMode!=="normal"&&sides!==20} onClick={()=>send({type:"dice.roll",sides,count:rollMode==="normal"?count:1,modifier,private:privateRoll,mode:rollMode})}>D{sides}</button>)}</div><PhysicalDice send={send} privateRoll={privateRoll} modifier={modifier}/><DiceMacros macros={snapshot.macros??[]} owner={principal.id} privateRoll={privateRoll} send={send}/></>}
  {roll&&<Suspense fallback={<p>Результат: {roll.total}</p>}><DicePreview roll={roll}/></Suspense>}<ol className="rolls">{snapshot.rolls.slice(-12).reverse().map(r=><li key={r.id}>{r.by}: {r.label?r.label+" · ":""}{r.manual?"ручной · ":""}{r.mode==="advantage"?"преимущество · ":r.mode==="disadvantage"?"помеха · ":""}{r.groups?r.groups.map((g,i)=>(g.sign<0?"-":i?"+":"")+g.values.length+"d"+g.sides+" ["+g.values.join(", ")+"]").join(" "):r.values.length+"d"+r.sides+" ["+r.values.join(", ")+"]"} {r.modifier>=0?"+":""}{r.modifier} = <strong>{r.total}</strong>{r.private?" 🔒":""}</li>)}</ol></aside>
+ {!display&&<AccountStudio account={account} setAccount={setAccount} access={access} connect={connectCredential} disconnect={disconnect}/>}
  {gm&&<PlayerAccess access={access} onChanged={setPlayerIds}/>}
  {gm&&<AccessStudio access={access}/>}{gm&&<CampaignArchivePanel snapshot={snapshot} access={access}/>}
  <SessionChat snapshot={snapshot} principal={principal} send={send}/>
