@@ -6,3 +6,6 @@ The original product specification remains authoritative. Never release a stable
 - UX: mobile and table modes, keyboard and screen-reader testing, Russian and English localization, feature documentation.
 - Operations: pinned verified Docker image and archive, rollback guide, deployment on target host, actual remote-player and Codex session acceptance.
 - Product gaps are tracked in ROADMAP.md. Local smoke, beta publication and internal tests do not alone meet these gates.
+
+## Upgrade evidence
+The Published version upgrade workflow exercises actual checksummed release archives for v0.1.0-beta.1 and v0.2.0-beta.2, each on SQLite and SurrealDB. It seeds a managed player, linked sheet/token, public/secret lore, relation, private dice and image asset, and an account on v0.2, then replaces the application container while retaining its data and verifies authorization and further writes. This is a disposable synthetic migration check, not a migration of production campaign data. Do not mark the gate passed until all four matrix jobs succeed. SurrealDB remains running during app replacement; cold graph-volume recovery is a separate test.

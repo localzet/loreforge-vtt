@@ -1,0 +1,44 @@
+name: Published version upgrade
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'apps/server/**'
+      - 'packages/contracts/**'
+      - 'scripts/test-upgrade.sh'
+      - '.github/workflows/upgrade.yml'
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [v0.1.0-beta.1, v0.2.0-beta.2]
+        backend: [sqlite, surreal]
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          ref: refs/heads/${{ github.head_ref || github.ref_name }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pin candidate
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git checkout --detach "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - name: Build candidate
+        run: docker build -t loreforge-upgrade-candidate .
+      - name: Seed old published image, upgrade same data and verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LOREFORGE_DISPOSABLE_UPGRADE_TEST: yes
+          OLD_VERSION: ${{ matrix.version }}
+          BACKEND: ${{ matrix.backend }}
+        run: bash scripts/test-upgrade.sh "$OLD_VERSION" "$BACKEND" loreforge-upgrade-candidate
