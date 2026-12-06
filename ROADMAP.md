@@ -102,3 +102,8 @@ Two independent browsers join the same room; player moves only owned token; both
 - [ ] Account recovery, MFA, OAuth, account admin and campaign rename/delete, independent security audit.
 
 - [x] Server-operator password recovery, account session invalidation on player revoke/rotation, managed read-only display credentials.
+
+## Character builder and licensed data
+- [x] SRD class/multiclass level configuration, proficiency, suggested standard/pact slots and hit dice summary; compendium references attached to saved sheets.
+- [x] Dedicated live SRD import verification workflow with downloadable checksummed pack (actual run must succeed).
+- [ ] Full class features, mixed hit dice rest handling, complete verified RU content, custom sheet template editor.
