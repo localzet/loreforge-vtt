@@ -16,6 +16,7 @@ test("MCP scopes, one-use invites, campaign binding and revocation",async()=>{
  const issue=async(scope:string)=>(await post("mcp-keys",a.gm,{name:scope,scope,days:30})).json();
  const pub=await issue("public-read"),gm=await issue("gm-read"),writer=await issue("worldbuilder");
  assert.ok(!(await list(pub.token)).body.includes("world_draft_create"));assert.ok(!(await list(gm.token)).body.includes("world_draft_create"));assert.ok((await list(writer.token)).body.includes("world_draft_create"));
+ assert.ok(!(await list(pub.token)).body.includes("prepare_change"));assert.ok(!(await list(gm.token)).body.includes("prepare_change"));assert.ok((await list(writer.token)).body.includes("prepare_change"));
  const r=await call(pub.token,"world_search",{query:""});assert.ok(r.body.includes("visible-lore-123"));assert.ok(!r.body.includes("hidden-secret-123"));assert.ok((await call(gm.token,"world_search",{query:""})).body.includes("hidden-secret-123"));
  await call(pub.token,"world_draft_create",{kind:"lore",name:"forbidden",description:"",visibility:"public"});
  const session=async(token:string)=>app.inject({url:"/api/v1/session",headers:h(token)});
