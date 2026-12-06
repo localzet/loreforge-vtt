@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.2.0-beta.2 — tabletop and security checkpoint
+
+- Cell-based light visibility and darkness, token darkvision, shared GM-authorized spell areas.
+- Campaign-scoped audio uploads, synchronized playback, local volume and consent; checked audio archive export/import.
+- Versioned declarative extension packages for rule definitions and custom sheets; no executable plugin code.
+- Table, character, world and settings workspaces, keyboard navigation, fullscreen board and mobile navigation.
+- Concurrent session smoke, privacy and duplicate-command checks; browser security headers and release acceptance criteria.
+- Upgrade Zod to 4.6.6 and all affected ws dependencies to 8.23.1. Production dependency audit is a release gate.
+
+This remains a prerelease. It has not been independently security-audited, deployed or tested on the target server. See docs/release/V1_ACCEPTANCE.md and ROADMAP.md for remaining stable-release requirements.
+
 ## v0.2.0-beta.1 — campaign and rules milestone
 
 - Campaign-isolated accounts with scrypt passwords, invitations, scoped sessions, managed display access and creation of new campaigns from the GM UI.

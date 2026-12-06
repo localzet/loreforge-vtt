@@ -30,6 +30,7 @@ jobs:
           node-version: '22'
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --prod --audit-level high
       - run: for script in scripts/*.sh; do bash -n "$script"; done
       - run: pnpm typecheck
       - run: pnpm test

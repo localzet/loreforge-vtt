@@ -2,7 +2,7 @@
 Self-hosted AI-ready virtual tabletop and worldbuilding platform.
 Target: https://vtt.localzet.com · MCP /mcp.
 
-**Single-campaign beta candidate (v0.1.0-beta.1).** One shared room, one GM credential, individual player credentials plus a legacy player identity and read-only display. Use test data only until access control, backups, browser and deployment checks are complete.
+**Multi-campaign beta (v0.2 series).** Use trusted groups and test data until the stable-release gates are met. See [published releases](https://github.com/localzet/loreforge-vtt/releases) for verified Docker artifacts; the source version alone does not establish publication.
 
 ## Try locally
 Requires Docker Engine and Compose v2, Bash and OpenSSL.
@@ -13,32 +13,31 @@ curl -fsS http://localhost:3000/health
 ```
 Open http://localhost:3000 in two independent browser sessions; use GM_TOKEN and PLAYER_TOKEN from the private .env. Use DISPLAY_TOKEN for a screen. Never share GM/MCP credentials with players.
 
-## Implemented preview
-- PixiJS map with multiple scenes, terrain, line walls/doors, fog, lights, undo, token drag/click, server-side path validation.
-- D&D 2014/2024 basic sheets, ability/skill/save calculations, point buy, HP, initiative and round tracker.
-- Server CSPRNG D4/D6/D8/D10/D12/D20/D100, numbered Babylon meshes; Rapier presentation with deterministic result alignment and fallback.
-- World entities, links, Cytoscape graph; optional SurrealDB native edge traversal and transactional approvals, or local SQLite.
-- Authenticated Socket.IO state sync with role projections, persistent command receipts, revision checks; reconnect obtains fresh snapshot.
-- Local starter SRD, edition-filtered search, GM encounter calculator, Open5e import utility; source/license validation.
-- MCP read-only search and GM-reviewed entity/bundle proposals with linked character sheets and relations.
-- Docker, Traefik, local setup, secret generation, cold backup/restore scripts and CI.
+## Implemented
+- Multi-scene PixiJS table, token movement and ownership, terrain, walls and doors, server-filtered fog and image cells, dungeon generation, undo/redo, object layer, portable map and UVTT 0.2/0.3 subset, cell-based lights and darkvision, shared area templates.
+- D&D 2014/2024 sheets, skills, saves, point buy, attack profiles, damage and resistances, concentration, rests, resources, initiative, class/multiclass recommendations, spell slots, custom templates and declarative rules.
+- Server-authoritative mixed polyhedral dice, private rolls, macros and physical rolls; Babylon.js/Rapier visual presentation.
+- World graph, editable lore and journals, quests and date labels; SQLite and SurrealDB native edge traversal.
+- Isolated campaigns, password accounts, memberships, player invites, revocable sessions and scoped MCP access; operator recovery.
+- Licensed SRD compendium for both editions, Open5e import, source attribution and partial Russian localization.
+- Typed MCP read and preparation tools with GM review, revision checks and atomic approvals.
+- Campaign archives with maps, audio and extensions; synchronized campaign audio and consent; data-only extension packs.
+- Table/character/world/settings workspaces, fullscreen board, mobile navigation, keyboard cell focus and install manifest.
+- Docker, Traefik, backups/restoration, frozen dependencies, automated browser tests, concurrent-session smoke and dependency audit.
 
 ## Limits
-No account registration or multi-campaign isolation; named player credentials may be issued and revoked by the GM or configured by the operator. No full class/spell automation, visual rule builder, sheet templates, full content pack, asset library, dynamic lighting shadows, portable export, OAuth, voice/video, plugins or production security audit. Graph adapter is a preview; it retains a room aggregate. See ROADMAP.md and AGENTS.md.
+Not stable v1.0 or a feature-complete Foundry replacement. Full class/spell automation, individual vision/advanced shadows, alternative grids, drag-and-drop studios, full RU/EN content, OAuth/MFA, offline synchronization, executable sandboxed plugins and large streamed archives remain incomplete. Independent security review, production image scanning, realistic soak tests and target-host acceptance are outstanding. The graph adapter retains a campaign aggregate. See [stable acceptance](docs/release/V1_ACCEPTANCE.md) and [roadmap](ROADMAP.md).
 
 ## Guides
 - [Versioned container releases](docs/deployment/RELEASES.md)
 - [Docker + Traefik](docs/deployment/TRAEFIK.md)
-- [Codex + MCP](docs/guides/CODEX_SETUP.md)
-- [Compendium import](docs/guides/COMPENDIUM.md)
-- [Session setup](docs/guides/SESSION_SETUP.md)
-- [Roadmap](ROADMAP.md)
-- [Architecture](docs/architecture/OVERVIEW.md)
+- [Accounts](docs/guides/ACCOUNTS.md) · [Campaigns](docs/guides/CAMPAIGNS.md) · [Portable archives](docs/guides/CAMPAIGN_ARCHIVE.md)
+- [Map Studio](docs/guides/MAP_STUDIO.md) · [Characters](docs/guides/CHARACTER_RULES.md) · [Rules Studio](docs/guides/RULES_STUDIO.md)
+- [Codex + MCP](docs/guides/CODEX_SETUP.md) · [Compendium](docs/guides/COMPENDIUM.md) · [Session setup](docs/guides/SESSION_SETUP.md)
+- [Media](docs/guides/MEDIA.md) · [Extensions](docs/guides/EXTENSIONS.md) · [Workspaces](docs/guides/WORKSPACES.md)
+- [Architecture](docs/architecture/OVERVIEW.md) · [Threat model](docs/security/THREAT_MODEL.md)
 
 Local source development: Node 22.13+, corepack enable, pnpm install --frozen-lockfile, pnpm typecheck, pnpm test, pnpm build. Export the four independent secrets and VTT_PUBLIC_URL=http://localhost:5173 before pnpm dev.
 
-## Session readiness
-See [session setup](docs/guides/SESSION_SETUP.md) for per-player credentials, token editing, ready-made image maps, private chat, manual dice and quick D20 checks. Fog-enabled image maps expose only authorized explored cells, never the source image, to non-GM sessions. One shared campaign remains the intended preview scope.
-
 ## Licensed content in release images
-Starting with v0.2.0-beta.1, published release images build with `INCLUDE_SRD=1` and verify both editions and core categories before publication. Source builds default to the small starter pack; to include licensed content use `docker build --build-arg INCLUDE_SRD=1 -t loreforge-local .`. A valid `/data/compendium.json` or explicitly configured `COMPENDIUM_PATH` takes precedence. No external API is required at runtime. Content is CC BY 4.0 with per-entry source attribution; Russian translations are partial.
+Published v0.2 images build with `INCLUDE_SRD=1` and verify both editions and core categories before publication. Source builds default to the small starter pack; to include licensed content use `docker build --build-arg INCLUDE_SRD=1 -t loreforge-local .`. A valid `/data/compendium.json` or explicitly configured `COMPENDIUM_PATH` takes precedence. No external API is required at runtime. Content is CC BY 4.0 with per-entry source attribution; Russian translations are partial.
