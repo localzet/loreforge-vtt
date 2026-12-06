@@ -53,3 +53,28 @@ Two independent browsers join the same room; player moves only owned token; both
 - [x] Release workflow, pinned version and GHCR installation guide.
 - [ ] Verify actual published release and deployment on the target host.
 - [ ] Full production scope remains open; this beta is explicitly single-campaign.
+
+## v0.2 — Character & Rules increment
+- [x] Optional backward-compatible vitals, species/subclass/background, configurable hit dice, spell slots and custom resources.
+- [x] GM-adjudicated typed damage, temporary HP, death saves, concentration checks, rests, resource expenditure, revisioned commands.
+- [ ] Attacks, full class progression, action economy, conditions automation, rule/sheet templates, campaign isolation, and all other original v1.0 requirements.
+
+## Campaign boundaries
+- [x] Operator-configured separate campaign stores, credentials, managed player directories, assets, socket broadcasts and MCP scope; root campaign migration is additive.
+- [ ] Account lifecycle, UI campaign administration, multi-campaign memberships and OAuth.
+
+## MCP increment
+- [x] Campaign summary, full lore reads, paginated character list and single-sheet reads.
+- [x] Revision-bound lore update drafts, preview and transactional approval in both storage adapters.
+- [ ] Character and scene change proposals, fine-grained scoped MCP credentials and OAuth.
+
+- [x] Configurable saved attack profiles and GM-resolved server attacks with critical damage, partial cover, resistance and revision checks (assisted combat).
+
+## Dice increment
+- [x] Bounded mixed signed dice formula parsing, server evaluation, stored per-principal macros and mixed-polyhedra presentation.
+- [ ] Keep/drop, reroll/explode and richer dice themes.
+
+## Map increment
+- [x] Atomic rectangular paint, undo/redo, scene cell scale, deterministic connected dungeon generation.
+- [x] Local ruler and circle/rectangle previews for GM and players.
+- [ ] Layered objects, hex/gridless, full UVTT and dynamic lighting, synchronized areas.

@@ -1,7 +1,7 @@
 import {randomUUID} from "node:crypto";
 import {commandSchema,entityInput} from "@loreforge/contracts";
-import type {Principal,Snapshot,Receipt,EntityInput,Draft,DraftBundleInput} from "@loreforge/contracts";
-import {DomainError,empty,project,applyCommand,commandHash,neighborhood,normalizeState,addBundle} from "./domain.js";
+import type {Principal,Snapshot,Receipt,EntityInput,Draft,DraftBundleInput,DraftTarget} from "@loreforge/contracts";
+import {DomainError,empty,project,applyCommand,commandHash,neighborhood,normalizeState,addBundle,addDraft} from "./domain.js";
 import type {Storage,RoomState} from "./domain.js";
 
 type Config={url:string;username:string;password:string;namespace?:string;database?:string};
@@ -15,8 +15,10 @@ export class SurrealStore implements Storage{
  private constructor(private cfg:Config){}
  static async open(cfg:Config){
   if(!cfg.username||!cfg.password)throw Error("SurrealDB credentials required");
-  const s=new SurrealStore(cfg);
-  await s.query("DEFINE NAMESPACE IF NOT EXISTS loreforge; DEFINE DATABASE IF NOT EXISTS loreforge; DEFINE TABLE IF NOT EXISTS room SCHEMALESS; DEFINE TABLE IF NOT EXISTS receipt SCHEMALESS; DEFINE TABLE IF NOT EXISTS audit SCHEMALESS; DEFINE TABLE IF NOT EXISTS world_entity SCHEMALESS; DEFINE TABLE IF NOT EXISTS world_relation TYPE RELATION IN world_entity OUT world_entity ENFORCED SCHEMALESS;");
+  const namespace=cfg.namespace??"loreforge",database=cfg.database??"loreforge";
+  if(!/^[a-z][a-z0-9_]{0,63}$/.test(namespace)||!/^[a-z][a-z0-9_]{0,63}$/.test(database))throw Error("Invalid database identifier");
+  const s=new SurrealStore({...cfg,namespace,database});
+  await s.query("DEFINE NAMESPACE IF NOT EXISTS "+namespace+"; DEFINE DATABASE IF NOT EXISTS "+database+"; DEFINE TABLE IF NOT EXISTS room SCHEMALESS; DEFINE TABLE IF NOT EXISTS receipt SCHEMALESS; DEFINE TABLE IF NOT EXISTS audit SCHEMALESS; DEFINE TABLE IF NOT EXISTS world_entity SCHEMALESS; DEFINE TABLE IF NOT EXISTS world_relation TYPE RELATION IN world_entity OUT world_entity ENFORCED SCHEMALESS;");
   if(!(await s.readRecord())){
    try{await s.query("CREATE room:main SET sequence=0, body=$body;",{body:JSON.stringify(empty())})}
    catch(e){if(!(await s.readRecord()))throw e}
@@ -64,11 +66,11 @@ export class SurrealStore implements Storage{
     const result:Receipt={ok:true,sequence:before+1,...(resourceId?{resourceId}:{})};
     let sql="CREATE type::record('receipt',$key) SET hash=$hash,body=$receipt;";
     const vars:Record<string,unknown>={key:p.id+"_"+c.id,hash,receipt:JSON.stringify(result)};
-    if(c.type==="world.create"||c.type==="draft.approve"){
+    if(c.type==="world.create"||(c.type==="draft.approve"&&!oldEntities.has(resourceId!))){
      const e=s.entities.find(x=>x.id===resourceId)!;const {id,...entity}=e;
      sql+=" CREATE type::record('world_entity',$entityId) CONTENT $entity;";
      Object.assign(vars,{entityId:id,entity:{uid:id,...entity}});
-    }else if(c.type==="world.update"){
+    }else if(c.type==="world.update"||c.type==="draft.approve"){
      const e=s.entities.find(x=>x.id===resourceId)!;const {id,...entity}=e;
      sql+=" UPDATE type::record('world_entity',$entityId) CONTENT $entity;";
      Object.assign(vars,{entityId:id,entity:{uid:id,...entity}});
@@ -103,13 +105,8 @@ export class SurrealStore implements Storage{
  async createBundle(input:DraftBundleInput){
   return this.serialized(async()=>{const s=await this.read();const b=addBundle(s,input);await this.commit(s,"mcp","bundle.create");return b});
  }
- async createDraft(input:EntityInput):Promise<Draft>{
-  const entity=entityInput.parse(input);
-  return this.serialized(async()=>{
-   const s=await this.read();if(s.drafts.length>=100)throw new DomainError(409,"Draft limit reached");
-   const draft={id:randomUUID(),entity,createdAt:new Date().toISOString()};
-   s.drafts.push(draft);await this.commit(s,"mcp","draft.create");return draft;
-  });
+ async createDraft(input:EntityInput,target?:DraftTarget):Promise<Draft>{
+  return this.serialized(async()=>{const state=await this.read();const draft=addDraft(state,input,target);await this.commit(state,"mcp",target?"draft.update":"draft.create");return draft});
  }
  async neighbors(p:Principal,uid:string){
   const s=await this.read();

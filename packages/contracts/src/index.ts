@@ -1,3 +1,6 @@
+import type {DiceGroup} from "./dice.js";
+export {parseDiceFormula,evaluateDiceFormula} from "./dice.js";
+export type {DiceGroup,DiceTerm,ParsedFormula} from "./dice.js";
 import { z } from "zod";
 export const id = z.string().uuid();
 export const role = z.enum(["gm","player","display"]);
@@ -15,7 +18,17 @@ export type Ability=typeof abilityKeys[number];
 export const abilitiesSchema=z.object({str:z.number().int().min(1).max(30),dex:z.number().int().min(1).max(30),con:z.number().int().min(1).max(30),int:z.number().int().min(1).max(30),wis:z.number().int().min(1).max(30),cha:z.number().int().min(1).max(30)}).strict();
 export const skillKeys=["acrobatics","animalHandling","arcana","athletics","deception","history","insight","intimidation","investigation","medicine","nature","perception","performance","persuasion","religion","sleightOfHand","stealth","survival"] as const;
 export type Skill=typeof skillKeys[number];
-export const sheetInput=z.object({name:z.string().trim().min(1).max(120),ruleset:z.enum(["dnd5e-2014","dnd5e-2024"]),owner:ownerSchema,level:z.number().int().min(1).max(20),className:z.string().max(120),abilities:abilitiesSchema,skills:z.record(z.enum(skillKeys),z.union([z.literal(0),z.literal(1),z.literal(2)])),savingThrows:z.array(z.enum(abilityKeys)).max(6),hp:z.number().int().min(0).max(10000),maxHp:z.number().int().min(1).max(10000),armorClass:z.number().int().min(0).max(100),speed:z.number().int().min(0).max(500),inventory:z.array(z.string().trim().min(1).max(200)).max(200),spells:z.array(z.string().trim().min(1).max(200)).max(200),notes:z.string().max(12000)}).strict().refine(s=>s.hp<=s.maxHp,{message:"HP exceeds maximum"});
+export const damageTypes=["acid","bludgeoning","cold","fire","force","lightning","necrotic","piercing","poison","psychic","radiant","slashing","thunder"] as const;
+export type DamageType=typeof damageTypes[number];
+export const conditionKeys=["blinded","charmed","deafened","frightened","grappled","incapacitated","invisible","paralyzed","petrified","poisoned","prone","restrained","stunned","unconscious"] as const;
+export const slotSchema=z.object({level:z.number().int().min(1).max(9),max:z.number().int().min(0).max(20),used:z.number().int().min(0).max(20)}).strict().refine(s=>s.used<=s.max);
+export const resourceSchema=z.object({key:z.string().regex(/^[a-zA-Z0-9_-]{1,40}$/),name:z.string().trim().min(1).max(80),max:z.number().int().min(0).max(1000),used:z.number().int().min(0).max(1000),reset:z.enum(["short","long","manual"])}).strict().refine(r=>r.used<=r.max);
+export const vitalsSchema=z.object({temporaryHp:z.number().int().min(0).max(10000),deathSuccesses:z.number().int().min(0).max(3),deathFailures:z.number().int().min(0).max(3),stable:z.boolean(),dead:z.boolean(),concentrating:z.string().max(120),exhaustion:z.number().int().min(0).max(6),conditions:z.array(z.enum(conditionKeys)).max(14),resistances:z.array(z.enum(damageTypes)).max(13),immunities:z.array(z.enum(damageTypes)).max(13),vulnerabilities:z.array(z.enum(damageTypes)).max(13),slots:z.array(slotSchema).max(9),resources:z.array(resourceSchema).max(30),hitDice:z.object({sides:z.union([z.literal(6),z.literal(8),z.literal(10),z.literal(12)]),max:z.number().int().min(0).max(20),used:z.number().int().min(0).max(20)}).strict().refine(d=>d.used<=d.max)}).strict().refine(v=>new Set(v.slots.map(s=>s.level)).size===v.slots.length&&new Set(v.resources.map(r=>r.key)).size===v.resources.length,{message:"Duplicate resource or spell slot"});
+export type Vitals=z.infer<typeof vitalsSchema>;
+export const defaultVitals=():Vitals=>({temporaryHp:0,deathSuccesses:0,deathFailures:0,stable:false,dead:false,concentrating:"",exhaustion:0,conditions:[],resistances:[],immunities:[],vulnerabilities:[],slots:[],resources:[],hitDice:{sides:8,max:0,used:0}});
+export const attackProfileSchema=z.object({key:z.string().regex(/^[a-zA-Z0-9_-]{1,40}$/),name:z.string().trim().min(1).max(80),ability:z.enum(abilityKeys),proficient:z.boolean(),attackBonus:z.number().int().min(-20).max(20),damageCount:z.number().int().min(1).max(10),damageSides:z.union([z.literal(4),z.literal(6),z.literal(8),z.literal(10),z.literal(12)]),damageBonus:z.number().int().min(-20).max(100),addAbilityToDamage:z.boolean(),damageType:z.enum(damageTypes)}).strict();
+export type AttackProfile=z.infer<typeof attackProfileSchema>;
+export const sheetInput=z.object({name:z.string().trim().min(1).max(120),ruleset:z.enum(["dnd5e-2014","dnd5e-2024"]),owner:ownerSchema,level:z.number().int().min(1).max(20),className:z.string().max(120),abilities:abilitiesSchema,skills:z.record(z.enum(skillKeys),z.union([z.literal(0),z.literal(1),z.literal(2)])),savingThrows:z.array(z.enum(abilityKeys)).max(6),hp:z.number().int().min(0).max(10000),maxHp:z.number().int().min(1).max(10000),armorClass:z.number().int().min(0).max(100),speed:z.number().int().min(0).max(500),inventory:z.array(z.string().trim().min(1).max(200)).max(200),spells:z.array(z.string().trim().min(1).max(200)).max(200),notes:z.string().max(12000),species:z.string().max(120).optional(),subclass:z.string().max(120).optional(),background:z.string().max(120).optional(),vitals:vitalsSchema.optional(),attacks:z.array(attackProfileSchema).max(30).optional()}).strict().refine(s=>s.hp<=s.maxHp,{message:"HP exceeds maximum"});
 export type SheetInput=z.infer<typeof sheetInput>;
 export type Character=SheetInput & {id:string;revision:number};
 export const pointSchema=z.object({x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59)}).strict();
@@ -24,7 +37,7 @@ export const lightInput=z.object({x:z.number().int().min(0).max(59),y:z.number()
 export type Cell=z.infer<typeof pointSchema>;
 export type Wall=z.infer<typeof wallInput>&{id:string};
 export type Light=z.infer<typeof lightInput>&{id:string};
-export type SceneMeta={id:string;name:string;width:number;height:number;fog:boolean;visionRadius:number;backgroundId?:string;backgroundTilesId?:string};
+export type SceneMeta={cellFeet?:number;id:string;name:string;width:number;height:number;fog:boolean;visionRadius:number;backgroundId?:string;backgroundTilesId?:string};
 export const tokenInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),owner:ownerSchema,hidden:z.boolean(),actorId:id.optional()}).strict();
 export const draftBundleNode=z.object({key:z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/),entity:entityInput,sheet:sheetInput.optional()}).strict();
 export const draftEndpoint=z.discriminatedUnion("type",[z.object({type:z.literal("existing"),id}).strict(),z.object({type:z.literal("new"),key:z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/)}).strict()]);
@@ -35,6 +48,21 @@ export type DraftBundle=DraftBundleInput&{id:string;createdAt:string};
 export const rollMode=z.enum(["normal","advantage","disadvantage"]);
 export type RollMode=z.infer<typeof rollMode>;
 export const commandSchema=z.discriminatedUnion("type",[
+ z.object({type:z.literal("scene.generate"),id,name:z.string().trim().min(1).max(120),width:z.number().int().min(12).max(60),height:z.number().int().min(12).max(60),seed:z.number().int().min(0).max(4294967295),rooms:z.number().int().min(2).max(20)}).strict(),
+ z.object({type:z.literal("map.paintRect"),id,sceneId:id,from:pointSchema,to:pointSchema,terrain:z.enum(["stone","grass","water","wall","empty"])}).strict(),
+ z.object({type:z.literal("map.scale"),id,sceneId:id,cellFeet:z.number().min(1).max(100)}).strict(),
+ z.object({type:z.literal("map.redo"),id,sceneId:id}).strict(),
+ z.object({type:z.literal("dice.formula"),id,formula:z.string().min(1).max(160),private:z.boolean(),label:z.string().max(120).optional()}).strict(),
+ z.object({type:z.literal("dice.macro.save"),id,macroId:id.optional(),name:z.string().trim().min(1).max(80),formula:z.string().min(1).max(160),private:z.boolean()}).strict(),
+ z.object({type:z.literal("dice.macro.delete"),id,macroId:id}).strict(),
+ z.object({type:z.literal("dice.macro.roll"),id,macroId:id}).strict(),
+ z.object({type:z.literal("character.attack"),id,actorId:id,revision:z.number().int().nonnegative(),targetId:id,targetRevision:z.number().int().nonnegative(),attackKey:z.string().max(40),mode:rollMode,cover:z.union([z.literal(0),z.literal(2),z.literal(5)])}).strict(),
+ z.object({type:z.literal("character.damage"),id,actorId:id,revision:z.number().int().nonnegative(),amount:z.number().int().min(0).max(10000),damageType:z.enum(damageTypes),critical:z.boolean()}).strict(),
+ z.object({type:z.literal("character.rest"),id,actorId:id,revision:z.number().int().nonnegative(),rest:z.enum(["short","long"]),hitDice:z.number().int().min(0).max(20)}).strict(),
+ z.object({type:z.literal("character.deathSave"),id,actorId:id,revision:z.number().int().nonnegative()}).strict(),
+ z.object({type:z.literal("character.spend"),id,actorId:id,revision:z.number().int().nonnegative(),resource:z.discriminatedUnion("kind",[z.object({kind:z.literal("slot"),level:z.number().int().min(1).max(9)}),z.object({kind:z.literal("custom"),key:z.string().max(40)})]),amount:z.number().int().min(1).max(20)}).strict(),
+ z.object({type:z.literal("character.concentration"),id,actorId:id,revision:z.number().int().nonnegative(),spell:z.string().max(120)}).strict(),
+ z.object({type:z.literal("character.concentrationSave"),id,actorId:id,revision:z.number().int().nonnegative(),damage:z.number().int().min(1).max(10000)}).strict(),
  z.object({type:z.literal("map.background.tiles"),id,sceneId:id,backgroundId:id}).strict(),
  z.object({type:z.literal("map.background"),id,sceneId:id,backgroundId:id.nullable()}).strict(),
  z.object({type:z.literal("chat.send"),id,text:z.string().trim().min(1).max(2000),private:z.boolean()}).strict(),
@@ -83,12 +111,15 @@ export type Relation=z.infer<typeof relationInput> & {id:string};
 export type Token=z.infer<typeof tokenInput> & {id:string;revision:number};
 export type Tile={x:number;y:number;terrain:"stone"|"grass"|"water"|"wall"};
 export type ChatMessage={id:string;by:string;text:string;private:boolean;at:string};
-export type Roll={id:string;mode?:RollMode;manual?:boolean;label?:string;by:string;sides:number;values:number[];modifier:number;total:number;private:boolean;at:string};
-export type Draft={id:string;entity:EntityInput;createdAt:string};
+export type DiceMacro={id:string;owner:string;name:string;formula:string;private:boolean};
+export type Roll={id:string;formula?:string;groups?:DiceGroup[];mode?:RollMode;manual?:boolean;label?:string;by:string;sides:number;values:number[];modifier:number;total:number;private:boolean;at:string};
+export const draftTargetSchema=z.object({entityId:id,revision:z.number().int().nonnegative()}).strict();
+export type DraftTarget=z.infer<typeof draftTargetSchema>;
+export type Draft={id:string;entity:EntityInput;createdAt:string;target?:DraftTarget};
 export type Combatant={tokenId:string;initiative:number|null};
 export type Combat={id:string;phase:"setup"|"active";round:number;turnTokenId:string|null;combatants:Combatant[]};
 export type SceneData={combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];explored:Cell[]};
-export type Snapshot={sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[]};
+export type Snapshot={sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[]};
 export type Receipt={ok:true;sequence:number;resourceId?:string};
 
 export const contentKinds=["spell","creature","item","class","species","background","feat","condition","rule"] as const;
