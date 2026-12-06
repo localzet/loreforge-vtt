@@ -4,7 +4,7 @@ import {generateDungeon} from "./dungeon.js";
 import {applyCharacterRule,resolveAttack} from "./character-rules.js";
 import {preparationActionSchema,draftBundleInput,defaultVitals,entityInput,draftTargetSchema,parseDiceFormula,evaluateDiceFormula} from "@loreforge/contracts";
 import {key,inBounds,findPath,visibleCells,knownWall,illuminatedCells,darkVisibleCells,areaCells} from "@loreforge/geometry";
-import type {Principal,Snapshot,Command,Receipt,EntityInput,Draft,Entity,Relation,SceneData,SceneMeta,Cell,Combat,DraftBundle,DraftBundleInput,DraftTarget,PreparationAction,PreparationDraft,SheetInput,SheetTemplate} from "@loreforge/contracts";
+import type {Principal,Snapshot,Command,Receipt,EntityInput,Draft,Entity,Relation,SceneData,SceneMeta,Cell,Combat,DraftBundle,DraftBundleInput,DraftTarget,PreparationAction,PreparationDraft,SheetInput,SheetTemplate,ActionCost,CombatCostRef} from "@loreforge/contracts";
 export class DomainError extends Error {constructor(public readonly status:number,message:string){super(message)}}
 const assertGM=(p:Principal)=>{if(p.role!=="gm")throw new DomainError(403,"GM only")};
 const initialScene:SceneMeta={id:"00000000-0000-4000-8000-000000000001",name:"Первая сцена",width:20,height:14,fog:false,visionRadius:8};
@@ -41,6 +41,24 @@ export function project(s:RoomState,p:Principal):Snapshot{
  const scene=s.scene.fog?{...safeScene,backgroundId:undefined}:safeScene;
  const areaViews=areas.filter(a=>!a.hidden).map(({hidden,cells,...a})=>({...a,cells:s.scene.fog?cells.filter(c=>visibleKeys.has(key(c))):cells})).filter(a=>a.cells.length);
  return {...view,extensions:[],audioTracks:s.audioPlayback?(s.audioTracks??[]).filter(t=>t.assetId===s.audioPlayback?.assetId):[],scene,combat,scenes:[scene],visible,illuminated:s.scene.fog?light.filter(c=>visibleKeys.has(key(c))):light,areaCells:areaViews,characters,tokens,tiles:s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>visibleKeys.has(key(l))):s.lights,objects:s.objects.filter(o=>!o.hidden&&(!s.scene.fog||Array.from({length:o.width*o.height},(_,i)=>({x:o.x+i%o.width,y:o.y+Math.floor(i/o.width)})).every(c=>exploredKeys.has(key(c))))),rolls:s.rolls.filter(r=>!r.private||r.by===p.id),macros:s.macros.filter(m=>p.role==="player"&&m.owner===p.id),rules:[],templates:s.templates.filter(t=>characters.some(c=>c.templateId===t.id)),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[],preparations:[]};
+}
+/** A saved cost is charged only if its source participates in the active combat.
+ * The explicitly selected token disambiguates multiple tokens linked to an actor. */
+function chargeCombatCost(s:RoomState,actorId:string,kind:ActionCost|undefined,ref:CombatCostRef|undefined){
+ const combat=s.combat;
+ const linked=combat?.phase==="active"?combat.combatants.filter(a=>s.tokens.some(t=>t.id===a.tokenId&&t.actorId===actorId)):[];
+ if(!kind||!linked.length){
+  if(ref)throw new DomainError(409,"Combat cost no longer applicable");
+  return;
+ }
+ if(!ref||!combat||ref.sceneId!==s.scene.id||ref.combatId!==combat.id||ref.round!==combat.round)throw new DomainError(409,"Combat cost context changed");
+ const entry=linked.find(a=>a.tokenId===ref.tokenId);
+ if(!entry)throw new DomainError(403,"Combat cost token does not represent source");
+ if((entry.economyRevision??0)!==ref.economyRevision)throw new DomainError(409,"Action economy changed");
+ if(kind!=="reaction"&&combat.turnTokenId!==entry.tokenId)throw new DomainError(409,"Not source turn");
+ const economy=entry.economy??{action:1,bonus:1,reaction:1};
+ if(economy[kind]<1)throw new DomainError(409,"Action unavailable");
+ entry.economy={...economy,[kind]:economy[kind]-1};entry.economyRevision=(entry.economyRevision??0)+1;
 }
 export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined{
  if(p.role==="display")throw new DomainError(403,"Display is read only");
@@ -127,6 +145,7 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
     case "rule.execute":{
      assertGM(p);const rule=s.rules.find(r=>r.id===c.ruleId);
      if(!rule)throw new DomainError(404,"Rule unavailable");
+     chargeCombatCost(s,c.actorId,rule.actionCost,c.combatCost);
      resourceId=executeRule(rule,s.characters,p,c,s.rolls);s.rolls=s.rolls.slice(-200);break;
     }
     case "scene.import":{
@@ -194,6 +213,7 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      assertGM(p);
      const attacker=s.characters.find(a=>a.id===c.actorId),target=s.characters.find(a=>a.id===c.targetId);
      if(!attacker||!target)throw new DomainError(404,"Character unavailable");
+     chargeCombatCost(s,c.actorId,attacker.attacks?.find(a=>a.key===c.attackKey)?.actionCost,c.combatCost);
      resourceId=resolveAttack(attacker,target,p,c,s.rolls);s.rolls=s.rolls.slice(-200);break;
     }
     case "character.damage":
