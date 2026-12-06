@@ -78,3 +78,8 @@ Two independent browsers join the same room; player moves only owned token; both
 - [x] Atomic rectangular paint, undo/redo, scene cell scale, deterministic connected dungeon generation.
 - [x] Local ruler and circle/rectangle previews for GM and players.
 - [ ] Layered objects, hex/gridless, full UVTT and dynamic lighting, synchronized areas.
+
+## Map interchange increment
+- [x] Portable scene geometry/background file, validated import with new scene and fog enabled; legacy UVTT 0.2/0.3 subset.
+- [x] Fractional walls and separate editable decorative object layer, hidden-object projection and undo/redo.
+- [ ] UVTT v2, full asset library and graphical layered editor, lighting/shadows, alternate grids.

@@ -7,15 +7,15 @@ import type {Principal,Snapshot,Command,Receipt,EntityInput,Draft,Entity,Relatio
 export class DomainError extends Error {constructor(public readonly status:number,message:string){super(message)}}
 const assertGM=(p:Principal)=>{if(p.role!=="gm")throw new DomainError(403,"GM only")};
 const initialScene:SceneMeta={id:"00000000-0000-4000-8000-000000000001",name:"Первая сцена",width:20,height:14,fog:false,visionRadius:8};
-const fresh=(scene:SceneMeta):SceneData=>({scene,combat:null,tokens:[],tiles:[],walls:[],lights:[],explored:[]});
-type MapHistory=Pick<SceneData,"scene"|"tiles"|"walls"|"lights"|"explored">;
+const fresh=(scene:SceneMeta):SceneData=>({scene,combat:null,tokens:[],tiles:[],walls:[],lights:[],objects:[],explored:[]});
+type MapHistory=Pick<SceneData,"scene"|"tiles"|"walls"|"lights"|"objects"|"explored">;
 export type RoomState=Omit<Snapshot,"scenes"|"visible">&{archives:SceneData[];history:MapHistory[];redo:MapHistory[]};
 export const empty=():RoomState=>({sequence:0,...fresh({...initialScene}),characters:[],rolls:[],macros:[],chat:[],entities:[],relations:[],drafts:[],bundles:[],archives:[],history:[],redo:[]});
 export function normalizeState(raw:unknown):RoomState{
- const s=raw as Partial<RoomState>;return {...empty(),...s,scene:s.scene??{...initialScene},characters:s.characters??[],entities:(s.entities??[]).map(e=>({...e,revision:e.revision??0})),walls:s.walls??[],lights:s.lights??[],explored:s.explored??[],combat:s.combat??null,bundles:s.bundles??[],chat:s.chat??[],macros:s.macros??[],archives:(s.archives??[]).map(a=>({...a,combat:a.combat??null})),history:s.history??[],redo:s.redo??[]};
+ const s=raw as Partial<RoomState>;return {...empty(),...s,scene:s.scene??{...initialScene},characters:s.characters??[],entities:(s.entities??[]).map(e=>({...e,revision:e.revision??0})),walls:s.walls??[],lights:s.lights??[],objects:s.objects??[],explored:s.explored??[],combat:s.combat??null,bundles:s.bundles??[],chat:s.chat??[],macros:s.macros??[],archives:(s.archives??[]).map(a=>({...a,combat:a.combat??null,objects:a.objects??[]})),history:(s.history??[]).map(h=>({...h,objects:h.objects??[]})),redo:(s.redo??[]).map(h=>({...h,objects:h.objects??[]}))};
 }
-const current=(s:RoomState):SceneData=>({scene:s.scene,combat:s.combat,tokens:s.tokens,tiles:s.tiles,walls:s.walls,lights:s.lights,explored:s.explored});
-const mapState=(s:RoomState):MapHistory=>structuredClone({scene:s.scene,tiles:s.tiles,walls:s.walls,lights:s.lights,explored:s.explored});
+const current=(s:RoomState):SceneData=>({scene:s.scene,combat:s.combat,tokens:s.tokens,tiles:s.tiles,walls:s.walls,lights:s.lights,objects:s.objects,explored:s.explored});
+const mapState=(s:RoomState):MapHistory=>structuredClone({scene:s.scene,tiles:s.tiles,walls:s.walls,lights:s.lights,objects:s.objects,explored:s.explored});
 const remember=(s:RoomState)=>{s.history.push(mapState(s));s.history=s.history.slice(-25);s.redo=[]};
 const assertCell=(s:RoomState,p:Cell)=>{if(!inBounds(s.scene,p))throw new DomainError(400,"Cell outside scene")};
 const blocked=(s:RoomState,p:Cell)=>s.tiles.some(t=>t.x===p.x&&t.y===p.y&&t.terrain==="wall");
@@ -34,7 +34,7 @@ export function project(s:RoomState,p:Principal):Snapshot{
  const tokenIds=new Set(tokens.map(t=>t.id));
  const combat=s.combat?{...s.combat,turnTokenId:s.combat.turnTokenId&&tokenIds.has(s.combat.turnTokenId)?s.combat.turnTokenId:null,combatants:s.combat.combatants.filter(a=>tokenIds.has(a.tokenId))}:null;
  const scene=s.scene.fog?{...s.scene,backgroundId:undefined}:s.scene;
- return {...view,scene,combat,scenes:[scene],visible,characters,tokens,tiles:s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>exploredKeys.has(key(l))):s.lights,rolls:s.rolls.filter(r=>!r.private||r.by===p.id),macros:s.macros.filter(m=>p.role==="player"&&m.owner===p.id),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[]};
+ return {...view,scene,combat,scenes:[scene],visible,characters,tokens,tiles:s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>exploredKeys.has(key(l))):s.lights,objects:s.objects.filter(o=>!o.hidden&&(!s.scene.fog||Array.from({length:o.width*o.height},(_,i)=>({x:o.x+i%o.width,y:o.y+Math.floor(i/o.width)})).every(c=>exploredKeys.has(key(c))))),rolls:s.rolls.filter(r=>!r.private||r.by===p.id),macros:s.macros.filter(m=>p.role==="player"&&m.owner===p.id),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[]};
 }
 export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined{
  if(p.role==="display")throw new DomainError(403,"Display is read only");
@@ -42,6 +42,24 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
  if("sceneId" in c&&c.type!=="scene.activate"&&c.sceneId&&c.sceneId!==s.scene.id)throw new DomainError(409,"Scene changed");
    const getCombat=(id:string):Combat=>{if(!s.combat||s.combat.id!==id)throw new DomainError(409,"Combat changed");return s.combat};
    switch(c.type){
+    case "scene.import":{
+     assertGM(p);if(s.archives.length>=30)throw new DomainError(409,"Scene limit");
+     const m=c.map;resourceId=randomUUID();
+     const scene=fresh({id:resourceId,name:m.name,width:m.width,height:m.height,cellFeet:m.cellFeet,fog:true,visionRadius:m.visionRadius});
+     scene.tiles=m.tiles;scene.walls=m.walls.map(w=>({...w,id:randomUUID()}));scene.lights=m.lights.map(l=>({...l,id:randomUUID()}));scene.objects=m.objects.map(o=>({...o,id:randomUUID()}));
+     activate(s,scene);break;
+    }
+    case "object.create":
+    case "object.update":{
+     assertGM(p);const o=c.object;
+     if(o.x+o.width>s.scene.width||o.y+o.height>s.scene.height)throw new DomainError(400,"Object outside scene");
+     const old=c.type==="object.update"?s.objects.find(o=>o.id===c.objectId):undefined;
+     if(c.type==="object.update"&&!old)throw new DomainError(404,"Object unavailable");
+     if(!old&&s.objects.length>=300)throw new DomainError(409,"Object limit");
+     remember(s);if(old){Object.assign(old,o);resourceId=old.id}else{resourceId=randomUUID();s.objects.push({...o,id:resourceId})}break;
+    }
+    case "object.delete":
+     assertGM(p);if(!s.objects.some(o=>o.id===c.objectId))throw new DomainError(404,"Object unavailable");remember(s);s.objects=s.objects.filter(o=>o.id!==c.objectId);break;
     case "scene.generate":{
      assertGM(p);if(s.archives.length>=30)throw new DomainError(409,"Scene limit");
      const result=generateDungeon(c.width,c.height,c.seed,c.rooms);
