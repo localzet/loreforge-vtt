@@ -129,26 +129,7 @@ jobs:
           docker push "$image:sha-$GITHUB_SHA"
           docker push "$image:$VERSION"
           docker image inspect "$image:$VERSION" --format '{{range .RepoDigests}}{{println .}}{{end}}' > release-digests.txt
-          grep -Eq '^ghcr\.io/.+@sha256:[0-9a-f]{64}
-      - name: Create GitHub prerelease
-        if: steps.release.outputs.publish == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.release.outputs.version }}
-        run: |
-          cp CHANGELOG.md release-notes.md
-          printf '\n## Verified source\nCommit: `%s`\n\nContainer digest(s):\n' "$GITHUB_SHA" >> release-notes.md
-          cat release-digests.txt >> release-notes.md
-          # Create the exact lightweight tag only if absent. Never force-update tags.
-          if existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" --jq '.object.type + ":" + .object.sha' 2>ref-error.txt); then
-            test "$existing" = "commit:$GITHUB_SHA"
-          elif grep -q 'HTTP 404' ref-error.txt; then
-            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$VERSION" -f sha="$GITHUB_SHA" >/dev/null
-          else
-            cat ref-error.txt >&2; exit 1
-          fi
-          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Loreforge VTT $VERSION" --prerelease --notes-file release-notes.md
- release-digests.txt
+          grep -Eq '^ghcr\.io/.+@sha256:[0-9a-f]{64}$' release-digests.txt
           docker logout ghcr.io
       - name: Create GitHub prerelease
         if: steps.release.outputs.publish == 'true'
@@ -157,6 +138,13 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
           cp CHANGELOG.md release-notes.md
-          printf '\n## Verified source\nCommit: `%s`\n\nContainer digest(s):\n' "$GITHUB_SHA" >> release-notes.md
+          printf '\n## Verified source\nCommit: %s\n\nContainer digest(s):\n' "$GITHUB_SHA" >> release-notes.md
           cat release-digests.txt >> release-notes.md
-          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Loreforge VTT $VERSION" --prerelease --notes-file release-notes.md
+          if existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" --jq '.object.type + ":" + .object.sha' 2>ref-error.txt); then
+            test "$existing" = "commit:$GITHUB_SHA"
+          elif grep -q 'HTTP 404' ref-error.txt; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$VERSION" -f sha="$GITHUB_SHA" >/dev/null
+          else
+            cat ref-error.txt >&2; exit 1
+          fi
+          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Loreforge VTT $VERSION" --prerelease --notes-file release-notes.md
