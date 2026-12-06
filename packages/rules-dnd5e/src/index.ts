@@ -23,3 +23,6 @@ export function encounterBudget(edition:"dnd5e-2014"|"dnd5e-2024",levels:number[
  const difficulty=!count?"empty":edition==="dnd5e-2024"?(adjustedXp<=budget[0]!?"low":adjustedXp<=budget[1]!?"moderate":adjustedXp<=budget[2]!?"high":"over-budget"):(adjustedXp>=budget[3]!?"deadly":adjustedXp>=budget[2]!?"hard":adjustedXp>=budget[1]!?"medium":adjustedXp>=budget[0]!?"easy":"trivial");
  return {budget,rawXp,adjustedXp,multiplier,difficulty};
 }
+
+export {classProgression} from "./class-progression.js";
+export type {ClassProgression} from "./class-progression.js";

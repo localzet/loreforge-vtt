@@ -1,0 +1,52 @@
+name: Verify licensed SRD content
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - apps/server/src/import-open5e.ts
+      - apps/server/src/compendium.ts
+      - .github/workflows/verify-srd.yml
+  push:
+    branches: [main]
+    paths:
+      - apps/server/src/import-open5e.ts
+      - .github/workflows/verify-srd.yml
+permissions:
+  contents: read
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Fetch and validate permitted SRD documents
+        run: pnpm --filter @loreforge/server exec tsx src/import-open5e.ts /tmp/compendium.json
+      - name: Check both editions and core categories
+        run: |
+          node --input-type=module -e '
+            import {readFileSync} from "node:fs";
+            const {entries}=JSON.parse(readFileSync("/tmp/compendium.json","utf8"));
+            for(const edition of ["dnd5e-2014","dnd5e-2024"]){
+              const es=entries.filter(e=>e.edition===edition);
+              for(const kind of ["spell","creature","item","class","species"]){
+                const n=es.filter(e=>e.kind===kind).length;
+                console.log(edition,kind,n);
+                if(n===0)throw Error("Missing required category");
+              }
+              if(es.some(e=>e.source.license!=="CC-BY-4.0"))throw Error("Unapproved license");
+            }'
+          cd /tmp
+          sha256sum compendium.json > compendium.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: licensed-srd-content
+          path: |
+            /tmp/compendium.json
+            /tmp/compendium.sha256
+          retention-days: 30
