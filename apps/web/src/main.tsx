@@ -10,6 +10,7 @@ import {Board} from "./Board";
 import {MapControls} from "./MapControls";
 import type {MapMode} from "./MapControls";
 import {LoreEditor} from "./LoreEditor";
+import {AccessStudio} from "./AccessStudio";
 import {PlayerAccess} from "./PlayerAccess";
 import {SessionChat} from "./SessionChat";
 import {DiceMacros} from "./DiceMacros";
@@ -52,10 +53,19 @@ function App(){
  async function login(){
   setError("");
   try{
-   const res=await fetch("/api/v1/session",{headers:{Authorization:"Bearer "+token}});
+   let credential=token.trim();
+   if(credential.startsWith("lfi_")){
+    const r=await fetch("/api/v1/invites/redeem",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:credential})});
+    if(!r.ok)throw Error("Приглашение недействительно или истекло");
+    const redeemed=await r.json() as {token:string};credential=redeemed.token;
+    setToken(credential);
+    // Keep the new bearer visible for one-time copying; do not put it in a URL or browser storage.
+    if(!window.confirm("Сохраните новый персональный токен в менеджере паролей:\n"+credential+"\n\nНажмите OK для входа или Отмена, чтобы скопировать из поля."))return;
+   }
+   const res=await fetch("/api/v1/session",{headers:{Authorization:"Bearer "+credential}});
    if(!res.ok)throw Error("Вход не выполнен");
-   const data=await res.json() as {principal:Principal;snapshot:Snapshot;playerIds?:string[];campaign?:{id:string;name:string}};setCampaignName(data.campaign?.name??"");setPlayerIds(data.playerIds??["player"]);setPrincipal(data.principal);setSnapshot(data.snapshot);setAccess(token);
-   const s=io({auth:{token},autoConnect:false});
+   const data=await res.json() as {principal:Principal;snapshot:Snapshot;playerIds?:string[];campaign?:{id:string;name:string}};setCampaignName(data.campaign?.name??"");setPlayerIds(data.playerIds??["player"]);setPrincipal(data.principal);setSnapshot(data.snapshot);setAccess(credential);
+   const s=io({auth:{token:credential},autoConnect:false});
    s.on("snapshot",(next:Snapshot)=>setSnapshot(old=>!old||next.sequence>old.sequence?next:old));
    s.on("connect",()=>{setConnected(true);setError("")});s.on("disconnect",()=>setConnected(false));s.on("connect_error",()=>{setConnected(false);setError("Нет соединения с сервером")});setSocket(s);s.connect();setToken("");
   }catch(e){setError((e as Error).message)}
@@ -89,7 +99,7 @@ function App(){
   const t=snapshot.tokens.find(t=>t.id===selected);if(t)move(t,x,y);
  }
  function pick(t:Token){if(!display&&(gm||t.owner===principal?.id))setSelected(t.id)}
- if(!principal||!snapshot)return <main className="login"><h1>Loreforge <span>VTT</span></h1><p>Введите персональный токен доступа к кампании.</p><form onSubmit={e=>{e.preventDefault();void login()}}><input type="password" autoComplete="off" aria-label="Токен доступа" value={token} onChange={e=>setToken(e.target.value)} required/><button>Войти</button></form>{error&&<p role="alert">{error}</p>}</main>;
+ if(!principal||!snapshot)return <main className="login"><h1>Loreforge <span>VTT</span></h1><p>Введите персональный токен доступа или одноразовое приглашение.</p><form onSubmit={e=>{e.preventDefault();void login()}}><input type="password" autoComplete="off" aria-label="Токен доступа" value={token} onChange={e=>setToken(e.target.value)} required/><button>Войти</button></form>{error&&<p role="alert">{error}</p>}</main>;
  const roll=snapshot.rolls.at(-1);
  const selectedToken=snapshot.tokens.find(t=>t.id===selected);
  const entityName=(id:string)=>snapshot.entities.find(n=>n.id===id)?.name??id;
@@ -102,6 +112,7 @@ function App(){
  <aside className="panel"><h2>Кубики</h2>{!display&&<><div className="toolbar"><label>Количество <input type="number" min={1} max={20} value={count} onChange={e=>setCount(Number(e.target.value))}/></label><label>Модификатор <input type="number" min={-100} max={100} value={modifier} onChange={e=>setModifier(Number(e.target.value))}/></label><label><input type="checkbox" checked={privateRoll} onChange={e=>setPrivateRoll(e.target.checked)}/> Скрытый</label></div><label>Режим D20 <select value={rollMode} onChange={e=>setRollMode(e.target.value as RollMode)}><option value="normal">Обычный</option><option value="advantage">Преимущество</option><option value="disadvantage">Помеха</option></select></label><div className="toolbar">{([4,6,8,10,12,20,100] as const).map(sides=><button key={sides} disabled={rollMode!=="normal"&&sides!==20} onClick={()=>send({type:"dice.roll",sides,count:rollMode==="normal"?count:1,modifier,private:privateRoll,mode:rollMode})}>D{sides}</button>)}</div><PhysicalDice send={send} privateRoll={privateRoll} modifier={modifier}/><DiceMacros macros={snapshot.macros??[]} owner={principal.id} privateRoll={privateRoll} send={send}/></>}
  {roll&&<Suspense fallback={<p>Результат: {roll.total}</p>}><DicePreview roll={roll}/></Suspense>}<ol className="rolls">{snapshot.rolls.slice(-12).reverse().map(r=><li key={r.id}>{r.by}: {r.label?r.label+" · ":""}{r.manual?"ручной · ":""}{r.mode==="advantage"?"преимущество · ":r.mode==="disadvantage"?"помеха · ":""}{r.groups?r.groups.map((g,i)=>(g.sign<0?"-":i?"+":"")+g.values.length+"d"+g.sides+" ["+g.values.join(", ")+"]").join(" "):r.values.length+"d"+r.sides+" ["+r.values.join(", ")+"]"} {r.modifier>=0?"+":""}{r.modifier} = <strong>{r.total}</strong>{r.private?" 🔒":""}</li>)}</ol></aside>
  {gm&&<PlayerAccess access={access} onChanged={setPlayerIds}/>}
+ {gm&&<AccessStudio access={access}/>}
  <SessionChat snapshot={snapshot} principal={principal} send={send}/>
  {<CombatTracker snapshot={snapshot} principal={principal} send={send}/>}
  {gm&&selectedToken&&<TokenEditor token={selectedToken} snapshot={snapshot} playerIds={playerIds} send={send}/>}
