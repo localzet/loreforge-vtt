@@ -124,8 +124,9 @@ jobs:
         run: |
           set -o pipefail
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.version=$VERSION" -t "$image:$VERSION" -t "$image:sha-$GITHUB_SHA" .
+          docker build --build-arg INCLUDE_SRD=1 --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.version=$VERSION" -t "$image:$VERSION" -t "$image:sha-$GITHUB_SHA" .
           test "$(docker image inspect "$image:$VERSION" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
+          docker run --rm --entrypoint node "$image:$VERSION" -e 'const p=require("/app/content/compendium.json");for(const e of ["dnd5e-2014","dnd5e-2024"]){const rows=p.entries.filter(x=>x.edition===e);for(const k of ["spell","creature","item","class","species"])if(!rows.some(x=>x.kind===k))throw Error("Missing "+e+"/"+k);if(rows.some(x=>x.source.license!=="CC-BY-4.0"))throw Error("Unapproved source");}console.log("Bundled licensed SRD entries:",p.entries.length)'
           docker save "$image:$VERSION" | gzip -1 > "loreforge-$VERSION-linux-amd64.tar.gz"
           sha256sum "loreforge-$VERSION-linux-amd64.tar.gz" > SHA256SUMS
           sha256sum -c SHA256SUMS

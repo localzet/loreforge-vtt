@@ -115,3 +115,8 @@ Two independent browsers join the same room; player moves only owned token; both
 ## Sheet templates
 - [x] Reusable campaign-specific custom text/number/checkbox/calculated fields, GM assignment, typed player values and archive retention. Formulas use bounded linear terms with numeric inputs, no code execution.
 - [ ] General system-agnostic sheet layouts and drag/drop widgets.
+
+## v0.2 release checkpoint
+- [x] Actual licensed SRD import verified by Actions (1,899 entries at the verification run); release builds require and validate a bundled content pack for both editions.
+- [x] Account and campaign lifecycle, scoped credentials, typed preparation, custom fields and map interchange increments are covered by implementation and test gates.
+- [ ] v1.0 remains gated by original product scope, full localization, advanced map vision/lighting, media and plugins, security/performance review and production deployment.
