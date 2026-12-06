@@ -133,3 +133,7 @@ Two independent browsers join the same room; player moves only owned token; both
 ## Extension packs
 - [x] Versioned data-only extension manifest/API, typed rules and custom sheet templates, preview and atomic import, archive retention.
 - [ ] Sandboxed executable plugins, third-party game systems, lifecycle/version migration and UI extension hooks.
+
+## Workspaces and accessiblity
+- [x] Table, character, world and settings workspace navigation; display mode, fullscreen board, mobile navigation, keyboard cell focus and web app manifest.
+- [ ] Drag-and-drop panel layout, complete accessibility audit, offline/local-first PWA and comprehensive RU/EN localization.
