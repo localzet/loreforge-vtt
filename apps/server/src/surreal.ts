@@ -15,8 +15,10 @@ export class SurrealStore implements Storage{
  private constructor(private cfg:Config){}
  static async open(cfg:Config){
   if(!cfg.username||!cfg.password)throw Error("SurrealDB credentials required");
-  const s=new SurrealStore(cfg);
-  await s.query("DEFINE NAMESPACE IF NOT EXISTS loreforge; DEFINE DATABASE IF NOT EXISTS loreforge; DEFINE TABLE IF NOT EXISTS room SCHEMALESS; DEFINE TABLE IF NOT EXISTS receipt SCHEMALESS; DEFINE TABLE IF NOT EXISTS audit SCHEMALESS; DEFINE TABLE IF NOT EXISTS world_entity SCHEMALESS; DEFINE TABLE IF NOT EXISTS world_relation TYPE RELATION IN world_entity OUT world_entity ENFORCED SCHEMALESS;");
+  const namespace=cfg.namespace??"loreforge",database=cfg.database??"loreforge";
+  if(!/^[a-z][a-z0-9_]{0,63}$/.test(namespace)||!/^[a-z][a-z0-9_]{0,63}$/.test(database))throw Error("Invalid database identifier");
+  const s=new SurrealStore({...cfg,namespace,database});
+  await s.query("DEFINE NAMESPACE IF NOT EXISTS "+namespace+"; DEFINE DATABASE IF NOT EXISTS "+database+"; DEFINE TABLE IF NOT EXISTS room SCHEMALESS; DEFINE TABLE IF NOT EXISTS receipt SCHEMALESS; DEFINE TABLE IF NOT EXISTS audit SCHEMALESS; DEFINE TABLE IF NOT EXISTS world_entity SCHEMALESS; DEFINE TABLE IF NOT EXISTS world_relation TYPE RELATION IN world_entity OUT world_entity ENFORCED SCHEMALESS;");
   if(!(await s.readRecord())){
    try{await s.query("CREATE room:main SET sequence=0, body=$body;",{body:JSON.stringify(empty())})}
    catch(e){if(!(await s.readRecord()))throw e}

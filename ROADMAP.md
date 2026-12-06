@@ -58,3 +58,7 @@ Two independent browsers join the same room; player moves only owned token; both
 - [x] Optional backward-compatible vitals, species/subclass/background, configurable hit dice, spell slots and custom resources.
 - [x] GM-adjudicated typed damage, temporary HP, death saves, concentration checks, rests, resource expenditure, revisioned commands.
 - [ ] Attacks, full class progression, action economy, conditions automation, rule/sheet templates, campaign isolation, and all other original v1.0 requirements.
+
+## Campaign boundaries
+- [x] Operator-configured separate campaign stores, credentials, managed player directories, assets, socket broadcasts and MCP scope; root campaign migration is additive.
+- [ ] Account lifecycle, UI campaign administration, multi-campaign memberships and OAuth.

@@ -24,7 +24,7 @@ type Intent=WithoutId<Command>;
 type Failure={ok:false;error:string};
 const kinds=["npc","character","deity","pantheon","faction","location","quest","event","item","lore","journal"] as const;
 function App(){
- const [token,setToken]=useState(""),[access,setAccess]=useState(""),[playerIds,setPlayerIds]=useState<string[]>(["player"]),[principal,setPrincipal]=useState<Principal|null>(null),[snapshot,setSnapshot]=useState<Snapshot|null>(null),[socket,setSocket]=useState<Socket|null>(null),[connected,setConnected]=useState(false),[error,setError]=useState(""),[selected,setSelected]=useState<string|null>(null);
+ const [campaignName,setCampaignName]=useState(""),[token,setToken]=useState(""),[access,setAccess]=useState(""),[playerIds,setPlayerIds]=useState<string[]>(["player"]),[principal,setPrincipal]=useState<Principal|null>(null),[snapshot,setSnapshot]=useState<Snapshot|null>(null),[socket,setSocket]=useState<Socket|null>(null),[connected,setConnected]=useState(false),[error,setError]=useState(""),[selected,setSelected]=useState<string|null>(null);
  const [mode,setMode]=useState<MapMode>("move"),[zoom,setZoom]=useState(100),[wallStart,setWallStart]=useState<{x:number;y:number}|null>(null),[name,setName]=useState(""),[owner,setOwner]=useState("player"),[spawnX,setSpawnX]=useState(1),[spawnY,setSpawnY]=useState(1),[hidden,setHidden]=useState(false),[actorId,setActorId]=useState("");
  const [count,setCount]=useState(1),[modifier,setModifier]=useState(0),[privateRoll,setPrivateRoll]=useState(false),[rollMode,setRollMode]=useState<RollMode>("normal");
  const [entity,setEntity]=useState<EntityInput>({kind:"npc",name:"",description:"",visibility:"gm"}),[from,setFrom]=useState(""),[to,setTo]=useState(""),[label,setLabel]=useState("");
@@ -51,7 +51,7 @@ function App(){
   try{
    const res=await fetch("/api/v1/session",{headers:{Authorization:"Bearer "+token}});
    if(!res.ok)throw Error("Вход не выполнен");
-   const data=await res.json() as {principal:Principal;snapshot:Snapshot;playerIds?:string[]};setPlayerIds(data.playerIds??["player"]);setPrincipal(data.principal);setSnapshot(data.snapshot);setAccess(token);
+   const data=await res.json() as {principal:Principal;snapshot:Snapshot;playerIds?:string[];campaign?:{id:string;name:string}};setCampaignName(data.campaign?.name??"");setPlayerIds(data.playerIds??["player"]);setPrincipal(data.principal);setSnapshot(data.snapshot);setAccess(token);
    const s=io({auth:{token},autoConnect:false});
    s.on("snapshot",(next:Snapshot)=>setSnapshot(old=>!old||next.sequence>old.sequence?next:old));
    s.on("connect",()=>{setConnected(true);setError("")});s.on("disconnect",()=>setConnected(false));s.on("connect_error",()=>{setConnected(false);setError("Нет соединения с сервером")});setSocket(s);s.connect();setToken("");
@@ -84,11 +84,11 @@ function App(){
   const t=snapshot.tokens.find(t=>t.id===selected);if(t)move(t,x,y);
  }
  function pick(t:Token){if(!display&&(gm||t.owner===principal?.id))setSelected(t.id)}
- if(!principal||!snapshot)return <main className="login"><h1>Loreforge <span>VTT</span></h1><p>Войдите с токеном администратора.</p><form onSubmit={e=>{e.preventDefault();void login()}}><input type="password" autoComplete="off" aria-label="Токен доступа" value={token} onChange={e=>setToken(e.target.value)} required/><button>Войти</button></form>{error&&<p role="alert">{error}</p>}</main>;
+ if(!principal||!snapshot)return <main className="login"><h1>Loreforge <span>VTT</span></h1><p>Введите персональный токен доступа к кампании.</p><form onSubmit={e=>{e.preventDefault();void login()}}><input type="password" autoComplete="off" aria-label="Токен доступа" value={token} onChange={e=>setToken(e.target.value)} required/><button>Войти</button></form>{error&&<p role="alert">{error}</p>}</main>;
  const roll=snapshot.rolls.at(-1);
  const selectedToken=snapshot.tokens.find(t=>t.id===selected);
  const entityName=(id:string)=>snapshot.entities.find(n=>n.id===id)?.name??id;
- return <><header><h1>Loreforge <span>VTT</span></h1><small>{principal.id} · {connected?"Онлайн":"Отключено"} · rev {snapshot.sequence}</small><button onClick={()=>{socket?.disconnect();setSocket(null);setAccess("");setPrincipal(null);setSnapshot(null);setSelected(null);setConnected(false)}}>Выйти</button></header>{error&&<p className="error" role="alert">{error}</p>}
+ return <><header><h1>Loreforge <span>VTT</span></h1><small>{campaignName} · {principal.id} · {connected?"Онлайн":"Отключено"} · rev {snapshot.sequence}</small><button onClick={()=>{socket?.disconnect();setSocket(null);setAccess("");setPrincipal(null);setSnapshot(null);setSelected(null);setConnected(false)}}>Выйти</button></header>{error&&<p className="error" role="alert">{error}</p>}
  <main className={display?"layout display":"layout"}><section className="panel tabletop"><h2>Игровой стол</h2>{gm&&<MapControls snapshot={snapshot} mode={mode} setMode={changeMode} send={send} zoom={zoom} setZoom={setZoom}/>}
  {gm&&<MapBackgroundControls snapshot={snapshot} access={access} send={send}/> }
  {wallStart&&<p>Начало стены: {wallStart.x},{wallStart.y}. Выберите конец.</p>}
