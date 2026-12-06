@@ -11,14 +11,18 @@ import { Store,DomainError } from "./store.js";
 import { authenticate,bearer,matches,validateSecrets,playerIds } from "./auth.js";
 import type { Secrets } from "./auth.js";
 import type {Storage} from "./domain.js";
+import {AssetStore,MAX_IMAGE_BYTES} from "./assets.js";
+import {randomUUID} from "node:crypto";
 import {Compendium} from "./compendium.js";
 import {contentKinds} from "@loreforge/contracts";
 
-export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;webRoot?:string;storage?:Storage;compendiumPath?:string}){
+export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;webRoot?:string;storage?:Storage;compendiumPath?:string;assetRoot?:string}){
  const secrets=validateSecrets(opts.secrets);
  const app=Fastify({logger:false,bodyLimit:1024*1024});
  const store:Storage=opts.storage??new Store(opts.dbPath);
  const compendium=new Compendium(opts.compendiumPath);
+ const assets=opts.assetRoot?new AssetStore(opts.assetRoot):null;
+ for(const mime of ["image/png","image/jpeg","image/webp"])app.addContentTypeParser(mime,{parseAs:"buffer",bodyLimit:MAX_IMAGE_BYTES},(_req,body,done)=>done(null,body));
  const allowed=(origin:unknown)=>origin===undefined||origin===opts.origin;
  const io=new Server(app.server,{maxHttpBufferSize:64*1024,allowRequest:(req,cb)=>cb(null,allowed(req.headers.origin))});
  const broadcast=async()=>{for(const socket of io.sockets.sockets.values()){const p=socket.data.principal as Principal|undefined;if(p)socket.emit("snapshot",await store.snapshot(p))}};
@@ -46,6 +50,27 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
   if(!authenticate(bearer(req.headers.authorization),secrets))return reply.code(401).send({error:"Unauthorized"});
   const {id}=z.object({id:z.string().max(300)}).parse(req.params);const entry=compendium.get(id);
   if(!entry)return reply.code(404).send({error:"Entry not found"});return entry;
+ });
+ app.post("/api/v1/map-background",{bodyLimit:MAX_IMAGE_BYTES},async(req,reply)=>{
+  const p=authenticate(bearer(req.headers.authorization),secrets);
+  if(!p)return reply.code(401).send({error:"Unauthorized"});
+  if(p.role!=="gm")return reply.code(403).send({error:"GM only"});
+  if(!assets)return reply.code(503).send({error:"Map image storage not configured"});
+  const sceneId=z.string().uuid().parse(req.headers["x-scene-id"]);
+  if(!Buffer.isBuffer(req.body))return reply.code(400).send({error:"Image body required"});
+  const assetId=assets.put(req.body,String(req.headers["content-type"]??""));
+  try{
+   const receipt=await store.command(p,{type:"map.background",id:randomUUID(),sceneId,backgroundId:assetId});
+   notify();return reply.code(201).send({assetId,receipt});
+  }catch(e){assets.remove(assetId);throw e}
+ });
+ app.get("/api/v1/map-background/:id",async(req,reply)=>{
+  const p=authenticate(bearer(req.headers.authorization),secrets);
+  if(!p)return reply.code(401).send({error:"Unauthorized"});
+  const {id}=z.object({id:z.string().uuid()}).parse(req.params);
+  const view=await store.snapshot(p);
+  if(!assets||view.scene.backgroundId!==id)return reply.code(404).send({error:"Image not found"});
+  const image=assets.get(id);return reply.type(image.mime).header("Cache-Control","private, no-store").send(image.bytes);
  });
  app.post("/api/v1/commands",async(req,reply)=>{
   const p=authenticate(bearer(req.headers.authorization),secrets);

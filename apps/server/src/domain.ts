@@ -30,7 +30,8 @@ export function project(s:RoomState,p:Principal):Snapshot{
  const tokens=s.tokens.filter(t=>!t.hidden&&(!s.scene.fog||visibleKeys.has(key(t)))).map(t=>{const {actorId,...safe}=t;return actorId&&ownActors.has(actorId)?{...safe,actorId}:safe});
  const tokenIds=new Set(tokens.map(t=>t.id));
  const combat=s.combat?{...s.combat,turnTokenId:s.combat.turnTokenId&&tokenIds.has(s.combat.turnTokenId)?s.combat.turnTokenId:null,combatants:s.combat.combatants.filter(a=>tokenIds.has(a.tokenId))}:null;
- return {...view,combat,scenes:[view.scene],visible,characters,tokens,tiles:s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>exploredKeys.has(key(l))):s.lights,rolls:s.rolls.filter(r=>!r.private||r.by===p.id),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[]};
+ const scene=s.scene.fog?{...s.scene,backgroundId:undefined}:s.scene;
+ return {...view,scene,combat,scenes:[scene],visible,characters,tokens,tiles:s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>exploredKeys.has(key(l))):s.lights,rolls:s.rolls.filter(r=>!r.private||r.by===p.id),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[]};
 }
 export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined{
  if(p.role==="display")throw new DomainError(403,"Display is read only");
@@ -38,6 +39,8 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
  if("sceneId" in c&&c.type!=="scene.activate"&&c.sceneId&&c.sceneId!==s.scene.id)throw new DomainError(409,"Scene changed");
    const getCombat=(id:string):Combat=>{if(!s.combat||s.combat.id!==id)throw new DomainError(409,"Combat changed");return s.combat};
    switch(c.type){
+    case "map.background":
+     assertGM(p);remember(s);if(c.backgroundId)s.scene={...s.scene,backgroundId:c.backgroundId};else{const {backgroundId:_,...scene}=s.scene;s.scene=scene}break;
     case "bundle.approve":{
      assertGM(p);const b=s.bundles.find(b=>b.id===c.bundleId);if(!b)throw new DomainError(404,"Bundle not found");
      validateBundle(s,b);

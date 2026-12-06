@@ -24,7 +24,7 @@ export const lightInput=z.object({x:z.number().int().min(0).max(59),y:z.number()
 export type Cell=z.infer<typeof pointSchema>;
 export type Wall=z.infer<typeof wallInput>&{id:string};
 export type Light=z.infer<typeof lightInput>&{id:string};
-export type SceneMeta={id:string;name:string;width:number;height:number;fog:boolean;visionRadius:number};
+export type SceneMeta={id:string;name:string;width:number;height:number;fog:boolean;visionRadius:number;backgroundId?:string};
 export const tokenInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),owner:ownerSchema,hidden:z.boolean(),actorId:id.optional()}).strict();
 export const draftBundleNode=z.object({key:z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/),entity:entityInput,sheet:sheetInput.optional()}).strict();
 export const draftEndpoint=z.discriminatedUnion("type",[z.object({type:z.literal("existing"),id}).strict(),z.object({type:z.literal("new"),key:z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/)}).strict()]);
@@ -35,6 +35,7 @@ export type DraftBundle=DraftBundleInput&{id:string;createdAt:string};
 export const rollMode=z.enum(["normal","advantage","disadvantage"]);
 export type RollMode=z.infer<typeof rollMode>;
 export const commandSchema=z.discriminatedUnion("type",[
+ z.object({type:z.literal("map.background"),id,sceneId:id,backgroundId:id.nullable()}).strict(),
  z.object({type:z.literal("chat.send"),id,text:z.string().trim().min(1).max(2000),private:z.boolean()}).strict(),
  z.object({type:z.literal("dice.manual"),id,sides,values:z.array(z.number().int().min(1).max(100)).min(1).max(20),modifier:z.number().int().min(-100).max(100),private:z.boolean(),label:z.string().trim().max(120).optional()}).strict(),
  z.object({type:z.literal("token.update"),id,sceneId:id,tokenId:id,revision:z.number().int().nonnegative(),name:z.string().trim().min(1).max(80),owner:ownerSchema,hidden:z.boolean(),actorId:id.nullable()}).strict(),
