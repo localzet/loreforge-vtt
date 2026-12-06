@@ -2,6 +2,7 @@ import {mkdirSync,readdirSync,statSync,readFileSync,writeFileSync,unlinkSync,ren
 import {join} from "node:path";
 import {randomUUID} from "node:crypto";
 import {DomainError} from "./domain.js";
+export const MAX_AUDIO_BYTES=16*1024*1024;
 export const MAX_IMAGE_BYTES=5*1024*1024;
 const MAX_TOTAL=128*1024*1024;
 export const MAX_TILE_PACK=8*1024*1024;
@@ -16,6 +17,13 @@ export function imageType(bytes:Buffer):string|null{
  if(bytes.length>=16&&bytes.toString("ascii",0,4)==="RIFF"&&bytes.toString("ascii",8,12)==="WEBP"&&bytes.readUInt32LE(4)+8===bytes.length)return "image/webp";
  return null;
 }
+export function audioType(bytes:Buffer):"audio/mpeg"|"audio/ogg"|"audio/wav"|null{
+ if(bytes.length<16)return null;
+ if(bytes.toString("ascii",0,4)==="RIFF"&&bytes.toString("ascii",8,12)==="WAVE"&&bytes.readUInt32LE(4)+8===bytes.length)return "audio/wav";
+ if(bytes.toString("ascii",0,4)==="OggS"&&bytes[4]===0)return "audio/ogg";
+ if(bytes.toString("ascii",0,3)==="ID3"||bytes[0]===255&&((bytes[1]??0)&224)===224&&((bytes[1]??0)&6)!==0)return "audio/mpeg";
+ return null;
+}
 export class AssetStore{
  constructor(private root:string){mkdirSync(root,{recursive:true,mode:0o700})}
  private path(id:string){if(!isId(id))throw new DomainError(404,"Image not found");return join(this.root,id+".img")}
@@ -27,6 +35,16 @@ export class AssetStore{
   const id=randomUUID();writeFileSync(this.path(id),bytes,{flag:"wx",mode:0o600});return id;
  }
  get(id:string){try{const bytes=readFileSync(this.path(id)),mime=imageType(bytes);if(!mime||bytes.length>MAX_IMAGE_BYTES)throw Error("Invalid image");return {bytes,mime}}catch{throw new DomainError(404,"Image not found")}}
+ private audioPath(id:string){if(!isId(id))throw new DomainError(404,"Audio not found");return join(this.root,id+".audio")}
+ putAudio(bytes:Buffer,mime:string){
+  if(bytes.length>MAX_AUDIO_BYTES)throw new DomainError(413,"Audio exceeds 16 MiB");
+  if(audioType(bytes)!==mime)throw new DomainError(400,"Only MP3, Ogg and WAV audio supported");
+  const files=readdirSync(this.root).filter(n=>n.endsWith(".audio"));
+  if(files.length>=32||files.reduce((sum,n)=>sum+statSync(join(this.root,n)).size,0)+bytes.length>128*1024*1024)throw new DomainError(409,"Audio storage quota reached");
+  const id=randomUUID();writeFileSync(this.audioPath(id),bytes,{flag:"wx",mode:0o600});return id;
+ }
+ getAudio(id:string){try{const bytes=readFileSync(this.audioPath(id)),mime=audioType(bytes);if(!mime||bytes.length>MAX_AUDIO_BYTES)throw Error("Invalid audio");return {bytes,mime}}catch{throw new DomainError(404,"Audio not found")}}
+ removeAudio(id:string){try{unlinkSync(this.audioPath(id))}catch{}}
  private tilePath(id:string){return this.path(id)+".tiles"}
  putTiles(id:string,width:number,height:number,tiles:TileImage[]){
   this.get(id);
