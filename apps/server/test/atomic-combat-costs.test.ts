@@ -10,7 +10,7 @@ test("saved combat costs are atomic, bound to source token and revision, and ded
  const run=(data:object)=>s.command(gm,{id:randomUUID(),...data});
  const state=()=>s.snapshot(gm);
  const sheet={name:"Hero",ruleset:"dnd5e-2024",owner:"player",level:5,className:"Wizard",abilities:{str:10,dex:10,con:10,int:16,wis:10,cha:10},skills:{},savingThrows:[],hp:30,maxHp:30,armorClass:12,speed:30,inventory:[],spells:[],notes:"",vitals:{...defaultVitals(),slots:[{level:1,max:1,used:0}]},attacks:[{key:"sword",name:"Sword",ability:"str",proficient:true,attackBonus:0,damageCount:1,damageSides:6,damageBonus:0,addAbilityToDamage:true,damageType:"slashing",actionCost:"action"}]};
- const a=run({type:"character.create",sheet}).resourceId!,b=run({type:"character.create",sheet:{...sheet,name:"Target"}}).resourceId!;
+ const a=run({type:"character.create",sheet}).resourceId!,b=run({type:"character.create",sheet:{...sheet,name:"Target",owner:"gm"}}).resourceId!;
  const sceneId=state().scene.id;
  const ta=run({type:"token.create",sceneId,token:{name:"Hero",owner:"player",hidden:false,x:1,y:1,actorId:a}}).resourceId!;
  const tb=run({type:"token.create",sceneId,token:{name:"Target",owner:"gm",hidden:false,x:2,y:2,actorId:b}}).resourceId!;

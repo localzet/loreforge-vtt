@@ -16,7 +16,7 @@ export function CombatTracker({snapshot,principal,send}:{snapshot:Snapshot;princ
  return <span key={kind} className="action-counter"><small>{title}: {remaining}</small> <button disabled={remaining===0||(!gm&&kind!=="reaction"&&c.turnTokenId!==t.id)} aria-label={"Потратить "+title+" "+t.name} onClick={()=>send({...payload,delta:-1})}>−</button>{gm&&<button disabled={remaining>=5} aria-label={"Восстановить "+title+" "+t.name} onClick={()=>send({...payload,delta:1})}>+</button>}</span>
  })}</div>}
  </li>})}</ol>
- {c.phase==="active"&&<small>Реакция восстанавливается в начале собственного хода. Учёт ручной: атаки и правила пока не списывают действия автоматически.</small>}
+ {c.phase==="active"&&<small>Реакция восстанавливается в начале собственного хода. Сохранённые атаки и правила со стоимостью списывают её автоматически; другие действия учитываются вручную.</small>}
  {gm&&<div className="toolbar">{c.phase==="setup"?<button disabled={c.combatants.some(a=>a.initiative===null)} onClick={()=>send({type:"combat.begin",sceneId,combatId:c.id})}>Начать бой</button>:c.turnTokenId&&<button onClick={()=>send({type:"combat.next",sceneId,combatId:c.id,round:c.round,turnTokenId:c.turnTokenId!})}>Следующий ход</button>}<button onClick={()=>send({type:"combat.end",sceneId,combatId:c.id})}>Завершить бой</button></div>}
  </>}
  </section>
