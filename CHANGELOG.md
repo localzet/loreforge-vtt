@@ -8,6 +8,7 @@
 - Public/private session chat, persistent GM-managed player credentials with rotation/revocation.
 - Editable world graph and journals, chronological date labels, quest status, graph relationships, native SurrealDB adapter and SQLite alternative.
 - MCP tools for search, compendium and GM-approved single or bundled worldbuilding proposals.
+- Dependency security update: @fastify/static 10.1.2 (Dependabot PR #2).
 - Docker Compose / Traefik, local deployment, frozen dependencies, automated browser tests, cold backups and restoration.
 
 This is a prerelease for one trusted gaming group, not a feature-complete Foundry replacement. No multi-campaign account isolation, full rules/sheet design studio, full licensed compendium import verification, plugin marketplace, advanced lighting/audio or independent production security audit. Backup before upgrades. Existing player secrets from environment still work; managed access has separate persistence. Do not mix database backends without migration.
