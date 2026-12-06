@@ -5,3 +5,5 @@
 .graph{height:320px;background:#14171d;border-radius:6px;margin:.5rem 0}.compendium-results{max-height:250px;overflow:auto;display:grid;gap:.3rem}.compendium-results button{text-align:left;display:flex;justify-content:space-between}pre{overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}a{color:#d9b477}
 
 .board-scroll{overflow:auto;max-height:80vh}.cells button.fog-hidden{background:#101216;border-color:#101216}.cells button.fog-memory{background:#10121699}.cells button.fog-hidden:hover{background:#16191f}.display .board{max-height:none;min-width:0}
+
+.chat-log{max-height:300px;overflow:auto;display:grid;gap:.3rem}.chat-log article{padding:.35rem .65rem}.chat-log article p{margin:.25rem 0}.skill button{font-size:.8rem}

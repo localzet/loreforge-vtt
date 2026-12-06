@@ -2,10 +2,12 @@ import {createRoot} from "react-dom/client";
 import {useEffect,useState,lazy,Suspense} from "react";
 import {io} from "socket.io-client";
 import type {Socket} from "socket.io-client";
-import type {Command,Principal,Snapshot,Token,EntityInput,Receipt} from "@loreforge/contracts";
+import type {Command,Principal,Snapshot,Token,EntityInput,Receipt,RollMode} from "@loreforge/contracts";
 import {Board} from "./Board";
 import {MapControls} from "./MapControls";
 import type {MapMode} from "./MapControls";
+import {SessionChat} from "./SessionChat";
+import {PhysicalDice} from "./PhysicalDice";
 import {TokenEditor} from "./TokenEditor";
 import {Characters} from "./Characters";
 import {Compendium} from "./Compendium";
@@ -21,7 +23,7 @@ const kinds=["npc","character","deity","pantheon","faction","location","quest","
 function App(){
  const [token,setToken]=useState(""),[access,setAccess]=useState(""),[playerIds,setPlayerIds]=useState<string[]>(["player"]),[principal,setPrincipal]=useState<Principal|null>(null),[snapshot,setSnapshot]=useState<Snapshot|null>(null),[socket,setSocket]=useState<Socket|null>(null),[connected,setConnected]=useState(false),[error,setError]=useState(""),[selected,setSelected]=useState<string|null>(null);
  const [mode,setMode]=useState<MapMode>("move"),[zoom,setZoom]=useState(100),[wallStart,setWallStart]=useState<{x:number;y:number}|null>(null),[name,setName]=useState(""),[owner,setOwner]=useState("player"),[spawnX,setSpawnX]=useState(1),[spawnY,setSpawnY]=useState(1),[hidden,setHidden]=useState(false),[actorId,setActorId]=useState("");
- const [count,setCount]=useState(1),[modifier,setModifier]=useState(0),[privateRoll,setPrivateRoll]=useState(false);
+ const [count,setCount]=useState(1),[modifier,setModifier]=useState(0),[privateRoll,setPrivateRoll]=useState(false),[rollMode,setRollMode]=useState<RollMode>("normal");
  const [entity,setEntity]=useState<EntityInput>({kind:"npc",name:"",description:"",visibility:"gm"}),[from,setFrom]=useState(""),[to,setTo]=useState(""),[label,setLabel]=useState("");
  const gm=principal?.role==="gm",display=principal?.role==="display";
  useEffect(()=>()=>{socket?.disconnect()},[socket]);
@@ -64,8 +66,9 @@ function App(){
  {wallStart&&<p>Начало стены: {wallStart.x},{wallStart.y}. Выберите конец.</p>}
  <Board snapshot={snapshot} selected={selected} gm={gm} canMove={t=>!display&&(gm||t.owner===principal.id)} onCell={display?()=>{}:cell} onToken={pick} onMove={move} zoom={zoom}/><p className="muted">Выберите свой токен, затем клетку назначения. Мастер может рисовать тайлы.</p>
  {gm&&<form className="toolbar" onSubmit={e=>{e.preventDefault();send({type:"token.create",sceneId:snapshot.scene.id,token:{name,x:spawnX-1,y:spawnY-1,owner,hidden,...(actorId?{actorId}:{})}});setName("")}}><input aria-label="Имя токена" value={name} onChange={e=>setName(e.target.value)} required maxLength={80}/><select aria-label="Владелец" value={owner} onChange={e=>setOwner(e.target.value)}>{playerIds.map(id=><option key={id} value={id}>{id==="player"?"Игрок (общий)":id.replace("player:","")}</option>)}<option value="gm">Мастер</option></select><label><input type="checkbox" checked={hidden} onChange={e=>setHidden(e.target.checked)}/> Скрытый</label><select aria-label="Связанный персонаж" value={actorId} onChange={e=>{setActorId(e.target.value);const c=snapshot.characters.find(c=>c.id===e.target.value);if(c){setName(c.name);setOwner(c.owner)}}}><option value="">Без чарника</option>{snapshot.characters.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><label>X <input aria-label="Клетка X" type="number" min={1} max={snapshot.scene.width} required value={spawnX} onChange={e=>setSpawnX(Number(e.target.value))}/></label><label>Y <input aria-label="Клетка Y" type="number" min={1} max={snapshot.scene.height} required value={spawnY} onChange={e=>setSpawnY(Number(e.target.value))}/></label><button>Добавить токен</button></form>}</section>
- <aside className="panel"><h2>Кубики</h2>{!display&&<><div className="toolbar"><label>Количество <input type="number" min={1} max={20} value={count} onChange={e=>setCount(Number(e.target.value))}/></label><label>Модификатор <input type="number" min={-100} max={100} value={modifier} onChange={e=>setModifier(Number(e.target.value))}/></label><label><input type="checkbox" checked={privateRoll} onChange={e=>setPrivateRoll(e.target.checked)}/> Скрытый</label></div><div className="toolbar">{([4,6,8,10,12,20,100] as const).map(sides=><button key={sides} onClick={()=>send({type:"dice.roll",sides,count,modifier,private:privateRoll})}>D{sides}</button>)}</div></>}
- {roll&&<Suspense fallback={<p>Результат: {roll.total}</p>}><DicePreview roll={roll}/></Suspense>}<ol className="rolls">{snapshot.rolls.slice(-12).reverse().map(r=><li key={r.id}>{r.by}: {r.values.length}d{r.sides} [{r.values.join(", ")}] {r.modifier>=0?"+":""}{r.modifier} = <strong>{r.total}</strong>{r.private?" 🔒":""}</li>)}</ol></aside>
+ <aside className="panel"><h2>Кубики</h2>{!display&&<><div className="toolbar"><label>Количество <input type="number" min={1} max={20} value={count} onChange={e=>setCount(Number(e.target.value))}/></label><label>Модификатор <input type="number" min={-100} max={100} value={modifier} onChange={e=>setModifier(Number(e.target.value))}/></label><label><input type="checkbox" checked={privateRoll} onChange={e=>setPrivateRoll(e.target.checked)}/> Скрытый</label></div><label>Режим D20 <select value={rollMode} onChange={e=>setRollMode(e.target.value as RollMode)}><option value="normal">Обычный</option><option value="advantage">Преимущество</option><option value="disadvantage">Помеха</option></select></label><div className="toolbar">{([4,6,8,10,12,20,100] as const).map(sides=><button key={sides} disabled={rollMode!=="normal"&&sides!==20} onClick={()=>send({type:"dice.roll",sides,count:rollMode==="normal"?count:1,modifier,private:privateRoll,mode:rollMode})}>D{sides}</button>)}</div><PhysicalDice send={send} privateRoll={privateRoll} modifier={modifier}/></>}
+ {roll&&<Suspense fallback={<p>Результат: {roll.total}</p>}><DicePreview roll={roll}/></Suspense>}<ol className="rolls">{snapshot.rolls.slice(-12).reverse().map(r=><li key={r.id}>{r.by}: {r.label?r.label+" · ":""}{r.manual?"ручной · ":""}{r.mode==="advantage"?"преимущество · ":r.mode==="disadvantage"?"помеха · ":""}{r.values.length}d{r.sides} [{r.values.join(", ")}] {r.modifier>=0?"+":""}{r.modifier} = <strong>{r.total}</strong>{r.private?" 🔒":""}</li>)}</ol></aside>
+ <SessionChat snapshot={snapshot} principal={principal} send={send}/>
  {<CombatTracker snapshot={snapshot} principal={principal} send={send}/>}
  {gm&&selectedToken&&<TokenEditor token={selectedToken} snapshot={snapshot} playerIds={playerIds} send={send}/>}
  {gm&&selectedToken&&<section className="panel"><button onClick={()=>{send({type:"token.delete",sceneId:snapshot.scene.id,tokenId:selectedToken.id});setSelected(null)}}>Удалить выбранный токен</button></section>}

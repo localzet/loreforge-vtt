@@ -32,7 +32,11 @@ export const draftBundleEdge=z.object({from:draftEndpoint,to:draftEndpoint,label
 export const draftBundleInput=z.object({title:z.string().trim().min(1).max(120),nodes:z.array(draftBundleNode).min(1).max(20),edges:z.array(draftBundleEdge).max(60)}).strict();
 export type DraftBundleInput=z.infer<typeof draftBundleInput>;
 export type DraftBundle=DraftBundleInput&{id:string;createdAt:string};
+export const rollMode=z.enum(["normal","advantage","disadvantage"]);
+export type RollMode=z.infer<typeof rollMode>;
 export const commandSchema=z.discriminatedUnion("type",[
+ z.object({type:z.literal("chat.send"),id,text:z.string().trim().min(1).max(2000),private:z.boolean()}).strict(),
+ z.object({type:z.literal("dice.manual"),id,sides,values:z.array(z.number().int().min(1).max(100)).min(1).max(20),modifier:z.number().int().min(-100).max(100),private:z.boolean(),label:z.string().trim().max(120).optional()}).strict(),
  z.object({type:z.literal("token.update"),id,sceneId:id,tokenId:id,revision:z.number().int().nonnegative(),name:z.string().trim().min(1).max(80),owner:ownerSchema,hidden:z.boolean(),actorId:id.nullable()}).strict(),
  z.object({type:z.literal("bundle.approve"),id,bundleId:id}).strict(),
  z.object({type:z.literal("bundle.discard"),id,bundleId:id}).strict(),
@@ -62,7 +66,7 @@ export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("token.move"),id,sceneId:id.optional(),teleport:z.boolean().optional(),tokenId:id,revision:z.number().int().nonnegative(),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59)}).strict(),
  z.object({type:z.literal("token.create"),id,sceneId:id.optional(),token:tokenInput}).strict(),
  z.object({type:z.literal("tile.paint"),id,sceneId:id.optional(),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),terrain:z.enum(["stone","grass","water","wall","empty"])}).strict(),
- z.object({type:z.literal("dice.roll"),id,sides,count:z.number().int().min(1).max(20),modifier:z.number().int().min(-100).max(100),private:z.boolean()}).strict(),
+ z.object({type:z.literal("dice.roll"),id,sides,count:z.number().int().min(1).max(20),modifier:z.number().int().min(-100).max(100),private:z.boolean(),mode:rollMode.optional(),label:z.string().trim().max(120).optional()}).strict(),
  z.object({type:z.literal("draft.approve"),id,draftId:id}).strict(),
  z.object({type:z.literal("draft.discard"),id,draftId:id}).strict(),
  z.object({type:z.literal("world.create"),id,entity:entityInput}).strict(),
@@ -74,12 +78,13 @@ export type Entity=EntityInput & {id:string};
 export type Relation=z.infer<typeof relationInput> & {id:string};
 export type Token=z.infer<typeof tokenInput> & {id:string;revision:number};
 export type Tile={x:number;y:number;terrain:"stone"|"grass"|"water"|"wall"};
-export type Roll={id:string;by:string;sides:number;values:number[];modifier:number;total:number;private:boolean;at:string};
+export type ChatMessage={id:string;by:string;text:string;private:boolean;at:string};
+export type Roll={id:string;mode?:RollMode;manual?:boolean;label?:string;by:string;sides:number;values:number[];modifier:number;total:number;private:boolean;at:string};
 export type Draft={id:string;entity:EntityInput;createdAt:string};
 export type Combatant={tokenId:string;initiative:number|null};
 export type Combat={id:string;phase:"setup"|"active";round:number;turnTokenId:string|null;combatants:Combatant[]};
 export type SceneData={combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];explored:Cell[]};
-export type Snapshot={sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[]};
+export type Snapshot={sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[]};
 export type Receipt={ok:true;sequence:number;resourceId?:string};
 
 export const contentKinds=["spell","creature","item","class","species","background","feat","condition","rule"] as const;

@@ -8,9 +8,9 @@ const initialScene:SceneMeta={id:"00000000-0000-4000-8000-000000000001",name:"П
 const fresh=(scene:SceneMeta):SceneData=>({scene,combat:null,tokens:[],tiles:[],walls:[],lights:[],explored:[]});
 type MapHistory=Pick<SceneData,"scene"|"tiles"|"walls"|"lights"|"explored">;
 export type RoomState=Omit<Snapshot,"scenes"|"visible">&{archives:SceneData[];history:MapHistory[]};
-export const empty=():RoomState=>({sequence:0,...fresh({...initialScene}),characters:[],rolls:[],entities:[],relations:[],drafts:[],bundles:[],archives:[],history:[]});
+export const empty=():RoomState=>({sequence:0,...fresh({...initialScene}),characters:[],rolls:[],chat:[],entities:[],relations:[],drafts:[],bundles:[],archives:[],history:[]});
 export function normalizeState(raw:unknown):RoomState{
- const s=raw as Partial<RoomState>;return {...empty(),...s,scene:s.scene??{...initialScene},characters:s.characters??[],walls:s.walls??[],lights:s.lights??[],explored:s.explored??[],combat:s.combat??null,bundles:s.bundles??[],archives:(s.archives??[]).map(a=>({...a,combat:a.combat??null})),history:s.history??[]};
+ const s=raw as Partial<RoomState>;return {...empty(),...s,scene:s.scene??{...initialScene},characters:s.characters??[],walls:s.walls??[],lights:s.lights??[],explored:s.explored??[],combat:s.combat??null,bundles:s.bundles??[],chat:s.chat??[],archives:(s.archives??[]).map(a=>({...a,combat:a.combat??null})),history:s.history??[]};
 }
 const current=(s:RoomState):SceneData=>({scene:s.scene,combat:s.combat,tokens:s.tokens,tiles:s.tiles,walls:s.walls,lights:s.lights,explored:s.explored});
 const remember=(s:RoomState)=>{s.history.push(structuredClone({scene:s.scene,tiles:s.tiles,walls:s.walls,lights:s.lights,explored:s.explored}));s.history=s.history.slice(-25)};
@@ -30,7 +30,7 @@ export function project(s:RoomState,p:Principal):Snapshot{
  const tokens=s.tokens.filter(t=>!t.hidden&&(!s.scene.fog||visibleKeys.has(key(t)))).map(t=>{const {actorId,...safe}=t;return actorId&&ownActors.has(actorId)?{...safe,actorId}:safe});
  const tokenIds=new Set(tokens.map(t=>t.id));
  const combat=s.combat?{...s.combat,turnTokenId:s.combat.turnTokenId&&tokenIds.has(s.combat.turnTokenId)?s.combat.turnTokenId:null,combatants:s.combat.combatants.filter(a=>tokenIds.has(a.tokenId))}:null;
- return {...view,combat,scenes:[view.scene],visible,characters,tokens,tiles:s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>exploredKeys.has(key(l))):s.lights,rolls:s.rolls.filter(r=>!r.private||r.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[]};
+ return {...view,combat,scenes:[view.scene],visible,characters,tokens,tiles:s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>exploredKeys.has(key(l))):s.lights,rolls:s.rolls.filter(r=>!r.private||r.by===p.id),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[]};
 }
 export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined{
  if(p.role==="display")throw new DomainError(403,"Display is read only");
@@ -158,9 +158,16 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
     case "tile.paint":
      assertGM(p);assertCell(s,c);if(c.terrain==="wall"&&s.tokens.some(t=>key(t)===key(c)))throw new DomainError(409,"Occupied cell");remember(s);s.tiles=s.tiles.filter(t=>t.x!==c.x||t.y!==c.y);
      if(c.terrain!=="empty")s.tiles.push({x:c.x,y:c.y,terrain:c.terrain});break;
+    case "chat.send":
+     resourceId=randomUUID();s.chat.push({id:resourceId,by:p.id,text:c.text,private:c.private,at:new Date().toISOString()});s.chat=s.chat.slice(-200);break;
+    case "dice.manual":
     case "dice.roll":{
-     const values=Array.from({length:c.count},()=>randomInt(1,c.sides+1));
-     resourceId=randomUUID();s.rolls.push({id:resourceId,by:p.id,sides:c.sides,values,modifier:c.modifier,total:values.reduce((a,b)=>a+b,0)+c.modifier,private:c.private,at:new Date().toISOString()});
+     const mode=c.type==="dice.roll"?c.mode??"normal":"normal";
+     if(c.type==="dice.roll"&&mode!=="normal"&&(c.sides!==20||c.count!==1))throw new DomainError(400,"Advantage requires one D20");
+     if(c.type==="dice.manual"&&c.values.some(v=>v>c.sides))throw new DomainError(400,"Physical die value outside range");
+     const values=c.type==="dice.manual"?c.values:Array.from({length:mode==="normal"?c.count:2},()=>randomInt(1,c.sides+1));
+     const total=(mode==="advantage"?Math.max(...values):mode==="disadvantage"?Math.min(...values):values.reduce((a,b)=>a+b,0))+c.modifier;
+     resourceId=randomUUID();s.rolls.push({id:resourceId,by:p.id,sides:c.sides,values,modifier:c.modifier,total,private:c.private,at:new Date().toISOString(),mode,manual:c.type==="dice.manual",...(c.label?{label:c.label}:{})});
      s.rolls=s.rolls.slice(-200);break;
     }
     case "world.create":
