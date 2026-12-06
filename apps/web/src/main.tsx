@@ -7,6 +7,7 @@ import {MapBackgroundControls,useMapBackground,useMapTiles} from "./MapBackgroun
 import {Board} from "./Board";
 import {MapControls} from "./MapControls";
 import type {MapMode} from "./MapControls";
+import {PlayerAccess} from "./PlayerAccess";
 import {SessionChat} from "./SessionChat";
 import {PhysicalDice} from "./PhysicalDice";
 import {TokenEditor} from "./TokenEditor";
@@ -36,12 +37,13 @@ function App(){
   const controller=new AbortController();let busy=false;
   async function refresh(){if(busy)return;busy=true;try{
    const res=await fetch("/api/v1/session",{headers:{Authorization:"Bearer "+access},signal:controller.signal,cache:"no-store"});
-   if(!res.ok)return;const data=await res.json() as {snapshot:Snapshot};
+   if(res.status===401){socket?.disconnect();setSocket(null);setAccess("");setPrincipal(null);setSnapshot(null);setConnected(false);setError("Доступ отозван или изменён");return}
+   if(!res.ok)return;const data=await res.json() as {snapshot:Snapshot;playerIds?:string[]};if(data.playerIds)setPlayerIds(data.playerIds);
    if(!controller.signal.aborted)setSnapshot(old=>!old||data.snapshot.sequence>=old.sequence?data.snapshot:old);
   }catch{}finally{busy=false}}
   const timer=setInterval(()=>void refresh(),3000);
   return()=>{controller.abort();clearInterval(timer)};
- },[access,principal]);
+ },[access,principal,socket]);
  useEffect(()=>{setSelected(null);setWallStart(null);setSpawnX(1);setSpawnY(1)},[snapshot?.scene.id]);
  async function login(){
   setError("");
@@ -84,6 +86,7 @@ function App(){
  {gm&&<form className="toolbar" onSubmit={e=>{e.preventDefault();send({type:"token.create",sceneId:snapshot.scene.id,token:{name,x:spawnX-1,y:spawnY-1,owner,hidden,...(actorId?{actorId}:{})}});setName("")}}><input aria-label="Имя токена" value={name} onChange={e=>setName(e.target.value)} required maxLength={80}/><select aria-label="Владелец" value={owner} onChange={e=>setOwner(e.target.value)}>{playerIds.map(id=><option key={id} value={id}>{id==="player"?"Игрок (общий)":id.replace("player:","")}</option>)}<option value="gm">Мастер</option></select><label><input type="checkbox" checked={hidden} onChange={e=>setHidden(e.target.checked)}/> Скрытый</label><select aria-label="Связанный персонаж" value={actorId} onChange={e=>{setActorId(e.target.value);const c=snapshot.characters.find(c=>c.id===e.target.value);if(c){setName(c.name);setOwner(c.owner)}}}><option value="">Без чарника</option>{snapshot.characters.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><label>X <input aria-label="Клетка X" type="number" min={1} max={snapshot.scene.width} required value={spawnX} onChange={e=>setSpawnX(Number(e.target.value))}/></label><label>Y <input aria-label="Клетка Y" type="number" min={1} max={snapshot.scene.height} required value={spawnY} onChange={e=>setSpawnY(Number(e.target.value))}/></label><button>Добавить токен</button></form>}</section>
  <aside className="panel"><h2>Кубики</h2>{!display&&<><div className="toolbar"><label>Количество <input type="number" min={1} max={20} value={count} onChange={e=>setCount(Number(e.target.value))}/></label><label>Модификатор <input type="number" min={-100} max={100} value={modifier} onChange={e=>setModifier(Number(e.target.value))}/></label><label><input type="checkbox" checked={privateRoll} onChange={e=>setPrivateRoll(e.target.checked)}/> Скрытый</label></div><label>Режим D20 <select value={rollMode} onChange={e=>setRollMode(e.target.value as RollMode)}><option value="normal">Обычный</option><option value="advantage">Преимущество</option><option value="disadvantage">Помеха</option></select></label><div className="toolbar">{([4,6,8,10,12,20,100] as const).map(sides=><button key={sides} disabled={rollMode!=="normal"&&sides!==20} onClick={()=>send({type:"dice.roll",sides,count:rollMode==="normal"?count:1,modifier,private:privateRoll,mode:rollMode})}>D{sides}</button>)}</div><PhysicalDice send={send} privateRoll={privateRoll} modifier={modifier}/></>}
  {roll&&<Suspense fallback={<p>Результат: {roll.total}</p>}><DicePreview roll={roll}/></Suspense>}<ol className="rolls">{snapshot.rolls.slice(-12).reverse().map(r=><li key={r.id}>{r.by}: {r.label?r.label+" · ":""}{r.manual?"ручной · ":""}{r.mode==="advantage"?"преимущество · ":r.mode==="disadvantage"?"помеха · ":""}{r.values.length}d{r.sides} [{r.values.join(", ")}] {r.modifier>=0?"+":""}{r.modifier} = <strong>{r.total}</strong>{r.private?" 🔒":""}</li>)}</ol></aside>
+ {gm&&<PlayerAccess access={access} onChanged={setPlayerIds}/>}
  <SessionChat snapshot={snapshot} principal={principal} send={send}/>
  {<CombatTracker snapshot={snapshot} principal={principal} send={send}/>}
  {gm&&selectedToken&&<TokenEditor token={selectedToken} snapshot={snapshot} playerIds={playerIds} send={send}/>}
