@@ -1,4 +1,4 @@
-import type {Cell,Wall,Tile,SceneMeta} from "@loreforge/contracts";
+import type {Cell,Wall,Tile,SceneMeta,Light,MapArea} from "@loreforge/contracts";
 export const key=(p:Cell)=>p.x+","+p.y;
 export const inBounds=(scene:SceneMeta,p:Cell)=>Number.isInteger(p.x)&&Number.isInteger(p.y)&&p.x>=0&&p.y>=0&&p.x<scene.width&&p.y<scene.height;
 type Point={x:number;y:number};
@@ -46,4 +46,40 @@ export function knownWall(w:Wall,explored:Set<string>){
   if(![Math.floor(x-.01),Math.floor(x+.01)].some(a=>[Math.floor(y-.01),Math.floor(y+.01)].some(b=>explored.has(key({x:a,y:b})))))return false;
  }
  return true;
+}
+
+export function illuminatedCells(scene:SceneMeta,lights:Light[],tiles:Tile[],walls:Wall[]):Cell[]{
+ const blocked=new Set(tiles.filter(t=>t.terrain==="wall").map(key)),found=new Map<string,Cell>();
+ for(const l of lights){
+  for(let y=Math.max(0,l.y-l.radius);y<Math.min(scene.height,l.y+l.radius+1);y++)for(let x=Math.max(0,l.x-l.radius);x<Math.min(scene.width,l.x+l.radius+1);x++){
+   const p={x,y};if(found.has(key(p))||(x-l.x)**2+(y-l.y)**2>l.radius*l.radius)continue;
+   if(lineVisible(l,p,blocked,walls))found.set(key(p),p);
+  }
+ }
+ return [...found.values()];
+}
+export function darkVisibleCells(scene:SceneMeta,origins:(Cell&{darkvision?:number})[],tiles:Tile[],walls:Wall[],lit:Cell[]):Cell[]{
+ if(scene.lighting!=="dark")return visibleCells(scene,origins,tiles,walls);
+ const lightKeys=new Set(lit.map(key)),blocked=new Set(tiles.filter(t=>t.terrain==="wall").map(key)),found=new Map<string,Cell>();
+ for(const from of origins){
+  const r=Math.max(scene.visionRadius,from.darkvision??0);
+  for(let y=Math.max(0,from.y-r);y<Math.min(scene.height,from.y+r+1);y++)for(let x=Math.max(0,from.x-r);x<Math.min(scene.width,from.x+r+1);x++){
+   const p={x,y},d=(x-from.x)**2+(y-from.y)**2;
+   if(found.has(key(p)))continue;
+   if(d!==0&&!(d<=scene.visionRadius**2&&lightKeys.has(key(p)))&&d>(from.darkvision??0)**2)continue;
+   if(lineVisible(from,p,blocked,walls))found.set(key(p),p);
+  }
+ }
+ return [...found.values()];
+}
+export function areaCells(scene:SceneMeta,area:Pick<MapArea,"from"|"to"|"kind">):Cell[]{
+ const {from:a,to:b}=area,dx=b.x-a.x,dy=b.y-a.y,r2=dx*dx+dy*dy,result:Cell[]=[];
+ if(area.kind==="line"){
+  const steps=Math.max(Math.abs(dx),Math.abs(dy),1),seen=new Set<string>();
+  for(let i=0;i<=steps;i++){const p={x:Math.round(a.x+dx*i/steps),y:Math.round(a.y+dy*i/steps)};if(inBounds(scene,p)&&!seen.has(key(p))){seen.add(key(p));result.push(p)}}return result;
+ }
+ for(let y=0;y<scene.height;y++)for(let x=0;x<scene.width;x++){
+  if(area.kind==="circle"?(x-a.x)**2+(y-a.y)**2<=r2:x>=Math.min(a.x,b.x)&&x<=Math.max(a.x,b.x)&&y>=Math.min(a.y,b.y)&&y<=Math.max(a.y,b.y))result.push({x,y});
+ }
+ return result;
 }

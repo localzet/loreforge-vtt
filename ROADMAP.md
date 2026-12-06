@@ -115,3 +115,7 @@ Two independent browsers join the same room; player moves only owned token; both
 ## Sheet templates
 - [x] Reusable campaign-specific custom text/number/checkbox/calculated fields, GM assignment, typed player values and archive retention. Formulas use bounded linear terms with numeric inputs, no code execution.
 - [ ] General system-agnostic sheet layouts and drag/drop widgets.
+
+## Lighting and shared area increment
+- [x] Optional darkness, cell-based shadow-aware lights, token darkvision, server-authorized shared area overlays and portable map metadata.
+- [ ] Continuous soft shadow polygons, individual vision rather than party-shared vision, advanced cones and grid variants.

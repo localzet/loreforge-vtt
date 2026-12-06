@@ -62,26 +62,29 @@ export type Character=SheetInput & {id:string;revision:number};
 export const pointSchema=z.object({x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59)}).strict();
 export const wallInput=z.object({ax:z.number().finite().min(0).max(60),ay:z.number().finite().min(0).max(60),bx:z.number().finite().min(0).max(60),by:z.number().finite().min(0).max(60),door:z.boolean(),open:z.boolean()}).strict().refine(w=>w.ax!==w.bx||w.ay!==w.by,{message:"Zero-length wall"});
 export const lightInput=z.object({x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),radius:z.number().int().min(1).max(20)}).strict();
+export const areaInput=z.object({name:z.string().trim().min(1).max(80),from:pointSchema,to:pointSchema,kind:z.enum(["circle","square","line"]),color:z.enum(["amber","blue","red","green"]),hidden:z.boolean()}).strict();
+export type MapArea=z.infer<typeof areaInput>&{id:string};
 export const mapObjectInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),width:z.number().int().min(1).max(20),height:z.number().int().min(1).max(20),kind:z.enum(["table","chair","crate","tree","rock","stairs","marker"]),hidden:z.boolean()}).strict();
 export type MapObject=z.infer<typeof mapObjectInput>&{id:string};
 export const mapFileSchema=z.object({
  format:z.literal("loreforge-map"),version:z.literal(1),name:z.string().trim().min(1).max(120),
  width:z.number().int().min(5).max(60),height:z.number().int().min(5).max(60),cellFeet:z.number().finite().min(1).max(100),
- visionRadius:z.number().int().min(1).max(15),tiles:z.array(pointSchema.extend({terrain:z.enum(["stone","grass","water","wall"])})).max(3600),
+ visionRadius:z.number().int().min(1).max(15),lighting:z.enum(["ambient","dark"]).optional(),areas:z.array(areaInput).max(30).optional(),tiles:z.array(pointSchema.extend({terrain:z.enum(["stone","grass","water","wall"])})).max(3600),
  walls:z.array(wallInput).max(500),lights:z.array(lightInput).max(100),objects:z.array(mapObjectInput).max(300).default([])
 }).strict().superRefine((map,ctx)=>{
  const issue=(message:string)=>ctx.addIssue({code:z.ZodIssueCode.custom,message});
  if(new Set(map.tiles.map(t=>t.x+","+t.y)).size!==map.tiles.length)issue("Duplicate terrain cells");
  if(map.tiles.some(t=>t.x>=map.width||t.y>=map.height)||map.lights.some(t=>t.x>=map.width||t.y>=map.height))issue("Cell outside map");
  if(map.walls.some(w=>w.ax>map.width||w.bx>map.width||w.ay>map.height||w.by>map.height||(!w.door&&w.open)))issue("Invalid wall");
+ if(map.areas?.some(a=>[a.from,a.to].some(p=>p.x>=map.width||p.y>=map.height)))issue("Area outside map");
  if(map.objects.some(o=>o.x+o.width>map.width||o.y+o.height>map.height))issue("Object outside map");
 });
 export type MapFile=z.infer<typeof mapFileSchema>;
 export type Cell=z.infer<typeof pointSchema>;
 export type Wall=z.infer<typeof wallInput>&{id:string};
 export type Light=z.infer<typeof lightInput>&{id:string};
-export type SceneMeta={cellFeet?:number;id:string;name:string;width:number;height:number;fog:boolean;visionRadius:number;backgroundId?:string;backgroundTilesId?:string};
-export const tokenInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),owner:ownerSchema,hidden:z.boolean(),actorId:id.optional()}).strict();
+export type SceneMeta={lighting?:"ambient"|"dark";areas?:MapArea[];cellFeet?:number;id:string;name:string;width:number;height:number;fog:boolean;visionRadius:number;backgroundId?:string;backgroundTilesId?:string};
+export const tokenInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),owner:ownerSchema,hidden:z.boolean(),darkvision:z.number().int().min(0).max(20).optional(),actorId:id.optional()}).strict();
 export const draftBundleNode=z.object({key:z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/),entity:entityInput,sheet:sheetInput.optional()}).strict();
 export const draftEndpoint=z.discriminatedUnion("type",[z.object({type:z.literal("existing"),id}).strict(),z.object({type:z.literal("new"),key:z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/)}).strict()]);
 export const draftBundleEdge=z.object({from:draftEndpoint,to:draftEndpoint,label:z.string().trim().min(1).max(80),visibility}).strict();
@@ -112,6 +115,9 @@ export const preparationActionSchema=z.discriminatedUnion("type",[
 export type PreparationAction=z.infer<typeof preparationActionSchema>;
 export type PreparationDraft={id:string;title:string;createdAt:string;action:PreparationAction};
 export const commandSchema=z.discriminatedUnion("type",[
+ z.object({type:z.literal("map.lighting"),id,sceneId:id,lighting:z.enum(["ambient","dark"])}).strict(),
+ z.object({type:z.literal("area.create"),id,sceneId:id,area:areaInput}).strict(),
+ z.object({type:z.literal("area.delete"),id,sceneId:id,areaId:id}).strict(),
  z.object({type:z.literal("template.save"),id,templateId:id.optional(),revision:z.number().int().nonnegative().optional(),template:sheetTemplateInput}).strict(),
  z.object({type:z.literal("template.delete"),id,templateId:id,revision:z.number().int().nonnegative()}).strict(),
  z.object({type:z.literal("preparation.approve"),id,proposalId:id}).strict(),
@@ -142,7 +148,7 @@ export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("map.background"),id,sceneId:id,backgroundId:id.nullable()}).strict(),
  z.object({type:z.literal("chat.send"),id,text:z.string().trim().min(1).max(2000),private:z.boolean()}).strict(),
  z.object({type:z.literal("dice.manual"),id,sides,values:z.array(z.number().int().min(1).max(100)).min(1).max(20),modifier:z.number().int().min(-100).max(100),private:z.boolean(),label:z.string().trim().max(120).optional()}).strict(),
- z.object({type:z.literal("token.update"),id,sceneId:id,tokenId:id,revision:z.number().int().nonnegative(),name:z.string().trim().min(1).max(80),owner:ownerSchema,hidden:z.boolean(),actorId:id.nullable()}).strict(),
+ z.object({type:z.literal("token.update"),id,sceneId:id,tokenId:id,revision:z.number().int().nonnegative(),name:z.string().trim().min(1).max(80),owner:ownerSchema,hidden:z.boolean(),darkvision:z.number().int().min(0).max(20).optional(),actorId:id.nullable()}).strict(),
  z.object({type:z.literal("bundle.approve"),id,bundleId:id}).strict(),
  z.object({type:z.literal("bundle.discard"),id,bundleId:id}).strict(),
 
@@ -194,7 +200,7 @@ export type Draft={id:string;entity:EntityInput;createdAt:string;target?:DraftTa
 export type Combatant={tokenId:string;initiative:number|null};
 export type Combat={id:string;phase:"setup"|"active";round:number;turnTokenId:string|null;combatants:Combatant[]};
 export type SceneData={combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[]};
-export type Snapshot={sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];templates:SheetTemplate[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[];preparations:PreparationDraft[]};
+export type Snapshot={illuminated?:Cell[];areaCells?:{id:string;name:string;color:MapArea["color"];cells:Cell[]}[];sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];templates:SheetTemplate[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[];preparations:PreparationDraft[]};
 export type Receipt={ok:true;sequence:number;resourceId?:string};
 
 export const contentKinds=["spell","creature","item","class","species","background","feat","condition","rule"] as const;
