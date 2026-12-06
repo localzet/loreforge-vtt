@@ -16,6 +16,7 @@ import type {Account} from "./AccountStudio";
 import {CampaignArchivePanel} from "./CampaignArchivePanel";
 import {AccessStudio} from "./AccessStudio";
 import {PlayerAccess} from "./PlayerAccess";
+import {ExtensionStudio} from "./ExtensionStudio";
 import {MediaStudio} from "./MediaStudio";
 import {SessionChat} from "./SessionChat";
 import {DiceMacros} from "./DiceMacros";
@@ -129,6 +130,7 @@ function App(){
  {!display&&<AccountStudio account={account} setAccount={setAccount} access={access} connect={connectCredential} disconnect={disconnect}/>}
  {gm&&<PlayerAccess access={access} onChanged={setPlayerIds}/>}
  {gm&&<AccessStudio access={access}/>}{gm&&<CampaignArchivePanel snapshot={snapshot} access={access}/>}
+ {gm&&<ExtensionStudio key={access} snapshot={snapshot} access={access} send={send}/>}
  <MediaStudio key={access} snapshot={snapshot} gm={gm} access={access} send={send}/>
  <SessionChat snapshot={snapshot} principal={principal} send={send}/>
  {<CombatTracker snapshot={snapshot} principal={principal} send={send}/>}

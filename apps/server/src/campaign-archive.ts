@@ -1,6 +1,6 @@
 import {z} from "zod";
 import {createHash,randomUUID} from "node:crypto";
-import {id,mapFileSchema,tokenInput,sheetInput,entityInput,relationInput,ruleInput,ownerSchema,parseDiceFormula,sheetTemplateInput,audioTrackInput} from "@loreforge/contracts";
+import {id,mapFileSchema,tokenInput,sheetInput,entityInput,relationInput,ruleInput,ownerSchema,parseDiceFormula,sheetTemplateInput,audioTrackInput,installedExtensionSchema} from "@loreforge/contracts";
 import type {SceneData,Principal} from "@loreforge/contracts";
 import {DomainError,empty,validateSheetTemplate} from "./domain.js";
 import type {RoomState,Storage} from "./domain.js";
@@ -24,7 +24,7 @@ export const campaignArchiveSchema=z.object({
  rules:z.array(z.object({id,revision,rule:ruleInput}).strict()).max(200),
  templates:z.array(z.object({id,revision,template:sheetTemplateInput}).strict()).max(50).default([]),
  macros:z.array(z.object({id,owner:ownerSchema,name:z.string().trim().min(1).max(80),formula:z.string().min(1).max(160),private:z.boolean()}).strict()).max(3030),
- images:z.array(image).max(31),audio:z.array(audioArchive).max(32).default([])
+ images:z.array(image).max(31),audio:z.array(audioArchive).max(32).default([]),extensions:z.array(installedExtensionSchema).max(50).default([])
 }).strict();
 export type CampaignArchive=z.infer<typeof campaignArchiveSchema>;
 const assertGM=(p:Principal)=>{if(p.role!=="gm")throw new DomainError(403,"GM only")};
@@ -47,6 +47,7 @@ export function validateArchive(raw:unknown){
  const a=campaignArchiveSchema.parse(raw);
  const scenes=unique(a.scenes,"scene"),actors=unique(a.characters,"character"),nodes=unique(a.entities,"entity"),images=unique(a.images,"image");
  unique(a.relations,"relation");unique(a.rules,"rule");unique(a.macros,"macro");
+ if(new Set(a.extensions.map(e=>e.manifest.key)).size!==a.extensions.length)throw new DomainError(400,"Duplicate extension");
  if(!scenes.has(a.activeScene))throw new DomainError(400,"Active scene missing");
  for(const r of a.relations)if(!nodes.has(r.relation.from)||!nodes.has(r.relation.to))throw new DomainError(400,"Missing relation endpoint");
  for(const r of a.rules)validateRule(r.rule);
@@ -111,7 +112,7 @@ export async function exportCampaign(store:Storage,assets:AssetStore|null,p:Prin
   if(assetBytes>30*1024*1024)throw new DomainError(413,"Archive assets exceed portable limit; use cold backup");
   audio.push({track,base64:f.bytes.toString("base64"),sha256:sha(f.bytes)});
  }
- return validateArchive({format:"loreforge-campaign",version:1,name,createdAt:new Date().toISOString(),activeScene:s.scene.id,scenes,characters:s.characters.map(({id,revision,...sheet})=>({id,revision,sheet})),entities:s.entities.map(({id,revision,...entity})=>({id,revision,entity})),relations:s.relations.map(({id,...relation})=>({id,relation})),rules:s.rules.map(({id,revision,...rule})=>({id,revision,rule})),templates:s.templates.map(({id,revision,...template})=>({id,revision,template})),macros:s.macros,images:[...images.values()],audio});
+ return validateArchive({format:"loreforge-campaign",version:1,name,createdAt:new Date().toISOString(),activeScene:s.scene.id,scenes,characters:s.characters.map(({id,revision,...sheet})=>({id,revision,sheet})),entities:s.entities.map(({id,revision,...entity})=>({id,revision,entity})),relations:s.relations.map(({id,...relation})=>({id,relation})),rules:s.rules.map(({id,revision,...rule})=>({id,revision,rule})),templates:s.templates.map(({id,revision,...template})=>({id,revision,template})),macros:s.macros,images:[...images.values()],audio,extensions:s.extensions??[]});
 }
 export async function importCampaign(store:Storage,assets:AssetStore|null,p:Principal,raw:unknown){
  assertGM(p);
@@ -129,7 +130,7 @@ export async function importCampaign(store:Storage,assets:AssetStore|null,p:Prin
   return {scene:{id:s.id,name:m.name,width:m.width,height:m.height,visionRadius:m.visionRadius,lighting:m.lighting,areas:m.areas?.map(a=>({...a,id:randomUUID()})),cellFeet:m.cellFeet,fog:true,...(backgroundId?{backgroundId,...(s.background?.tiles?{backgroundTilesId:backgroundId}:{})}:{})},tokens:s.tokens.map(t=>({...t.token,id:t.id,revision:t.revision})),tiles:m.tiles,walls:m.walls.map(w=>({...w,id:randomUUID()})),lights:m.lights.map(l=>({...l,id:randomUUID()})),objects:m.objects.map(o=>({...o,id:randomUUID()})),explored:[],combat:null};
  });
  const current=scenes.find(s=>s.scene.id===a.activeScene)!;
- const state:RoomState={...empty(),...current,archives:scenes.filter(s=>s!==current),characters:a.characters.map(c=>({...c.sheet,id:c.id,revision:c.revision})),entities:a.entities.map(e=>({...e.entity,id:e.id,revision:e.revision})),relations:a.relations.map(r=>({...r.relation,id:r.id})),rules:a.rules.map(r=>({...r.rule,id:r.id,revision:r.revision})),templates:a.templates.map(t=>({...t.template,id:t.id,revision:t.revision})),macros:a.macros,audioTracks,audioPlayback:null};
+ const state:RoomState={...empty(),...current,archives:scenes.filter(s=>s!==current),characters:a.characters.map(c=>({...c.sheet,id:c.id,revision:c.revision})),entities:a.entities.map(e=>({...e.entity,id:e.id,revision:e.revision})),relations:a.relations.map(r=>({...r.relation,id:r.id})),rules:a.rules.map(r=>({...r.rule,id:r.id,revision:r.revision})),templates:a.templates.map(t=>({...t.template,id:t.id,revision:t.revision})),macros:a.macros,audioTracks,audioPlayback:null,extensions:a.extensions};
  // State and native graph are committed together; if commit status is uncertain, never
  // delete newly written images that may already be referenced. A failed import can
  // leave inaccessible orphan assets, removable by the operator during maintenance.
