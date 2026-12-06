@@ -79,6 +79,9 @@ export class AccountDirectory{
   try{this.db.prepare("DELETE FROM campaign_sessions WHERE parent=?").run(session.digest);this.db.prepare("INSERT INTO campaign_sessions VALUES(?,?,?,?)").run(hash(token),session.digest,campaignId,expires);this.db.exec("COMMIT");return {token,expires}}
   catch(e){this.db.exec("ROLLBACK");throw e}
  }
+ revokeMembershipSessions(campaignId:string,principalId:string){
+  this.db.prepare("DELETE FROM campaign_sessions WHERE campaign_id=? AND parent IN (SELECT s.digest FROM account_sessions s JOIN memberships m ON m.account_id=s.account_id WHERE m.campaign_id=? AND m.principal_id=?)").run(campaignId,campaignId,principalId);
+ }
  logout(session:AccountSession){this.db.prepare("DELETE FROM account_sessions WHERE digest=?").run(session.digest)}
  async changePassword(session:AccountSession,current:string,next:string){
   validateCredentials(session.username,next);if(current.length<12||current.length>128)throw new DomainError(401,"Invalid credentials");
@@ -90,6 +93,14 @@ export class AccountDirectory{
    if(!this.db.prepare("SELECT digest FROM account_sessions WHERE digest=? AND expires>?").get(session.digest,Date.now())||this.db.prepare("SELECT digest FROM accounts WHERE id=?").get(row.id)?.digest!==row.digest)throw new DomainError(401,"Session changed");
    this.db.prepare("UPDATE accounts SET salt=?,digest=? WHERE id=?").run(salt,digest,row.id);this.db.prepare("DELETE FROM account_sessions WHERE account_id=?").run(row.id);
    const replacement=this.issue(row.id);this.db.exec("COMMIT");return replacement;
+  }catch(e){this.db.exec("ROLLBACK");throw e}
+ }
+ async operatorResetPassword(username:string,next:string){
+  validateCredentials(username,next);const salt=randomBytes(16).toString("hex"),digest=(await derive(next,salt)).toString("hex");
+  this.db.exec("BEGIN IMMEDIATE");
+  try{
+   const row=this.db.prepare("SELECT id FROM accounts WHERE username=?").get(username);if(!row)throw new DomainError(404,"Account not found");
+   this.db.prepare("UPDATE accounts SET salt=?,digest=? WHERE id=?").run(salt,digest,String(row.id));this.db.prepare("DELETE FROM account_sessions WHERE account_id=?").run(String(row.id));this.db.exec("COMMIT");
   }catch(e){this.db.exec("ROLLBACK");throw e}
  }
  registeredCampaigns():RegisteredCampaign[]{return this.db.prepare("SELECT id,name FROM managed_campaigns ORDER BY id").all().map(r=>({id:String(r.id),name:String(r.name)}))}

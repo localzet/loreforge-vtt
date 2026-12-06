@@ -39,7 +39,7 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
   if(socket.connected&&campaigns.authenticate(socket.handshake.auth.token)?.campaign.id===campaign.id)socket.emit("snapshot",view);
  }};
  const notify=(campaign:CampaignContext)=>{void broadcast(campaign).catch(()=>{for(const socket of io.sockets.sockets.values())if(socket.data.campaignId===campaign.id)socket.disconnect(true)})};
- const error=(e:unknown)=>e instanceof DomainError?{status:e.status,message:e.message}:e instanceof ZodError?{status:400,message:"Invalid command"}:e&&typeof e==="object"&&"statusCode" in e&&typeof e.statusCode==="number"&&[400,401,403,404,413,415,429].includes(e.statusCode)?{status:e.statusCode,message:"Request rejected"}:{status:500,message:"Internal error"};
+ const error=(e:unknown)=>e instanceof DomainError?{status:e.status,message:e.message}:e instanceof ZodError?{status:400,message:"Invalid command"}:e&&typeof e==="object"&&"statusCode" in e&&typeof e.statusCode==="number"&&[400,401,403,404,413,415,429,503].includes(e.statusCode)?{status:e.statusCode,message:"Request rejected"}:{status:500,message:"Internal error"};
  await app.register(rateLimit,{max:120,timeWindow:"1 minute",keyGenerator:req=>{const token=bearer(req.headers.authorization);const session=campaigns.authenticate(token),mcp=campaigns.mcp(token);return session?"principal:"+session.campaign.id+":"+session.p.id:mcp?"mcp:"+mcp.campaign.id:"ip:"+req.ip}});
  app.addHook("onRequest",async(req,reply)=>{
   if(!allowed(req.headers.origin))return reply.code(403).send({error:"Origin rejected"});
@@ -110,11 +110,19 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
  });
  app.post("/api/v1/players/:id/rotate",async(req)=>{
   const campaign=gmOnly(req.headers.authorization),directory=campaign.directory;const {id}=z.object({id:z.string().regex(/^player:[a-z0-9][a-z0-9_-]{0,39}$/)}).parse(req.params);
-  const result=directory.rotate(id);disconnectPlayer(campaign,id);return result;
+  const result=directory.rotate(id);accounts.revokeMembershipSessions(campaign.id,id);disconnectPlayer(campaign,id);return result;
  });
  app.post("/api/v1/players/:id/revoke",async(req)=>{
   const campaign=gmOnly(req.headers.authorization),directory=campaign.directory;const {id}=z.object({id:z.string().regex(/^player:[a-z0-9][a-z0-9_-]{0,39}$/)}).parse(req.params);
-  directory.revoke(id);disconnectPlayer(campaign,id);return {ok:true};
+  directory.revoke(id);accounts.revokeMembershipSessions(campaign.id,id);disconnectPlayer(campaign,id);return {ok:true};
+ });
+ app.get("/api/v1/display-keys",async(req)=>gmOnly(req.headers.authorization).directory.listDisplays());
+ app.post("/api/v1/display-keys",async(req,reply)=>{
+  const campaign=gmOnly(req.headers.authorization),{name,days}=z.object({name:z.string().trim().min(1).max(80),days:z.number().int().min(1).max(365)}).strict().parse(req.body);
+  return reply.code(201).send(campaign.directory.issueDisplay(name,days));
+ });
+ app.delete("/api/v1/display-keys/:id",async(req)=>{
+  const campaign=gmOnly(req.headers.authorization),{id}=z.object({id:z.string().uuid()}).parse(req.params);campaign.directory.revokeDisplay(id);disconnectInvalid();return {ok:true};
  });
  app.get("/api/v1/mcp-keys",async(req)=>gmOnly(req.headers.authorization).directory.listMcp());
  app.post("/api/v1/mcp-keys",async(req,reply)=>{

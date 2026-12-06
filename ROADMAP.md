@@ -100,3 +100,5 @@ Two independent browsers join the same room; player moves only owned token; both
 ## Account increment
 - [x] Password-based accounts, scrypt, multi-campaign memberships, revocable campaign-scoped sessions, password changes and logout, UI campaign creation by main GM, persistent registry.
 - [ ] Account recovery, MFA, OAuth, account admin and campaign rename/delete, independent security audit.
+
+- [x] Server-operator password recovery, account session invalidation on player revoke/rotation, managed read-only display credentials.

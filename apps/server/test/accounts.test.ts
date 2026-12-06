@@ -42,6 +42,8 @@ test("managed identity revocation prevents account access",async()=>{
  assert.equal((await post("players/player%3Abob/revoke",a.gm,{})).statusCode,200);
  assert.equal((await app.inject({url:"/api/v1/session",headers:{authorization:"Bearer "+selected}})).statusCode,401);
  assert.equal((await post("accounts/select",account,{campaignId:"main"})).statusCode,403);
+ assert.equal((await post("players/player%3Abob/rotate",a.gm,{})).statusCode,200);
+ assert.equal((await app.inject({url:"/api/v1/session",headers:{authorization:"Bearer "+selected}})).statusCode,401);
  }finally{await app.close()}
 });
 test("account registry and memberships persist without plaintext passwords",async()=>{
@@ -52,5 +54,19 @@ test("account registry and memberships persist without plaintext passwords",asyn
  d.registerCampaign(s,"third","Third");d.close();d=new AccountDirectory(path);
  assert.deepEqual(d.registeredCampaigns(),[{id:"third",name:"Third"}]);
  const login=await d.login("master","long-unique-password");assert.equal(d.memberships(d.authenticate(login.token)!.accountId).length,2);
+ await d.operatorResetPassword("master","operator-new-password");assert.equal(d.authenticate(login.token),null);await assert.rejects(()=>d.login("master","long-unique-password"),/Invalid credentials/);assert.ok((await d.login("master","operator-new-password")).token);
  }finally{d.close();rmSync(root,{recursive:true,force:true})}
+});
+
+test("managed display key is campaign-bound, read-only and revocable",async()=>{
+ const {app}=await makeApp({dbPath:":memory:",origin:"http://localhost",secrets:a,campaigns:[{id:"second",name:"Second",dbPath:":memory:",secrets:b}]});
+ const h=(token:string)=>({authorization:"Bearer "+token});
+ try{
+ const r=await app.inject({method:"POST",url:"/api/v1/display-keys",headers:h(b.gm),payload:{name:"TV",days:7}});assert.equal(r.statusCode,201);
+ const {id,token}=r.json(),session=()=>app.inject({url:"/api/v1/session",headers:h(token)});
+ assert.equal((await session()).json().principal.role,"display");assert.equal((await session()).json().campaign.id,"second");
+ assert.equal((await app.inject({method:"POST",url:"/api/v1/commands",headers:h(token),payload:{type:"chat.send",id:"00000000-0000-4000-8000-000000000001",text:"No",private:false}})).statusCode,403);
+ assert.equal((await app.inject({method:"DELETE",url:"/api/v1/display-keys/"+id,headers:h(a.gm)})).statusCode,404);
+ assert.equal((await app.inject({method:"DELETE",url:"/api/v1/display-keys/"+id,headers:h(b.gm)})).statusCode,200);assert.equal((await session()).statusCode,401);
+ }finally{await app.close()}
 });

@@ -47,6 +47,7 @@ function App(){
   const controller=new AbortController();let busy=false;
   async function refresh(){if(busy)return;busy=true;try{
    const res=await fetch("/api/v1/session",{headers:{Authorization:"Bearer "+access},signal:controller.signal,cache:"no-store"});
+   if(controller.signal.aborted)return;
    if(res.status===401){socket?.disconnect();setSocket(null);setAccess("");setPrincipal(null);setSnapshot(null);setConnected(false);setError("Доступ отозван или изменён");return}
    if(!res.ok)return;const data=await res.json() as {snapshot:Snapshot;playerIds?:string[]};if(data.playerIds)setPlayerIds(data.playerIds);
    if(!controller.signal.aborted)setSnapshot(old=>!old||data.snapshot.sequence>old.sequence?data.snapshot:old);
