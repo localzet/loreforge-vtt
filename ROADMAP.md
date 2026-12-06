@@ -92,3 +92,7 @@ Two independent browsers join the same room; player moves only owned token; both
 ## Declarative rule studio increment
 - [x] GM-managed revisioned block definitions, saved costs and concentration, fixed/computed save DC, multi-target typed damage/healing/conditions, safe formula evaluation, transactional execution.
 - [ ] Graph-based trigger editor, duration/condition automation, player action requests, full class/rules content.
+
+## Portable campaign content archive
+- [x] Validated GM-only versioned content archive, maps and image checksum, stable character/lore IDs and graph, rules and macros, import restricted to empty campaign; no credentials or runtime history.
+- [ ] Large streamed ZIP, resumable import, full event/session archive and asset garbage collection.

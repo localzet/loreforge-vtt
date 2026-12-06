@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {DomainError,empty,project,applyCommand,commandHash,neighborhood,normalizeState,addBundle,addDraft} from "./domain.js";
 export {DomainError} from "./domain.js";
 import { commandSchema, entityInput } from "@loreforge/contracts";
+import type {RoomState} from "./domain.js";
 import type { Principal, Snapshot, Receipt, EntityInput, DraftBundleInput,DraftTarget } from "@loreforge/contracts";
 
 export class Store {
@@ -14,6 +15,15 @@ export class Store {
  }
  close(){this.db.close()}
  private read(){return normalizeState(JSON.parse(this.db.prepare("SELECT body FROM state WHERE id=1").get()!.body as string))}
+ exportState(p:Principal){if(p.role!=="gm")throw new DomainError(403,"GM only");return this.read()}
+ restoreState(p:Principal,state:RoomState){
+  if(p.role!=="gm")throw new DomainError(403,"GM only");
+  this.db.exec("BEGIN IMMEDIATE");
+  try{
+   if(this.read().sequence!==0||state.sequence!==0)throw new DomainError(409,"Destination campaign must be empty");
+   this.save(structuredClone(state),p.id,"campaign.import");this.db.exec("COMMIT");
+  }catch(e){this.db.exec("ROLLBACK");throw e}
+ }
  snapshot(p:Principal):Snapshot {
   const s=this.read();
   return project(s,p);
