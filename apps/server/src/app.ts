@@ -8,7 +8,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { entityInput,draftBundleInput } from "@loreforge/contracts";
 import type { Principal } from "@loreforge/contracts";
 import { Store,DomainError } from "./store.js";
-import { authenticate,bearer,matches,validateSecrets } from "./auth.js";
+import { authenticate,bearer,matches,validateSecrets,playerIds } from "./auth.js";
 import type { Secrets } from "./auth.js";
 import type {Storage} from "./domain.js";
 import {Compendium} from "./compendium.js";
@@ -35,7 +35,7 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
  app.get("/api/v1/session",async(req,reply)=>{
   const p=authenticate(bearer(req.headers.authorization),secrets);
   if(!p)return reply.code(401).send({error:"Unauthorized"});
-  return {principal:p,snapshot:await store.snapshot(p)};
+  return {principal:p,snapshot:await store.snapshot(p),...(p.role==="gm"?{playerIds:playerIds(secrets)}:{})};
  });
  app.get("/api/v1/compendium",async(req,reply)=>{
   if(!authenticate(bearer(req.headers.authorization),secrets))return reply.code(401).send({error:"Unauthorized"});

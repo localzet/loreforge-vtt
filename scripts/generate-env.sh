@@ -14,6 +14,7 @@ TRAEFIK_ENTRYPOINT=websecure
 TRAEFIK_CERTRESOLVER=letsencrypt
 GM_TOKEN=$(openssl rand -hex 32)
 PLAYER_TOKEN=$(openssl rand -hex 32)
+PLAYER_TOKENS_JSON='{"p1":"$(openssl rand -hex 32)","p2":"$(openssl rand -hex 32)","p3":"$(openssl rand -hex 32)","p4":"$(openssl rand -hex 32)","p5":"$(openssl rand -hex 32)","p6":"$(openssl rand -hex 32)"}'
 DISPLAY_TOKEN=$(openssl rand -hex 32)
 LOREFORGE_MCP_TOKEN=$(openssl rand -hex 32)
 SURREAL_PASS=$(openssl rand -hex 32)

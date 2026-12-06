@@ -16,7 +16,7 @@ const current=(s:RoomState):SceneData=>({scene:s.scene,combat:s.combat,tokens:s.
 const remember=(s:RoomState)=>{s.history.push(structuredClone({scene:s.scene,tiles:s.tiles,walls:s.walls,lights:s.lights,explored:s.explored}));s.history=s.history.slice(-25)};
 const assertCell=(s:RoomState,p:Cell)=>{if(!inBounds(s.scene,p))throw new DomainError(400,"Cell outside scene")};
 const blocked=(s:RoomState,p:Cell)=>s.tiles.some(t=>t.x===p.x&&t.y===p.y&&t.terrain==="wall");
-const vision=(s:RoomState)=>visibleCells(s.scene,s.tokens.filter(t=>t.owner==="player"&&!t.hidden),s.tiles,s.walls);
+const vision=(s:RoomState)=>visibleCells(s.scene,s.tokens.filter(t=>t.owner!=="gm"&&!t.hidden),s.tiles,s.walls);
 function explore(s:RoomState){if(s.scene.fog){const found=new Map(s.explored.map(p=>[key(p),p]));for(const p of vision(s))found.set(key(p),p);s.explored=[...found.values()]}}
 function activate(s:RoomState,target:SceneData){s.archives=s.archives.filter(a=>a.scene.id!==target.scene.id);s.archives.push(current(s));Object.assign(s,target,{history:[]})}
 
@@ -85,6 +85,12 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      if(!actor||(p.role!=="gm"&&actor.owner!==p.id))throw new DomainError(403,"Character unavailable");
      if(actor.revision!==c.revision)throw new DomainError(409,"Stale character revision");
      actor.hp=Math.max(0,Math.min(actor.maxHp,actor.hp+c.delta));actor.revision++;resourceId=actor.id;break;
+    }
+    case "token.update":{
+     assertGM(p);const t=s.tokens.find(t=>t.id===c.tokenId);if(!t)throw new DomainError(404,"Token not found");
+     if(t.revision!==c.revision)throw new DomainError(409,"Stale token revision");
+     if(c.actorId&&!s.characters.some(a=>a.id===c.actorId&&a.owner===c.owner))throw new DomainError(400,"Invalid character link");
+     Object.assign(t,{name:c.name,owner:c.owner,hidden:c.hidden,revision:t.revision+1});if(c.actorId)t.actorId=c.actorId;else delete t.actorId;resourceId=t.id;break;
     }
     case "token.delete":
      assertGM(p);if(!s.tokens.some(t=>t.id===c.tokenId))throw new DomainError(404,"Token not found");

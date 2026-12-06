@@ -2,7 +2,7 @@
 Self-hosted AI-ready virtual tabletop and worldbuilding platform.
 Target: https://vtt.localzet.com · MCP /mcp.
 
-**Foundation preview — not a finished production release.** One shared room, one GM credential, one player credential and read-only display. Use test data only until access control, backups, browser and deployment checks are complete.
+**Foundation preview — not a finished production release.** One shared room, one GM credential, individual player credentials plus a legacy player identity and read-only display. Use test data only until access control, backups, browser and deployment checks are complete.
 
 ## Try locally
 Requires Docker Engine and Compose v2, Bash and OpenSSL.
@@ -24,12 +24,13 @@ Open http://localhost:3000 in two independent browser sessions; use GM_TOKEN and
 - Docker, Traefik, local setup, secret generation, cold backup/restore scripts and CI.
 
 ## Limits
-No multi-user accounts or multi-campaign isolation; the player token is a single shared identity. No full class/spell automation, visual rule builder, sheet templates, full content pack, asset library, dynamic lighting shadows, portable export, OAuth, voice/video, plugins or production security audit. Graph adapter is a preview; it retains a room aggregate. See ROADMAP.md and AGENTS.md.
+No account registration or multi-campaign isolation; named player credentials are configured by the operator. No full class/spell automation, visual rule builder, sheet templates, full content pack, asset library, dynamic lighting shadows, portable export, OAuth, voice/video, plugins or production security audit. Graph adapter is a preview; it retains a room aggregate. See ROADMAP.md and AGENTS.md.
 
 ## Guides
 - [Docker + Traefik](docs/deployment/TRAEFIK.md)
 - [Codex + MCP](docs/guides/CODEX_SETUP.md)
 - [Compendium import](docs/guides/COMPENDIUM.md)
+- [Session setup](docs/guides/SESSION_SETUP.md)
 - [Roadmap](ROADMAP.md)
 - [Architecture](docs/architecture/OVERVIEW.md)
 

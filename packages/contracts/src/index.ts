@@ -3,6 +3,8 @@ export const id = z.string().uuid();
 export const role = z.enum(["gm","player","display"]);
 export type Role = z.infer<typeof role>;
 export type Principal = { id: string; role: Role };
+export const ownerSchema=z.string().regex(/^(gm|player|player:[a-z0-9][a-z0-9_-]{0,39})$/);
+export type Owner= z.infer<typeof ownerSchema>;
 export const entityKind = z.enum(["npc","character","deity","pantheon","faction","location","quest","event","item","lore"]);
 export const visibility = z.enum(["gm","public"]);
 export const entityInput = z.object({kind:entityKind,name:z.string().trim().min(1).max(120),description:z.string().max(12000),visibility}).strict();
@@ -13,7 +15,7 @@ export type Ability=typeof abilityKeys[number];
 export const abilitiesSchema=z.object({str:z.number().int().min(1).max(30),dex:z.number().int().min(1).max(30),con:z.number().int().min(1).max(30),int:z.number().int().min(1).max(30),wis:z.number().int().min(1).max(30),cha:z.number().int().min(1).max(30)}).strict();
 export const skillKeys=["acrobatics","animalHandling","arcana","athletics","deception","history","insight","intimidation","investigation","medicine","nature","perception","performance","persuasion","religion","sleightOfHand","stealth","survival"] as const;
 export type Skill=typeof skillKeys[number];
-export const sheetInput=z.object({name:z.string().trim().min(1).max(120),ruleset:z.enum(["dnd5e-2014","dnd5e-2024"]),owner:z.enum(["gm","player"]),level:z.number().int().min(1).max(20),className:z.string().max(120),abilities:abilitiesSchema,skills:z.record(z.enum(skillKeys),z.union([z.literal(0),z.literal(1),z.literal(2)])),savingThrows:z.array(z.enum(abilityKeys)).max(6),hp:z.number().int().min(0).max(10000),maxHp:z.number().int().min(1).max(10000),armorClass:z.number().int().min(0).max(100),speed:z.number().int().min(0).max(500),inventory:z.array(z.string().trim().min(1).max(200)).max(200),spells:z.array(z.string().trim().min(1).max(200)).max(200),notes:z.string().max(12000)}).strict().refine(s=>s.hp<=s.maxHp,{message:"HP exceeds maximum"});
+export const sheetInput=z.object({name:z.string().trim().min(1).max(120),ruleset:z.enum(["dnd5e-2014","dnd5e-2024"]),owner:ownerSchema,level:z.number().int().min(1).max(20),className:z.string().max(120),abilities:abilitiesSchema,skills:z.record(z.enum(skillKeys),z.union([z.literal(0),z.literal(1),z.literal(2)])),savingThrows:z.array(z.enum(abilityKeys)).max(6),hp:z.number().int().min(0).max(10000),maxHp:z.number().int().min(1).max(10000),armorClass:z.number().int().min(0).max(100),speed:z.number().int().min(0).max(500),inventory:z.array(z.string().trim().min(1).max(200)).max(200),spells:z.array(z.string().trim().min(1).max(200)).max(200),notes:z.string().max(12000)}).strict().refine(s=>s.hp<=s.maxHp,{message:"HP exceeds maximum"});
 export type SheetInput=z.infer<typeof sheetInput>;
 export type Character=SheetInput & {id:string;revision:number};
 export const pointSchema=z.object({x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59)}).strict();
@@ -23,7 +25,7 @@ export type Cell=z.infer<typeof pointSchema>;
 export type Wall=z.infer<typeof wallInput>&{id:string};
 export type Light=z.infer<typeof lightInput>&{id:string};
 export type SceneMeta={id:string;name:string;width:number;height:number;fog:boolean;visionRadius:number};
-export const tokenInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),owner:z.enum(["gm","player"]),hidden:z.boolean(),actorId:id.optional()}).strict();
+export const tokenInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),owner:ownerSchema,hidden:z.boolean(),actorId:id.optional()}).strict();
 export const draftBundleNode=z.object({key:z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/),entity:entityInput,sheet:sheetInput.optional()}).strict();
 export const draftEndpoint=z.discriminatedUnion("type",[z.object({type:z.literal("existing"),id}).strict(),z.object({type:z.literal("new"),key:z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/)}).strict()]);
 export const draftBundleEdge=z.object({from:draftEndpoint,to:draftEndpoint,label:z.string().trim().min(1).max(80),visibility}).strict();
@@ -31,6 +33,7 @@ export const draftBundleInput=z.object({title:z.string().trim().min(1).max(120),
 export type DraftBundleInput=z.infer<typeof draftBundleInput>;
 export type DraftBundle=DraftBundleInput&{id:string;createdAt:string};
 export const commandSchema=z.discriminatedUnion("type",[
+ z.object({type:z.literal("token.update"),id,sceneId:id,tokenId:id,revision:z.number().int().nonnegative(),name:z.string().trim().min(1).max(80),owner:ownerSchema,hidden:z.boolean(),actorId:id.nullable()}).strict(),
  z.object({type:z.literal("bundle.approve"),id,bundleId:id}).strict(),
  z.object({type:z.literal("bundle.discard"),id,bundleId:id}).strict(),
 
