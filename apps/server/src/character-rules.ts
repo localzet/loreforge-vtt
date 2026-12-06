@@ -1,5 +1,5 @@
 import {randomInt,randomUUID} from "node:crypto";
-import {defaultVitals} from "@loreforge/contracts";
+import {defaultVitals,effectiveConditions} from "@loreforge/contracts";
 import type {Character,Command,Principal,Roll,Vitals} from "@loreforge/contracts";
 import {DomainError} from "./domain.js";
 type RuleCommand=Extract<Command,{type:"character.damage"|"character.rest"|"character.deathSave"|"character.spend"|"character.concentration"|"character.concentrationSave"}>;
@@ -59,7 +59,7 @@ export function applyCharacterRule(a:Character,p:Principal,c:RuleCommand,rolls:R
   r.used+=c.amount;break;
  }
  case "character.concentration":
-  if(c.spell&&(a.hp===0||v.dead||v.conditions.some(x=>["incapacitated","paralyzed","petrified","stunned","unconscious"].includes(x))))throw new DomainError(409,"Cannot concentrate");
+  if(c.spell&&(a.hp===0||v.dead||effectiveConditions(a).some(x=>["incapacitated","paralyzed","petrified","stunned","unconscious"].includes(x))))throw new DomainError(409,"Cannot concentrate");
   v.concentrating=c.spell;break;
  case "character.concentrationSave":{
   if(!v.concentrating)throw new DomainError(409,"No concentration");
@@ -78,7 +78,7 @@ export function resolveAttack(attacker:Character,target:Character,p:Principal,c:
  if(p.role!=="gm")throw new DomainError(403,"GM only");
  if(attacker.id===target.id)throw new DomainError(400,"Choose another target");
  if(attacker.revision!==c.revision||target.revision!==c.targetRevision)throw new DomainError(409,"Stale character revision");
- if(attacker.hp===0||attacker.vitals?.dead||attacker.vitals?.conditions.some(x=>["incapacitated","paralyzed","petrified","stunned","unconscious"].includes(x)))throw new DomainError(409,"Attacker cannot act");
+ if(attacker.hp===0||attacker.vitals?.dead||effectiveConditions(attacker).some(x=>["incapacitated","paralyzed","petrified","stunned","unconscious"].includes(x)))throw new DomainError(409,"Attacker cannot act");
  if(target.vitals?.dead)throw new DomainError(409,"Target is dead");
  const profile=attacker.attacks?.find(a=>a.key===c.attackKey);
  if(!profile)throw new DomainError(404,"Attack profile unavailable");

@@ -62,7 +62,11 @@ export function customFieldValue(field:CustomField,values:CustomValues):string|n
 }
 export const sheetInput=z.object({name:z.string().trim().min(1).max(120),ruleset:z.enum(["dnd5e-2014","dnd5e-2024"]),owner:ownerSchema,level:z.number().int().min(1).max(20),className:z.string().max(120),abilities:abilitiesSchema,skills:z.partialRecord(z.enum(skillKeys),z.union([z.literal(0),z.literal(1),z.literal(2)])),savingThrows:z.array(z.enum(abilityKeys)).max(6),hp:z.number().int().min(0).max(10000),maxHp:z.number().int().min(1).max(10000),armorClass:z.number().int().min(0).max(100),speed:z.number().int().min(0).max(500),inventory:z.array(z.string().trim().min(1).max(200)).max(200),spells:z.array(z.string().trim().min(1).max(200)).max(200),notes:z.string().max(12000),species:z.string().max(120).optional(),subclass:z.string().max(120).optional(),background:z.string().max(120).optional(),vitals:vitalsSchema.optional(),attacks:z.array(attackProfileSchema).max(30).optional(),classLevels:z.array(classLevelSchema).min(1).max(12).optional(),compendiumRefs:z.array(z.string().min(1).max(300)).max(500).optional(),templateId:id.optional(),customValues:customValuesSchema.optional()}).strict().refine(s=>s.hp<=s.maxHp,{message:"HP exceeds maximum"}).refine(s=>!s.classLevels||(new Set(s.classLevels.map(c=>c.key)).size===s.classLevels.length&&s.classLevels.reduce((sum,c)=>sum+c.level,0)===s.level),{message:"Class levels must be unique and sum to character level"});
 export type SheetInput=z.infer<typeof sheetInput>;
-export type Character=SheetInput & {id:string;revision:number};
+export type Condition=typeof conditionKeys[number];
+export type TimedCondition={condition:Condition;combatId:string;remainingRounds:number};
+export type Character=SheetInput & {id:string;revision:number;timedConditions?:TimedCondition[]};
+/** Permanent conditions and server-managed combat durations are independent. */
+export function effectiveConditions(actor:Character):Condition[]{return [...new Set([...(actor.vitals?.conditions??[]),...(actor.timedConditions??[]).map(e=>e.condition)])]}
 export const pointSchema=z.object({x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59)}).strict();
 export const wallInput=z.object({ax:z.number().finite().min(0).max(60),ay:z.number().finite().min(0).max(60),bx:z.number().finite().min(0).max(60),by:z.number().finite().min(0).max(60),door:z.boolean(),open:z.boolean()}).strict().refine(w=>w.ax!==w.bx||w.ay!==w.by,{message:"Zero-length wall"});
 export const lightInput=z.object({x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),radius:z.number().int().min(1).max(20)}).strict();
@@ -103,7 +107,7 @@ const ruleWhen=z.enum(["always","failure","success"]);
 export const ruleEffectSchema=z.discriminatedUnion("kind",[
  z.object({kind:z.literal("damage"),formula:z.string().min(1).max(160),damageType:z.enum(damageTypes),onSave:z.enum(["none","half","full"])}).strict(),
  z.object({kind:z.literal("heal"),formula:z.string().min(1).max(160),when:ruleWhen}).strict(),
- z.object({kind:z.literal("condition"),condition:z.enum(conditionKeys),operation:z.enum(["add","remove"]),when:ruleWhen}).strict()
+ z.object({kind:z.literal("condition"),condition:z.enum(conditionKeys),operation:z.enum(["add","remove"]),when:ruleWhen,durationRounds:z.number().int().min(1).max(100).optional()}).strict()
 ]);
 export const ruleInput=z.object({name:z.string().trim().min(1).max(100),description:z.string().max(2000),edition:z.enum(["dnd5e-2014","dnd5e-2024"]),save:ruleSaveSchema.optional(),cost:z.object({resource:ruleResourceSchema,amount:z.number().int().min(1).max(20)}).strict().optional(),concentration:z.boolean(),actionCost:actionCostSchema.optional(),effects:z.array(ruleEffectSchema).min(1).max(8)}).strict();
 export type RuleInput=z.infer<typeof ruleInput>;

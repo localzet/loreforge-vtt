@@ -13,8 +13,8 @@ const sign=(n:number)=>n>=0?"+"+n:String(n);
 export function Characters({characters,principal,playerIds,templates,snapshot,send}:{snapshot:Snapshot;characters:Character[];principal:Principal;playerIds:string[];templates:SheetTemplate[];send:(c:WithoutId<Command>)=>void}){
  const [id,setId]=useState(""),[sheet,setSheet]=useState<SheetInput>(blank),[revision,setRevision]=useState(0),[dirty,setDirty]=useState(false),[rollMode,setRollMode]=useState<RollMode>("normal"),[privateRoll,setPrivateRoll]=useState(false);
  const current=characters.find(a=>a.id===id);
- useEffect(()=>{if(current&&!dirty){const {id:_,revision,...data}=current;setSheet(data);setRevision(revision)}},[current,dirty]);
- const select=(next:string)=>{setId(next);setDirty(false);const actor=characters.find(a=>a.id===next);if(actor){const {id:_,revision,...data}=actor;setSheet(data);setRevision(revision)}else{setSheet(blank());setRevision(0)}};
+ useEffect(()=>{if(current&&!dirty){const {id:_,revision,timedConditions:_timed,...data}=current;setSheet(data);setRevision(revision)}},[current,dirty]);
+ const select=(next:string)=>{setId(next);setDirty(false);const actor=characters.find(a=>a.id===next);if(actor){const {id:_,revision,timedConditions:_timed,...data}=actor;setSheet(data);setRevision(revision)}else{setSheet(blank());setRevision(0)}};
  const edit=(patch:Partial<SheetInput>)=>{setSheet(s=>({...s,...patch}));setDirty(true)};
  if(principal.role!=="gm"&&!characters.length)return <section className="panel"><h2>Чарники</h2><p>Мастер ещё не назначил персонажа.</p></section>;
  const allowed=principal.role==="gm"||!!current;

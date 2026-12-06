@@ -2,7 +2,7 @@ import {randomUUID,randomInt,createHash} from "node:crypto";
 import {validateRule,executeRule} from "./rule-engine.js";
 import {generateDungeon} from "./dungeon.js";
 import {applyCharacterRule,resolveAttack} from "./character-rules.js";
-import {preparationActionSchema,draftBundleInput,defaultVitals,entityInput,draftTargetSchema,parseDiceFormula,evaluateDiceFormula} from "@loreforge/contracts";
+import {effectiveConditions,preparationActionSchema,draftBundleInput,defaultVitals,entityInput,draftTargetSchema,parseDiceFormula,evaluateDiceFormula} from "@loreforge/contracts";
 import {key,inBounds,findPath,visibleCells,knownWall,illuminatedCells,darkVisibleCells,areaCells} from "@loreforge/geometry";
 import type {Principal,Snapshot,Command,Receipt,EntityInput,Draft,Entity,Relation,SceneData,SceneMeta,Cell,Combat,DraftBundle,DraftBundleInput,DraftTarget,PreparationAction,PreparationDraft,SheetInput,SheetTemplate,ActionCost,CombatCostRef,Combatant} from "@loreforge/contracts";
 export class DomainError extends Error {constructor(public readonly status:number,message:string){super(message)}}
@@ -23,7 +23,15 @@ const blocked=(s:RoomState,p:Cell)=>s.tiles.some(t=>t.x===p.x&&t.y===p.y&&t.terr
 const lit=(s:RoomState)=>illuminatedCells(s.scene,s.lights,s.tiles,s.walls);
 const vision=(s:RoomState,light= s.scene.lighting==="dark"?lit(s):[])=>darkVisibleCells(s.scene,s.tokens.filter(t=>t.owner!=="gm"&&!t.hidden),s.tiles,s.walls,light);
 function explore(s:RoomState){if(s.scene.fog){const found=new Map(s.explored.map(p=>[key(p),p]));for(const p of vision(s))found.set(key(p),p);s.explored=[...found.values()]}}
-function activate(s:RoomState,target:SceneData){s.archives=s.archives.filter(a=>a.scene.id!==target.scene.id);s.archives.push(current(s));Object.assign(s,target,{history:[],redo:[]})}
+function advanceTimedConditions(s:RoomState,combatId:string,end=false){
+ for(const actor of s.characters){
+  const effects=actor.timedConditions;
+  if(!effects?.some(e=>e.combatId===combatId))continue;
+  actor.timedConditions=effects.flatMap(e=>e.combatId!==combatId?[e]:end||e.remainingRounds<=1?[]:[{...e,remainingRounds:e.remainingRounds-1}]);
+  actor.revision++;
+ }
+}
+function activate(s:RoomState,target:SceneData){if(s.combat)advanceTimedConditions(s,s.combat.id,true);s.archives=s.archives.filter(a=>a.scene.id!==target.scene.id);s.archives.push(current(s));Object.assign(s,target,{history:[],redo:[]})}
 
 export const commandHash=(c:Command)=>createHash("sha256").update(JSON.stringify(c)).digest("hex");
 export function project(s:RoomState,p:Principal):Snapshot{
@@ -62,7 +70,7 @@ function chargeCombatCost(s:RoomState,actorId:string,kind:ActionCost|undefined,r
 }
 function movementSpeed(s:RoomState,entry:Combatant){
  const token=s.tokens.find(t=>t.id===entry.tokenId),actor=s.characters.find(a=>a.id===token?.actorId);
- if(actor&&(actor.hp===0||actor.vitals?.dead||actor.vitals?.conditions.some(x=>["grappled","restrained","incapacitated","paralyzed","petrified","stunned","unconscious"].includes(x))))return 0;
+ if(actor&&(actor.hp===0||actor.vitals?.dead||effectiveConditions(actor).some(x=>["grappled","restrained","incapacitated","paralyzed","petrified","stunned","unconscious"].includes(x))))return 0;
  return actor?.speed??30;
 }
 function resetMovement(s:RoomState,entry:Combatant){
@@ -164,7 +172,13 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      assertGM(p);const rule=s.rules.find(r=>r.id===c.ruleId);
      if(!rule)throw new DomainError(404,"Rule unavailable");
      chargeCombatCost(s,c.actorId,rule.actionCost,c.combatCost);
-     resourceId=executeRule(rule,s.characters,p,c,s.rolls);s.rolls=s.rolls.slice(-200);break;
+     const active=s.combat?.phase==="active"?s.combat:undefined;
+     if(rule.effects.some(e=>e.kind==="condition"&&e.durationRounds!==undefined)){
+      if(!active)throw new DomainError(409,"Timed conditions require active combat");
+      const participants=new Set(s.tokens.filter(t=>active.combatants.some(a=>a.tokenId===t.id)).map(t=>t.actorId));
+      if(c.targets.some(t=>!participants.has(t.actorId)))throw new DomainError(409,"Timed condition target is not a combatant");
+     }
+     resourceId=executeRule(rule,s.characters,p,c,s.rolls,undefined,active?.id);s.rolls=s.rolls.slice(-200);break;
     }
     case "scene.import":{
      assertGM(p);if(s.archives.length>=30)throw new DomainError(409,"Scene limit");
@@ -271,7 +285,7 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
       if(c.delta!==-1)throw new DomainError(403,"Only GM can restore actions");
       if(c.kind!=="reaction"&&combat.turnTokenId!==token.id)throw new DomainError(409,"Not your turn");
       const actor=s.characters.find(a=>a.id===token.actorId);
-      if(actor&&(actor.hp===0||actor.vitals?.dead||actor.vitals?.conditions.some(x=>["incapacitated","paralyzed","petrified","stunned","unconscious"].includes(x))))throw new DomainError(409,"Combatant cannot act");
+      if(actor&&(actor.hp===0||actor.vitals?.dead||effectiveConditions(actor).some(x=>["incapacitated","paralyzed","petrified","stunned","unconscious"].includes(x))))throw new DomainError(409,"Combatant cannot act");
      }
      const economy=entry.economy??{action:1,bonus:1,reaction:1},next=economy[c.kind]+c.delta;
      if(next<0||next>5)throw new DomainError(409,"Action economy limit");
@@ -309,12 +323,12 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      if(combat.phase!=="active"||combat.round!==c.round||combat.turnTokenId!==c.turnTokenId)throw new DomainError(409,"Turn changed");
      const index=combat.combatants.findIndex(a=>a.tokenId===combat.turnTokenId);
      if(index<0)throw new DomainError(409,"Invalid combat state");
-     const next=(index+1)%combat.combatants.length;if(next===0)combat.round++;
+     const next=(index+1)%combat.combatants.length;if(next===0){combat.round++;advanceTimedConditions(s,combat.id)}
      const incoming=combat.combatants[next]!;combat.turnTokenId=incoming.tokenId;
      incoming.economy={action:1,bonus:1,reaction:1};incoming.economyRevision=(incoming.economyRevision??0)+1;if(combat.enforceMovement)resetMovement(s,incoming);break;
     }
     case "combat.end":
-     assertGM(p);getCombat(c.combatId);s.combat=null;break;
+     assertGM(p);getCombat(c.combatId);advanceTimedConditions(s,c.combatId,true);s.combat=null;break;
     case "character.hp":{
      const actor=s.characters.find(a=>a.id===c.actorId);
      if(!actor||(p.role!=="gm"&&actor.owner!==p.id))throw new DomainError(403,"Character unavailable");
@@ -376,7 +390,7 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      if(actor.revision!==c.revision)throw new DomainError(409,"Stale character revision");
      if(p.role!=="gm"&&actor.templateId!==c.sheet.templateId)throw new DomainError(403,"GM assigns templates");
      validateSheetTemplate(c.sheet,s.templates);
-     const updated={...c.sheet,id:actor.id,revision:actor.revision+1};s.characters[s.characters.indexOf(actor)]=updated;resourceId=actor.id;
+     const updated={...c.sheet,id:actor.id,revision:actor.revision+1,...(actor.timedConditions?{timedConditions:actor.timedConditions}:{})};s.characters[s.characters.indexOf(actor)]=updated;resourceId=actor.id;
      for(const t of [s.tokens,...s.archives.map(a=>a.tokens)].flat().filter(t=>t.actorId===actor.id)){if(t.owner!==updated.owner){t.owner=updated.owner;t.revision++}}
      break;
     }

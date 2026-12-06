@@ -112,7 +112,7 @@ export async function exportCampaign(store:Storage,assets:AssetStore|null,p:Prin
   if(assetBytes>30*1024*1024)throw new DomainError(413,"Archive assets exceed portable limit; use cold backup");
   audio.push({track,base64:f.bytes.toString("base64"),sha256:sha(f.bytes)});
  }
- return validateArchive({format:"loreforge-campaign",version:1,name,createdAt:new Date().toISOString(),activeScene:s.scene.id,scenes,characters:s.characters.map(({id,revision,...sheet})=>({id,revision,sheet})),entities:s.entities.map(({id,revision,...entity})=>({id,revision,entity})),relations:s.relations.map(({id,...relation})=>({id,relation})),rules:s.rules.map(({id,revision,...rule})=>({id,revision,rule})),templates:s.templates.map(({id,revision,...template})=>({id,revision,template})),macros:s.macros,images:[...images.values()],audio,extensions:s.extensions??[]});
+ return validateArchive({format:"loreforge-campaign",version:1,name,createdAt:new Date().toISOString(),activeScene:s.scene.id,scenes,characters:s.characters.map(({id,revision,timedConditions:_timed,...sheet})=>({id,revision,sheet})),entities:s.entities.map(({id,revision,...entity})=>({id,revision,entity})),relations:s.relations.map(({id,...relation})=>({id,relation})),rules:s.rules.map(({id,revision,...rule})=>({id,revision,rule})),templates:s.templates.map(({id,revision,...template})=>({id,revision,template})),macros:s.macros,images:[...images.values()],audio,extensions:s.extensions??[]});
 }
 export async function importCampaign(store:Storage,assets:AssetStore|null,p:Principal,raw:unknown){
  assertGM(p);
