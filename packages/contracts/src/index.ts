@@ -114,11 +114,18 @@ export const preparationActionSchema=z.discriminatedUnion("type",[
 ]);
 export type PreparationAction=z.infer<typeof preparationActionSchema>;
 export type PreparationDraft={id:string;title:string;createdAt:string;action:PreparationAction};
+export const extensionManifestSchema=z.object({key:z.string().regex(/^[a-z][a-z0-9.-]{2,79}$/),version:z.string().regex(/^\d{1,4}\.\d{1,4}\.\d{1,4}$/),name:z.string().trim().min(1).max(100),author:z.string().trim().min(1).max(100),license:z.enum(["CC-BY-4.0","CC0-1.0","MIT","private"]),description:z.string().max(2000)}).strict();
+export const extensionPackSchema=z.object({format:z.literal("loreforge-extension"),apiVersion:z.literal(1),manifest:extensionManifestSchema,rules:z.array(ruleInput).max(20),templates:z.array(sheetTemplateInput).max(20)}).strict().refine(p=>p.rules.length+p.templates.length>0,{message:"Empty extension"});
+export type ExtensionPack=z.infer<typeof extensionPackSchema>;
+export const installedExtensionSchema=z.object({manifest:extensionManifestSchema,installedAt:z.string().datetime(),ruleIds:z.array(id).max(20),templateIds:z.array(id).max(20)}).strict();
+export type InstalledExtension=z.infer<typeof installedExtensionSchema>;
 export const audioMime=z.enum(["audio/mpeg","audio/ogg","audio/wav"]);
 export const audioTrackInput=z.object({name:z.string().trim().min(1).max(120),assetId:id,mime:audioMime,bytes:z.number().int().min(1).max(16*1024*1024)}).strict();
 export type AudioTrack=z.infer<typeof audioTrackInput>;
 export type AudioPlayback={assetId:string;startedAt:number;positionMs:number;paused:boolean;loop:boolean;generation:string};
 export const commandSchema=z.discriminatedUnion("type",[
+ z.object({type:z.literal("extension.install"),id,pack:extensionPackSchema}).strict(),
+ z.object({type:z.literal("extension.detach"),id,key:z.string().max(80)}).strict(),
  z.object({type:z.literal("media.add"),id,track:audioTrackInput}).strict(),
  z.object({type:z.literal("media.play"),id,assetId:id,loop:z.boolean()}).strict(),
  z.object({type:z.literal("media.pause"),id,generation:id}).strict(),
@@ -209,7 +216,7 @@ export type Draft={id:string;entity:EntityInput;createdAt:string;target?:DraftTa
 export type Combatant={tokenId:string;initiative:number|null};
 export type Combat={id:string;phase:"setup"|"active";round:number;turnTokenId:string|null;combatants:Combatant[]};
 export type SceneData={combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[]};
-export type Snapshot={audioTracks?:AudioTrack[];audioPlayback?:AudioPlayback|null;illuminated?:Cell[];areaCells?:{id:string;name:string;color:MapArea["color"];cells:Cell[]}[];sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];templates:SheetTemplate[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[];preparations:PreparationDraft[]};
+export type Snapshot={extensions?:InstalledExtension[];audioTracks?:AudioTrack[];audioPlayback?:AudioPlayback|null;illuminated?:Cell[];areaCells?:{id:string;name:string;color:MapArea["color"];cells:Cell[]}[];sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];templates:SheetTemplate[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[];preparations:PreparationDraft[]};
 export type Receipt={ok:true;sequence:number;resourceId?:string};
 
 export const contentKinds=["spell","creature","item","class","species","background","feat","condition","rule"] as const;

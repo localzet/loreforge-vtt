@@ -129,3 +129,7 @@ Two independent browsers join the same room; player moves only owned token; both
 - [x] Campaign-scoped uploaded audio, shared play/pause/resume/stop, local volume and consent, authorized active-track retrieval.
 - [x] Audio library export/import with checksums and stopped playback after restore.
 - [ ] Deletion/garbage collection, layered ambience and playlists, browser codec and drift tests.
+
+## Extension packs
+- [x] Versioned data-only extension manifest/API, typed rules and custom sheet templates, preview and atomic import, archive retention.
+- [ ] Sandboxed executable plugins, third-party game systems, lifecycle/version migration and UI extension hooks.
