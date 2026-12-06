@@ -114,7 +114,16 @@ export const preparationActionSchema=z.discriminatedUnion("type",[
 ]);
 export type PreparationAction=z.infer<typeof preparationActionSchema>;
 export type PreparationDraft={id:string;title:string;createdAt:string;action:PreparationAction};
+export const audioMime=z.enum(["audio/mpeg","audio/ogg","audio/wav"]);
+export const audioTrackInput=z.object({name:z.string().trim().min(1).max(120),assetId:id,mime:audioMime,bytes:z.number().int().min(1).max(16*1024*1024)}).strict();
+export type AudioTrack=z.infer<typeof audioTrackInput>;
+export type AudioPlayback={assetId:string;startedAt:number;positionMs:number;paused:boolean;loop:boolean;generation:string};
 export const commandSchema=z.discriminatedUnion("type",[
+ z.object({type:z.literal("media.add"),id,track:audioTrackInput}).strict(),
+ z.object({type:z.literal("media.play"),id,assetId:id,loop:z.boolean()}).strict(),
+ z.object({type:z.literal("media.pause"),id,generation:id}).strict(),
+ z.object({type:z.literal("media.resume"),id,generation:id}).strict(),
+ z.object({type:z.literal("media.stop"),id,generation:id}).strict(),
  z.object({type:z.literal("map.lighting"),id,sceneId:id,lighting:z.enum(["ambient","dark"])}).strict(),
  z.object({type:z.literal("area.create"),id,sceneId:id,area:areaInput}).strict(),
  z.object({type:z.literal("area.delete"),id,sceneId:id,areaId:id}).strict(),
@@ -200,7 +209,7 @@ export type Draft={id:string;entity:EntityInput;createdAt:string;target?:DraftTa
 export type Combatant={tokenId:string;initiative:number|null};
 export type Combat={id:string;phase:"setup"|"active";round:number;turnTokenId:string|null;combatants:Combatant[]};
 export type SceneData={combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[]};
-export type Snapshot={illuminated?:Cell[];areaCells?:{id:string;name:string;color:MapArea["color"];cells:Cell[]}[];sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];templates:SheetTemplate[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[];preparations:PreparationDraft[]};
+export type Snapshot={audioTracks?:AudioTrack[];audioPlayback?:AudioPlayback|null;illuminated?:Cell[];areaCells?:{id:string;name:string;color:MapArea["color"];cells:Cell[]}[];sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];templates:SheetTemplate[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[];preparations:PreparationDraft[]};
 export type Receipt={ok:true;sequence:number;resourceId?:string};
 
 export const contentKinds=["spell","creature","item","class","species","background","feat","condition","rule"] as const;

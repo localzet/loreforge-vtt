@@ -16,11 +16,11 @@ import type {AccountSession} from "./accounts.js";
 import {mcpScopes} from "./players.js";
 import {CampaignDirectory} from "./campaigns.js";
 import type {CampaignOptions,CampaignContext} from "./campaigns.js";
-import {MAX_IMAGE_BYTES,MAX_TILE_PACK} from "./assets.js";
+import {MAX_IMAGE_BYTES,MAX_TILE_PACK,MAX_AUDIO_BYTES} from "./assets.js";
 import {randomUUID} from "node:crypto";
 import {exportCampaign,importCampaign,MAX_ARCHIVE_BYTES} from "./campaign-archive.js";
 import {Compendium} from "./compendium.js";
-import {contentKinds} from "@loreforge/contracts";
+import {contentKinds,audioMime} from "@loreforge/contracts";
 
 export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;webRoot?:string;storage?:Storage;compendiumPath?:string;assetRoot?:string;playerDirectoryPath?:string;campaigns?:CampaignOptions[];campaignName?:string;accounts?:AccountDirectory;campaignFactory?:(id:string,name:string)=>Promise<CampaignOptions>}){
  const accounts=opts.accounts??new AccountDirectory(":memory:");
@@ -163,6 +163,25 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
   if(!campaigns.authenticate(bearer(req.headers.authorization)))return reply.code(401).send({error:"Unauthorized"});
   const {id}=z.object({id:z.string().max(300)}).parse(req.params);const entry=compendium.get(id);
   if(!entry)return reply.code(404).send({error:"Entry not found"});return entry;
+ });
+ for(const mime of audioMime.options)app.addContentTypeParser(mime,{parseAs:"buffer",bodyLimit:MAX_AUDIO_BYTES},(_req,body,done)=>done(null,body));
+ app.post("/api/v1/media",{bodyLimit:MAX_AUDIO_BYTES,config:{rateLimit:{max:6,timeWindow:"1 minute"}}},async(req,reply)=>{
+  const campaign=gmOnly(req.headers.authorization),{assets,store}=campaign;
+  if(!assets)throw new DomainError(503,"Audio storage unavailable");
+  const name=z.string().trim().min(1).max(120).parse(decodeURIComponent(String(req.headers["x-track-name"]??"")));
+  const mime=audioMime.parse(req.headers["content-type"]);
+  if(!Buffer.isBuffer(req.body))throw new DomainError(400,"Audio body required");
+  const assetId=assets.putAudio(req.body,mime);
+  try{const receipt=await store.command({id:"gm",role:"gm"},{type:"media.add",id:randomUUID(),track:{assetId,name,mime,bytes:req.body.length}});notify(campaign);return reply.code(201).send({assetId,receipt})}
+  catch(e){/* Retain the file if commit outcome is uncertain; a cold backup includes it. */throw e}
+ });
+ app.get("/api/v1/media/:id",async(req,reply)=>{
+  const session=campaigns.authenticate(bearer(req.headers.authorization));
+  if(!session)return reply.code(401).send({error:"Unauthorized"});
+  const {campaign,p}=session,{store,assets}=campaign,{id}=z.object({id:z.string().uuid()}).parse(req.params);
+  const view=await store.snapshot(p);
+  if(!assets||!view.audioTracks?.some(t=>t.assetId===id))throw new DomainError(404,"Audio not found");
+  const audio=assets.getAudio(id);return reply.type(audio.mime).header("Cache-Control","private, no-store").header("Content-Disposition","attachment").send(audio.bytes);
  });
  app.post("/api/v1/map-background",{bodyLimit:MAX_IMAGE_BYTES},async(req,reply)=>{
   const session=campaigns.authenticate(bearer(req.headers.authorization));

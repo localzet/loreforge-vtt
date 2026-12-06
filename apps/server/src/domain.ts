@@ -40,7 +40,7 @@ export function project(s:RoomState,p:Principal):Snapshot{
  const {areas:_secretAreas,...safeScene}=s.scene;
  const scene=s.scene.fog?{...safeScene,backgroundId:undefined}:safeScene;
  const areaViews=areas.filter(a=>!a.hidden).map(({hidden,cells,...a})=>({...a,cells:s.scene.fog?cells.filter(c=>visibleKeys.has(key(c))):cells})).filter(a=>a.cells.length);
- return {...view,scene,combat,scenes:[scene],visible,illuminated:s.scene.fog?light.filter(c=>visibleKeys.has(key(c))):light,areaCells:areaViews,characters,tokens,tiles:s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>visibleKeys.has(key(l))):s.lights,objects:s.objects.filter(o=>!o.hidden&&(!s.scene.fog||Array.from({length:o.width*o.height},(_,i)=>({x:o.x+i%o.width,y:o.y+Math.floor(i/o.width)})).every(c=>exploredKeys.has(key(c))))),rolls:s.rolls.filter(r=>!r.private||r.by===p.id),macros:s.macros.filter(m=>p.role==="player"&&m.owner===p.id),rules:[],templates:s.templates.filter(t=>characters.some(c=>c.templateId===t.id)),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[],preparations:[]};
+ return {...view,audioTracks:s.audioPlayback?(s.audioTracks??[]).filter(t=>t.assetId===s.audioPlayback?.assetId):[],scene,combat,scenes:[scene],visible,illuminated:s.scene.fog?light.filter(c=>visibleKeys.has(key(c))):light,areaCells:areaViews,characters,tokens,tiles:s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>visibleKeys.has(key(l))):s.lights,objects:s.objects.filter(o=>!o.hidden&&(!s.scene.fog||Array.from({length:o.width*o.height},(_,i)=>({x:o.x+i%o.width,y:o.y+Math.floor(i/o.width)})).every(c=>exploredKeys.has(key(c))))),rolls:s.rolls.filter(r=>!r.private||r.by===p.id),macros:s.macros.filter(m=>p.role==="player"&&m.owner===p.id),rules:[],templates:s.templates.filter(t=>characters.some(c=>c.templateId===t.id)),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[],preparations:[]};
 }
 export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined{
  if(p.role==="display")throw new DomainError(403,"Display is read only");
@@ -48,6 +48,22 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
  if("sceneId" in c&&c.type!=="scene.activate"&&c.sceneId&&c.sceneId!==s.scene.id)throw new DomainError(409,"Scene changed");
    const getCombat=(id:string):Combat=>{if(!s.combat||s.combat.id!==id)throw new DomainError(409,"Combat changed");return s.combat};
    switch(c.type){
+    case "media.add":
+     assertGM(p);if((s.audioTracks??[]).length>=32)throw new DomainError(409,"Track limit");
+     if(s.audioTracks?.some(t=>t.assetId===c.track.assetId))throw new DomainError(409,"Audio already registered");
+     s.audioTracks=[...(s.audioTracks??[]),c.track];resourceId=c.track.assetId;break;
+    case "media.play":
+     assertGM(p);if(!s.audioTracks?.some(t=>t.assetId===c.assetId))throw new DomainError(404,"Track unavailable");
+     resourceId=randomUUID();s.audioPlayback={assetId:c.assetId,startedAt:Date.now(),positionMs:0,paused:false,loop:c.loop,generation:resourceId};break;
+    case "media.pause":
+    case "media.resume":
+    case "media.stop":{
+     assertGM(p);const playback=s.audioPlayback;if(!playback||playback.generation!==c.generation)throw new DomainError(409,"Playback changed");
+     if(c.type==="media.stop"){s.audioPlayback=null;break}
+     if(c.type==="media.pause"&&!playback.paused){playback.positionMs+=Math.max(0,Date.now()-playback.startedAt);playback.paused=true}
+     if(c.type==="media.resume"&&playback.paused){playback.startedAt=Date.now();playback.paused=false}
+     break;
+    }
     case "map.lighting":
      assertGM(p);remember(s);s.scene={...s.scene,lighting:c.lighting};break;
     case "area.create":
