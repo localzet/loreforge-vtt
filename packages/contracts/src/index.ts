@@ -32,8 +32,23 @@ export const sheetInput=z.object({name:z.string().trim().min(1).max(120),ruleset
 export type SheetInput=z.infer<typeof sheetInput>;
 export type Character=SheetInput & {id:string;revision:number};
 export const pointSchema=z.object({x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59)}).strict();
-export const wallInput=z.object({ax:z.number().int().min(0).max(60),ay:z.number().int().min(0).max(60),bx:z.number().int().min(0).max(60),by:z.number().int().min(0).max(60),door:z.boolean(),open:z.boolean()}).strict().refine(w=>w.ax!==w.bx||w.ay!==w.by,{message:"Zero-length wall"});
+export const wallInput=z.object({ax:z.number().finite().min(0).max(60),ay:z.number().finite().min(0).max(60),bx:z.number().finite().min(0).max(60),by:z.number().finite().min(0).max(60),door:z.boolean(),open:z.boolean()}).strict().refine(w=>w.ax!==w.bx||w.ay!==w.by,{message:"Zero-length wall"});
 export const lightInput=z.object({x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),radius:z.number().int().min(1).max(20)}).strict();
+export const mapObjectInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),width:z.number().int().min(1).max(20),height:z.number().int().min(1).max(20),kind:z.enum(["table","chair","crate","tree","rock","stairs","marker"]),hidden:z.boolean()}).strict();
+export type MapObject=z.infer<typeof mapObjectInput>&{id:string};
+export const mapFileSchema=z.object({
+ format:z.literal("loreforge-map"),version:z.literal(1),name:z.string().trim().min(1).max(120),
+ width:z.number().int().min(5).max(60),height:z.number().int().min(5).max(60),cellFeet:z.number().finite().min(1).max(100),
+ visionRadius:z.number().int().min(1).max(15),tiles:z.array(pointSchema.extend({terrain:z.enum(["stone","grass","water","wall"])})).max(3600),
+ walls:z.array(wallInput).max(500),lights:z.array(lightInput).max(100),objects:z.array(mapObjectInput).max(300).default([])
+}).strict().superRefine((map,ctx)=>{
+ const issue=(message:string)=>ctx.addIssue({code:z.ZodIssueCode.custom,message});
+ if(new Set(map.tiles.map(t=>t.x+","+t.y)).size!==map.tiles.length)issue("Duplicate terrain cells");
+ if(map.tiles.some(t=>t.x>=map.width||t.y>=map.height)||map.lights.some(t=>t.x>=map.width||t.y>=map.height))issue("Cell outside map");
+ if(map.walls.some(w=>w.ax>map.width||w.bx>map.width||w.ay>map.height||w.by>map.height||(!w.door&&w.open)))issue("Invalid wall");
+ if(map.objects.some(o=>o.x+o.width>map.width||o.y+o.height>map.height))issue("Object outside map");
+});
+export type MapFile=z.infer<typeof mapFileSchema>;
 export type Cell=z.infer<typeof pointSchema>;
 export type Wall=z.infer<typeof wallInput>&{id:string};
 export type Light=z.infer<typeof lightInput>&{id:string};
@@ -48,6 +63,10 @@ export type DraftBundle=DraftBundleInput&{id:string;createdAt:string};
 export const rollMode=z.enum(["normal","advantage","disadvantage"]);
 export type RollMode=z.infer<typeof rollMode>;
 export const commandSchema=z.discriminatedUnion("type",[
+ z.object({type:z.literal("scene.import"),id,map:mapFileSchema}).strict(),
+ z.object({type:z.literal("object.create"),id,sceneId:id,object:mapObjectInput}).strict(),
+ z.object({type:z.literal("object.update"),id,sceneId:id,objectId:id,object:mapObjectInput}).strict(),
+ z.object({type:z.literal("object.delete"),id,sceneId:id,objectId:id}).strict(),
  z.object({type:z.literal("scene.generate"),id,name:z.string().trim().min(1).max(120),width:z.number().int().min(12).max(60),height:z.number().int().min(12).max(60),seed:z.number().int().min(0).max(4294967295),rooms:z.number().int().min(2).max(20)}).strict(),
  z.object({type:z.literal("map.paintRect"),id,sceneId:id,from:pointSchema,to:pointSchema,terrain:z.enum(["stone","grass","water","wall","empty"])}).strict(),
  z.object({type:z.literal("map.scale"),id,sceneId:id,cellFeet:z.number().min(1).max(100)}).strict(),
@@ -118,8 +137,8 @@ export type DraftTarget=z.infer<typeof draftTargetSchema>;
 export type Draft={id:string;entity:EntityInput;createdAt:string;target?:DraftTarget};
 export type Combatant={tokenId:string;initiative:number|null};
 export type Combat={id:string;phase:"setup"|"active";round:number;turnTokenId:string|null;combatants:Combatant[]};
-export type SceneData={combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];explored:Cell[]};
-export type Snapshot={sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[]};
+export type SceneData={combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[]};
+export type Snapshot={sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[]};
 export type Receipt={ok:true;sequence:number;resourceId?:string};
 
 export const contentKinds=["spell","creature","item","class","species","background","feat","condition","rule"] as const;

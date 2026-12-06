@@ -53,20 +53,25 @@ async function createTiles(file:File,width:number,height:number){
   return tiles;
  }finally{bitmap.close()}
 }
+export async function uploadMapBackground(file:File,scene:{id:string;width:number;height:number},access:string){
+ if(file.size>5*1024*1024||!["image/png","image/jpeg","image/webp"].includes(file.type))throw Error("PNG, JPEG или WebP, до 5 МБ");
+   const r=await fetch("/api/v1/map-background",{method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":file.type,"X-Scene-Id":scene.id},body:file});
+   if(!r.ok){const detail=await r.json().catch(()=>({error:"Upload failed"}));throw Error(detail.error??"Upload failed")}
+   const {assetId}=await r.json() as {assetId:string};
+   const tiles=await createTiles(file,scene.width,scene.height);
+   const packed=JSON.stringify({sceneId:scene.id,tiles});
+   if(new Blob([packed]).size>8*1024*1024)throw Error("Исходник сохранён; плитки превысили лимит. Загрузите более компактную карту.");
+   const tr=await fetch("/api/v1/map-tiles/"+assetId,{method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":"application/json"},body:packed});
+   if(!tr.ok)throw Error("Исходник сохранён; не удалось подготовить плитки тумана. Повторите загрузку карты.");
+
+}
 export function MapBackgroundControls({snapshot,access,send}:{snapshot:Snapshot;access:string;send:(c:WithoutId<Command>)=>void}){
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
  const upload=async(file:File)=>{
   setError("");if(file.size>5*1024*1024||!["image/png","image/jpeg","image/webp"].includes(file.type)){setError("PNG, JPEG или WebP, до 5 МБ");return}
   setBusy(true);
   try{
-   const r=await fetch("/api/v1/map-background",{method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":file.type,"X-Scene-Id":snapshot.scene.id},body:file});
-   if(!r.ok){const detail=await r.json().catch(()=>({error:"Upload failed"}));throw Error(detail.error??"Upload failed")}
-   const {assetId}=await r.json() as {assetId:string};
-   const tiles=await createTiles(file,snapshot.scene.width,snapshot.scene.height);
-   const packed=JSON.stringify({sceneId:snapshot.scene.id,tiles});
-   if(new Blob([packed]).size>8*1024*1024)throw Error("Исходник сохранён; плитки превысили лимит. Загрузите более компактную карту.");
-   const tr=await fetch("/api/v1/map-tiles/"+assetId,{method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":"application/json"},body:packed});
-   if(!tr.ok)throw Error("Исходник сохранён; не удалось подготовить плитки тумана. Повторите загрузку карты.");
+   await uploadMapBackground(file,snapshot.scene,access);
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  };
  return <details><summary>Фоновая карта (изображение)</summary><div className="toolbar"><input aria-label="Загрузить карту" type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void upload(f)}}/>{snapshot.scene.backgroundId&&<button disabled={busy} onClick={()=>send({type:"map.background",sceneId:snapshot.scene.id,backgroundId:null})}>Убрать фон</button>}</div>{busy&&<p>Загрузка…</p>}{error&&<p role="alert">{error}</p>}<small>Изображение растягивается до размеров сетки. При выключенном тумане весь фон виден игрокам; не загружайте на публичную карту секретные сведения. При включённом тумане исходное изображение доступно только GM, игрокам передаются только исследованные клетки (если подготовлены плитки). Включайте туман до входа игроков. Загруженные ранее изображения сохраняются для отмены правок и резервных копий.</small></details>
