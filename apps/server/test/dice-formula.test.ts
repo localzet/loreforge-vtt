@@ -7,7 +7,7 @@ const gm={id:"gm",role:"gm"} as const,p={id:"player",role:"player"} as const,q={
 test("bounded mixed dice syntax, signed terms and deterministic evaluation",()=>{
  const parsed=parseDiceFormula("2D6 + d8 - 1d4 + 3 - 1");
  assert.equal(parsed.normalized,"2d6+1d8-1d4+2");assert.equal(evaluateDiceFormula(parsed,s=>s).total,18);
- for(const invalid of ["","2","2d7","0d6","21d6","20d6+20d6+1d4","1d6 2d8","d6++d8","d6+","1d6*3","(d6)","d6+999999","d6+alert(1)","1d20.5"])assert.throws(()=>parseDiceFormula(invalid),undefined,invalid);
+ for(const invalid of ["","2","2d7","0d6","21d6","20d6+20d6+1d4","1d6 2d8","d6++d8","d6+","1d6*3","(d6)","d6+999999","d6+alert(1)","1d20.5"])assert.throws(()=>parseDiceFormula(invalid),RangeError,invalid);
 });
 test("private macros are owned, stored, and rolled idempotently",()=>{
  const s=new Store(":memory:");try{
