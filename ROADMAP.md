@@ -78,3 +78,8 @@ Two independent browsers join the same room; player moves only owned token; both
 - [x] Atomic rectangular paint, undo/redo, scene cell scale, deterministic connected dungeon generation.
 - [x] Local ruler and circle/rectangle previews for GM and players.
 - [ ] Layered objects, hex/gridless, full UVTT and dynamic lighting, synchronized areas.
+
+## Access increment
+- [x] Expiring, revocable campaign-scoped MCP keys with public-read, gm-read and worldbuilder profiles.
+- [x] Atomic single-use invitations for new named players, GM UI and redemption.
+- [ ] Multi-campaign account membership, password/account recovery, OAuth and campaign administration UI.

@@ -1,6 +1,8 @@
 import {z} from "zod";
 import {resolve} from "node:path";
+import {DomainError} from "./domain.js";
 import {Store} from "./store.js";
+import type {McpScope} from "./players.js";
 import {PlayerDirectory} from "./players.js";
 import {AssetStore} from "./assets.js";
 import {matches,validateSecrets} from "./auth.js";
@@ -41,9 +43,21 @@ export class CampaignDirectory{
   this.all=options.map(o=>({id:o.id,name:o.name,secrets:o.secrets,store:o.storage??new Store(o.dbPath),directory:new PlayerDirectory(o.playerDirectoryPath??":memory:",o.secrets),assets:o.assetRoot?new AssetStore(o.assetRoot):null}));
  }
  get(id:string){return this.all.find(c=>c.id===id)}
- mcp(token:unknown){if(typeof token!=="string"||token.length>1024)return null;const c=this.all.find(c=>matches(token,c.secrets.mcp));return c&&!this.all.some(x=>x.directory.authenticate(token))?c:null}
+ mcp(token:unknown):{campaign:Context;scope:McpScope}|null{
+  if(typeof token!=="string"||token.length>1024||this.all.some(x=>x.directory.authenticate(token)))return null;
+  let found:{campaign:Context;scope:McpScope}|null=null;
+  for(const campaign of this.all){
+   const scope=matches(token,campaign.secrets.mcp)?"worldbuilder":campaign.directory.authenticateMcp(token);
+   if(scope){if(found)return null;found={campaign,scope}}
+  }return found;
+ }
+ redeemInvite(code:string){
+  const found=this.all.filter(c=>c.directory.hasInvite(code));
+  if(found.length!==1)throw new DomainError(404,"Invitation unavailable");
+  const c=found[0]!;return {...c.directory.redeemInvite(code),campaign:{id:c.id,name:c.name}};
+ }
  authenticate(token:unknown):{campaign:Context;p:Principal}|null{
-  if(typeof token!=="string"||token.length>1024||this.all.some(c=>matches(token,c.secrets.mcp)))return null;
+  if(typeof token!=="string"||token.length>1024||this.all.some(c=>matches(token,c.secrets.mcp)||c.directory.authenticateMcp(token)))return null;
   let found:{campaign:Context;p:Principal}|null=null;
   for(const campaign of this.all){const p=campaign.directory.authenticate(token);if(p){if(found)return null;found={campaign,p}}}
   return found;
