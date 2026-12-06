@@ -1,0 +1,8 @@
+# Stable v1.0 acceptance gates
+The original product specification remains authoritative. Never release a stable tag solely by changing package.json. Record evidence (commit, CI run, review or measured result) for each gate.
+- Functional: playable table, character creation/progression, edition-aware rules, licensed content RU/EN, visual map editor/import/assets/lighting, world and quest editor, scoped GM MCP and draft review, audio, documented extension API, account/campaign administration and portable archive.
+- Security: independent review of HTTP/socket/MCP/asset authorization and account recovery; dependency high/critical advisories resolved or documented with approved mitigation; production image scan; secret handling and TLS verification.
+- Reliability: migration from published v0.1/v0.2 with copies of representative data; SQLite and SurrealDB backup/restore; multi-browser and reconnect tests; realistic graph/map scale and soak on target hardware.
+- UX: mobile and table modes, keyboard and screen-reader testing, Russian and English localization, feature documentation.
+- Operations: pinned verified Docker image and archive, rollback guide, deployment on target host, actual remote-player and Codex session acceptance.
+- Product gaps are tracked in ROADMAP.md. Local smoke, beta publication and internal tests do not alone meet these gates.

@@ -43,7 +43,11 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
  await app.register(rateLimit,{max:120,timeWindow:"1 minute",keyGenerator:req=>{const token=bearer(req.headers.authorization);const session=campaigns.authenticate(token),mcp=campaigns.mcp(token);return session?"principal:"+session.campaign.id+":"+session.p.id:mcp?"mcp:"+mcp.campaign.id:"ip:"+req.ip}});
  app.addHook("onRequest",async(req,reply)=>{
   if(!allowed(req.headers.origin))return reply.code(403).send({error:"Origin rejected"});
-  reply.header("X-Content-Type-Options","nosniff").header("Referrer-Policy","no-referrer").header("X-Frame-Options","DENY");
+  reply.header("X-Content-Type-Options","nosniff").header("Referrer-Policy","no-referrer").header("X-Frame-Options","DENY")
+   .header("Content-Security-Policy","frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'")
+   .header("Permissions-Policy","camera=(), microphone=(), geolocation=()")
+   .header("Cross-Origin-Resource-Policy","same-origin");
+  if(opts.origin.startsWith("https://"))reply.header("Strict-Transport-Security","max-age=31536000");
   if(req.url.startsWith("/api/")||req.url.startsWith("/mcp"))reply.header("Cache-Control","no-store");
  });
  app.setErrorHandler((e,_req,reply)=>{const x=error(e);reply.code(x.status).send({error:x.message})});

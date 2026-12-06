@@ -137,3 +137,9 @@ Two independent browsers join the same room; player moves only owned token; both
 ## Workspaces and accessiblity
 - [x] Table, character, world and settings workspace navigation; display mode, fullscreen board, mobile navigation, keyboard cell focus and web app manifest.
 - [ ] Drag-and-drop panel layout, complete accessibility audit, offline/local-first PWA and comprehensive RU/EN localization.
+
+## Release assurance increment
+- [x] Partial browser security policy, no-store/HTTPS and origin regression test.
+- [x] Six independent player sockets and 48 idempotent/private commands tested by disposable container load smoke (run must pass).
+- [x] Separate production dependency audit workflow and documented v1.0 acceptance gates.
+- [ ] Independent security audit, production image CVE scan, realistic scale and soak, actual deployment and session acceptance.
