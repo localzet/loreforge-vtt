@@ -78,7 +78,18 @@ export const ruleInput=z.object({name:z.string().trim().min(1).max(100),descript
 export type RuleInput=z.infer<typeof ruleInput>;
 export type RuleEffect=z.infer<typeof ruleEffectSchema>;
 export type RuleDefinition=RuleInput&{id:string;revision:number};
+export const preparationActionSchema=z.discriminatedUnion("type",[
+ z.object({type:z.literal("character.create"),sheet:sheetInput}).strict(),
+ z.object({type:z.literal("character.update"),actorId:id,revision:z.number().int().nonnegative(),sheet:sheetInput}).strict(),
+ z.object({type:z.literal("scene.import"),map:mapFileSchema}).strict(),
+ z.object({type:z.literal("scene.generate"),name:z.string().trim().min(1).max(120),width:z.number().int().min(12).max(60),height:z.number().int().min(12).max(60),seed:z.number().int().min(0).max(4294967295),rooms:z.number().int().min(2).max(20)}).strict(),
+ z.object({type:z.literal("rule.save"),ruleId:id.optional(),revision:z.number().int().nonnegative().optional(),rule:ruleInput}).strict()
+]);
+export type PreparationAction=z.infer<typeof preparationActionSchema>;
+export type PreparationDraft={id:string;title:string;createdAt:string;action:PreparationAction};
 export const commandSchema=z.discriminatedUnion("type",[
+ z.object({type:z.literal("preparation.approve"),id,proposalId:id}).strict(),
+ z.object({type:z.literal("preparation.discard"),id,proposalId:id}).strict(),
  z.object({type:z.literal("rule.save"),id,ruleId:id.optional(),revision:z.number().int().nonnegative().optional(),rule:ruleInput}).strict(),
  z.object({type:z.literal("rule.delete"),id,ruleId:id,revision:z.number().int().nonnegative()}).strict(),
  z.object({type:z.literal("rule.execute"),id,ruleId:id,ruleRevision:z.number().int().nonnegative(),actorId:id,revision:z.number().int().nonnegative(),targets:z.array(z.object({actorId:id,revision:z.number().int().nonnegative(),mode:rollMode}).strict()).min(1).max(20)}).strict(),
@@ -157,7 +168,7 @@ export type Draft={id:string;entity:EntityInput;createdAt:string;target?:DraftTa
 export type Combatant={tokenId:string;initiative:number|null};
 export type Combat={id:string;phase:"setup"|"active";round:number;turnTokenId:string|null;combatants:Combatant[]};
 export type SceneData={combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[]};
-export type Snapshot={sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[]};
+export type Snapshot={sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[];preparations:PreparationDraft[]};
 export type Receipt={ok:true;sequence:number;resourceId?:string};
 
 export const contentKinds=["spell","creature","item","class","species","background","feat","condition","rule"] as const;

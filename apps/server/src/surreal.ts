@@ -1,7 +1,7 @@
 import {randomUUID} from "node:crypto";
 import {commandSchema,entityInput} from "@loreforge/contracts";
-import type {Principal,Snapshot,Receipt,EntityInput,Draft,DraftBundleInput,DraftTarget} from "@loreforge/contracts";
-import {DomainError,empty,project,applyCommand,commandHash,neighborhood,normalizeState,addBundle,addDraft} from "./domain.js";
+import type {Principal,Snapshot,Receipt,EntityInput,Draft,DraftBundleInput,DraftTarget,PreparationAction} from "@loreforge/contracts";
+import {DomainError,empty,project,applyCommand,commandHash,neighborhood,normalizeState,addBundle,addDraft,addPreparation} from "./domain.js";
 import type {Storage,RoomState} from "./domain.js";
 
 type Config={url:string;username:string;password:string;namespace?:string;database?:string};
@@ -116,6 +116,9 @@ export class SurrealStore implements Storage{
  }
  async createBundle(input:DraftBundleInput){
   return this.serialized(async()=>{const s=await this.read();const b=addBundle(s,input);await this.commit(s,"mcp","bundle.create");return b});
+ }
+ async createPreparation(title:string,input:PreparationAction){
+  return this.serialized(async()=>{const state=await this.read();const draft=addPreparation(state,title,input);await this.commit(state,"mcp","preparation.create");return draft});
  }
  async createDraft(input:EntityInput,target?:DraftTarget):Promise<Draft>{
   return this.serialized(async()=>{const state=await this.read();const draft=addDraft(state,input,target);await this.commit(state,"mcp",target?"draft.update":"draft.create");return draft});
