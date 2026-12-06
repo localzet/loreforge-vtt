@@ -5,17 +5,17 @@ const S=36;
 const terrain={stone:0x77716b,grass:0x34563b,water:0x2c5374,wall:0x43332a};
 export function Board({snapshot,selected,gm,canMove,onCell,onToken,onMove,zoom=100,backgroundUrl,backgroundTiles={}}:{snapshot:Snapshot;selected:string|null;gm:boolean;canMove:(t:Token)=>boolean;onCell:(x:number,y:number)=>void;onToken:(token:Token)=>void;onMove:(t:Token,x:number,y:number)=>void;zoom?:number;backgroundUrl?:string;backgroundTiles?:Record<string,string>}){
  const {width:W,height:H}=snapshot.scene;
- const host=useRef<HTMLDivElement>(null),board=useRef<HTMLDivElement>(null),graphics=useRef<Graphics|null>(null),start=useRef<{x:number;y:number}|null>(null);
+ const host=useRef<HTMLDivElement>(null),board=useRef<HTMLDivElement>(null),graphics=useRef<Graphics|null>(null),renderer=useRef<Application|null>(null),start=useRef<{x:number;y:number}|null>(null);
  const [ready,setReady]=useState(false),[failed,setFailed]=useState(false);
  const fog=snapshot.scene.fog&&!gm;
  const explored=new Set(snapshot.explored.map(p=>p.x+","+p.y)),visible=new Set(snapshot.visible.map(p=>p.x+","+p.y));
  useEffect(()=>{
   const app=new Application();let disposed=false,g:Graphics|null=null;setReady(false);setFailed(false);
-  void app.init({width:W*S,height:H*S,backgroundAlpha:0,antialias:true,autoDensity:true,resolution:Math.min(devicePixelRatio,2),preference:"webgl"}).then(()=>{
+  void app.init({width:W*S,height:H*S,backgroundAlpha:0,antialias:true,autoDensity:true,resolution:Math.min(devicePixelRatio,2,4096/Math.max(W*S,H*S)),autoStart:false,preference:"webgl"}).then(()=>{
    if(disposed){app.destroy(true,{children:true});return}
-   host.current?.appendChild(app.canvas);g=new Graphics();app.stage.addChild(g);graphics.current=g;setReady(true);
+   host.current?.appendChild(app.canvas);g=new Graphics();app.stage.addChild(g);graphics.current=g;renderer.current=app;app.stop();setReady(true);
   }).catch(()=>{if(!disposed)setFailed(true)});
-  return()=>{disposed=true;if(g){if(graphics.current===g)graphics.current=null;app.destroy(true,{children:true})}};
+  return()=>{disposed=true;if(g){if(graphics.current===g){graphics.current=null;renderer.current=null}app.destroy(true,{children:true})}};
  },[W,H]);
  useEffect(()=>{
   const g=graphics.current;if(!g||!ready)return;g.clear();
@@ -25,6 +25,7 @@ export function Board({snapshot,selected,gm,canMove,onCell,onToken,onMove,zoom=1
   for(let y=0;y<=H;y++)g.moveTo(0,y*S).lineTo(W*S,y*S);
   g.stroke({color:0x9ca3af,alpha:.35,width:1});
   for(const w of snapshot.walls)g.moveTo(w.ax*S,w.ay*S).lineTo(w.bx*S,w.by*S).stroke({color:w.door?(w.open?0x70b79c:0xc9a069):0x201c1a,width:w.open?2:5,alpha:w.open?.65:1});
+  renderer.current?.render();
  },[ready,snapshot.tiles,snapshot.walls,snapshot.lights,W,H]);
  return <div className="board-scroll"><div ref={board} className="board" style={{aspectRatio:W+"/"+H,width:zoom+"%"}}>{backgroundUrl&&<img className="map-background" alt="" aria-hidden="true" src={backgroundUrl}/>}{Object.entries(backgroundTiles).map(([k,url])=>{const [x,y]=k.split(",").map(Number);return <img key={k} className="map-tile" alt="" aria-hidden="true" src={url} style={{left:x!/W*100+"%",top:y!/H*100+"%",width:100/W+"%",height:100/H+"%"}}/>})}<div ref={host} className="canvas" aria-hidden="true"/><div className="cells" style={{gridTemplateColumns:`repeat(${W},1fr)`,gridTemplateRows:`repeat(${H},1fr)`}} aria-label="Игровая карта">
   {Array.from({length:W*H},(_,i)=>{const x=i%W,y=Math.floor(i/W),tile=failed?snapshot.tiles.find(t=>t.x===x&&t.y===y):undefined,k=x+","+y;return <button key={i} aria-label={`Клетка ${x+1}, ${y+1}`} className={[tile?.terrain??"",fog&&!explored.has(k)?"fog-hidden":fog&&!visible.has(k)?"fog-memory":""].join(" ")} onClick={()=>onCell(x,y)}/>})}

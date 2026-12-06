@@ -105,9 +105,15 @@ jobs:
             echo "publish=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          existing=$(gh api "repos/$GITHUB_REPOSITORY/commits/$version" --jq .sha 2>/dev/null || true)
-          if [[ -n "$existing" && "$existing" != "$GITHUB_SHA" ]]; then
-            echo "Existing version tag points to another commit." >&2; exit 1
+          # Inspect an exact ref, not the commits endpoint (which resolves ambiguous names).
+          if existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$version" --jq '.object.type + ":" + .object.sha' 2>ref-error.txt); then
+            if [[ "$existing" != "commit:$GITHUB_SHA" ]]; then
+              echo "Existing version ref differs from verified commit; refusing to overwrite." >&2; exit 1
+            fi
+          elif grep -q 'HTTP 404' ref-error.txt; then
+            echo "Version ref does not exist."
+          else
+            cat ref-error.txt >&2; exit 1
           fi
           echo "publish=true" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -122,8 +128,28 @@ jobs:
           docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.version=$VERSION" -t "$image:$VERSION" -t "$image:sha-$GITHUB_SHA" .
           docker push "$image:sha-$GITHUB_SHA"
           docker push "$image:$VERSION"
-          docker logout ghcr.io
           docker image inspect "$image:$VERSION" --format '{{range .RepoDigests}}{{println .}}{{end}}' > release-digests.txt
+          grep -Eq '^ghcr\.io/.+@sha256:[0-9a-f]{64}
+      - name: Create GitHub prerelease
+        if: steps.release.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          cp CHANGELOG.md release-notes.md
+          printf '\n## Verified source\nCommit: `%s`\n\nContainer digest(s):\n' "$GITHUB_SHA" >> release-notes.md
+          cat release-digests.txt >> release-notes.md
+          # Create the exact lightweight tag only if absent. Never force-update tags.
+          if existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" --jq '.object.type + ":" + .object.sha' 2>ref-error.txt); then
+            test "$existing" = "commit:$GITHUB_SHA"
+          elif grep -q 'HTTP 404' ref-error.txt; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$VERSION" -f sha="$GITHUB_SHA" >/dev/null
+          else
+            cat ref-error.txt >&2; exit 1
+          fi
+          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Loreforge VTT $VERSION" --prerelease --notes-file release-notes.md
+ release-digests.txt
+          docker logout ghcr.io
       - name: Create GitHub prerelease
         if: steps.release.outputs.publish == 'true'
         env:
