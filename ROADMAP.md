@@ -53,3 +53,8 @@ Two independent browsers join the same room; player moves only owned token; both
 - [x] Release workflow, pinned version and GHCR installation guide.
 - [ ] Verify actual published release and deployment on the target host.
 - [ ] Full production scope remains open; this beta is explicitly single-campaign.
+
+## v0.2 — Character & Rules increment
+- [x] Optional backward-compatible vitals, species/subclass/background, configurable hit dice, spell slots and custom resources.
+- [x] GM-adjudicated typed damage, temporary HP, death saves, concentration checks, rests, resource expenditure, revisioned commands.
+- [ ] Attacks, full class progression, action economy, conditions automation, rule/sheet templates, campaign isolation, and all other original v1.0 requirements.

@@ -1,5 +1,6 @@
 import {randomUUID,randomInt,createHash} from "node:crypto";
-import {draftBundleInput} from "@loreforge/contracts";
+import {applyCharacterRule} from "./character-rules.js";
+import {draftBundleInput,defaultVitals} from "@loreforge/contracts";
 import {key,inBounds,findPath,visibleCells,knownWall} from "@loreforge/geometry";
 import type {Principal,Snapshot,Command,Receipt,EntityInput,Draft,Entity,Relation,SceneData,SceneMeta,Cell,Combat,DraftBundle,DraftBundleInput} from "@loreforge/contracts";
 export class DomainError extends Error {constructor(public readonly status:number,message:string){super(message)}}
@@ -39,6 +40,16 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
  if("sceneId" in c&&c.type!=="scene.activate"&&c.sceneId&&c.sceneId!==s.scene.id)throw new DomainError(409,"Scene changed");
    const getCombat=(id:string):Combat=>{if(!s.combat||s.combat.id!==id)throw new DomainError(409,"Combat changed");return s.combat};
    switch(c.type){
+    case "character.damage":
+    case "character.rest":
+    case "character.deathSave":
+    case "character.spend":
+    case "character.concentration":
+    case "character.concentrationSave":{
+     const actor=s.characters.find(a=>a.id===c.actorId);
+     if(!actor)throw new DomainError(403,"Character unavailable");
+     resourceId=applyCharacterRule(actor,p,c,s.rolls);s.rolls=s.rolls.slice(-200);break;
+    }
     case "map.background":
      assertGM(p);remember(s);{const {backgroundId:_,backgroundTilesId:__,...scene}=s.scene;s.scene=c.backgroundId?{...scene,backgroundId:c.backgroundId}:scene}break;
     case "map.background.tiles":
@@ -89,7 +100,8 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      const actor=s.characters.find(a=>a.id===c.actorId);
      if(!actor||(p.role!=="gm"&&actor.owner!==p.id))throw new DomainError(403,"Character unavailable");
      if(actor.revision!==c.revision)throw new DomainError(409,"Stale character revision");
-     actor.hp=Math.max(0,Math.min(actor.maxHp,actor.hp+c.delta));actor.revision++;resourceId=actor.id;break;
+     if(actor.vitals?.dead&&c.delta>0)throw new DomainError(409,"GM must adjudicate revival");
+     actor.hp=Math.max(0,Math.min(actor.maxHp,actor.hp+c.delta));if(actor.hp>0&&actor.vitals){actor.vitals.deathSuccesses=0;actor.vitals.deathFailures=0;actor.vitals.stable=false}if(actor.hp===0&&actor.vitals)actor.vitals.concentrating="";actor.revision++;resourceId=actor.id;break;
     }
     case "token.update":{
      assertGM(p);const t=s.tokens.find(t=>t.id===c.tokenId);if(!t)throw new DomainError(404,"Token not found");
