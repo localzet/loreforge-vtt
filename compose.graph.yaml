@@ -1,0 +1,29 @@
+services:
+  loreforge:
+    environment:
+      STORE: surreal
+      SURREAL_URL: http://surreal:8000
+      SURREAL_USER: root
+      SURREAL_PASS: ${SURREAL_PASS:?Set SURREAL_PASS}
+    depends_on:
+      - surreal
+    networks:
+      - graph-internal
+  surreal:
+    image: surrealdb/surrealdb:v3.2.6
+    command: ["start","--bind","0.0.0.0:8000","surrealkv:/data/loreforge.db"]
+    restart: unless-stopped
+    environment:
+      SURREAL_USER: root
+      SURREAL_PASS: ${SURREAL_PASS:?Set SURREAL_PASS}
+    networks:
+      - graph-internal
+    volumes:
+      - surreal-data:/data
+    labels:
+      - "traefik.enable=false"
+volumes:
+  surreal-data:
+networks:
+  graph-internal:
+    internal: true

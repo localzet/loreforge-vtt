@@ -1,0 +1,3 @@
+# ADR-0001: Temporary SQLite storage for the foundation preview
+Status: accepted for preview only; not a production database decision.
+To exercise command transactions, durable idempotency, scoped snapshots and MCP drafts before choosing a graph database, use Node 22 SQLite with a single persisted aggregate and receipt/audit tables. Entity edges are typed but stored within the aggregate. This is not a native graph database. Do not expand the aggregate into a general persistence layer. Before production, extract repository contracts and benchmark SurrealDB against PostgreSQL + AGE / edge tables with real ACL traversal, Russian search, concurrent updates, migration and restore. Export/migrate preview data or discard it. No multi-campaign isolation yet.

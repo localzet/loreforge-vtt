@@ -1,0 +1,32 @@
+services:
+  loreforge:
+    build: .
+    restart: unless-stopped
+    init: true
+    environment:
+      VTT_PUBLIC_URL: https://${VTT_DOMAIN:?Set VTT_DOMAIN}
+      GM_TOKEN: ${GM_TOKEN:?Set GM_TOKEN}
+      PLAYER_TOKEN: ${PLAYER_TOKEN:?Set PLAYER_TOKEN}
+      PLAYER_TOKENS_JSON: ${PLAYER_TOKENS_JSON:-}
+      DISPLAY_TOKEN: ${DISPLAY_TOKEN:?Set DISPLAY_TOKEN}
+      LOREFORGE_MCP_TOKEN: ${LOREFORGE_MCP_TOKEN:?Set LOREFORGE_MCP_TOKEN}
+    volumes:
+      - loreforge-data:/data
+    networks:
+      - proxy
+    security_opt:
+      - no-new-privileges:true
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=${TRAEFIK_NETWORK:-proxy}"
+      - "traefik.http.routers.loreforge.rule=Host(`${VTT_DOMAIN}`)"
+      - "traefik.http.routers.loreforge.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
+      - "traefik.http.routers.loreforge.tls=true"
+      - "traefik.http.routers.loreforge.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}"
+      - "traefik.http.services.loreforge.loadbalancer.server.port=3000"
+volumes:
+  loreforge-data:
+networks:
+  proxy:
+    external: true
+    name: ${TRAEFIK_NETWORK:-proxy}

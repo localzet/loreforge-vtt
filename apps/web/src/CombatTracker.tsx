@@ -1,0 +1,16 @@
+import type {Command,Principal,Snapshot} from "@loreforge/contracts";
+type WithoutId<T>=T extends unknown?Omit<T,"id">:never;
+export function CombatTracker({snapshot,principal,send}:{snapshot:Snapshot;principal:Principal;send:(c:WithoutId<Command>)=>void}){
+ const gm=principal.role==="gm",sceneId=snapshot.scene.id,c=snapshot.combat;
+ return <section className="panel"><h2>Бой</h2>
+ {!c?<>{gm&&<button disabled={!snapshot.tokens.length} onClick={()=>send({type:"combat.setup",sceneId,tokenIds:snapshot.tokens.map(t=>t.id)})}>Подготовить бой со всеми токенами</button>}<p className="muted">Бой не начат.</p></>:<>
+ <p>{c.phase==="setup"?"Инициатива":"Раунд "+c.round}</p>
+ <ol>{c.combatants.map(a=>{const t=snapshot.tokens.find(t=>t.id===a.tokenId);if(!t)return null;const actor=snapshot.characters.find(x=>x.id===t.actorId);return <li key={a.tokenId}><div className="toolbar"><strong>{c.turnTokenId===a.tokenId?"▶ ":""}{t.name}</strong><span>{a.initiative??"—"}</span>
+ {c.phase==="setup"&&(gm||(principal.role==="player"&&t.owner===principal.id&&a.initiative===null))&&<button onClick={()=>send({type:"combat.initiative",sceneId,combatId:c.id,tokenId:t.id})}>D20 + ЛОВ</button>}
+ {gm&&c.phase==="setup"&&<input aria-label={"Инициатива "+t.name} type="number" min={-20} max={100} value={a.initiative??""} onChange={e=>{if(e.target.value!=="")send({type:"combat.initiative",sceneId,combatId:c.id,tokenId:t.id,value:Number(e.target.value)})}}/>}
+ {actor&&(gm||actor.owner===principal.id)&&<><small>HP {actor.hp}/{actor.maxHp}</small><button onClick={()=>send({type:"character.hp",actorId:actor.id,revision:actor.revision,delta:-1})}>−1 HP</button><button onClick={()=>send({type:"character.hp",actorId:actor.id,revision:actor.revision,delta:1})}>+1 HP</button></>}
+ </div></li>})}</ol>
+ {gm&&<div className="toolbar">{c.phase==="setup"?<button disabled={c.combatants.some(a=>a.initiative===null)} onClick={()=>send({type:"combat.begin",sceneId,combatId:c.id})}>Начать бой</button>:c.turnTokenId&&<button onClick={()=>send({type:"combat.next",sceneId,combatId:c.id,round:c.round,turnTokenId:c.turnTokenId!})}>Следующий ход</button>}<button onClick={()=>send({type:"combat.end",sceneId,combatId:c.id})}>Завершить бой</button></div>}
+ </>}
+ </section>
+}

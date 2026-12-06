@@ -1,0 +1,96 @@
+import { z } from "zod";
+export const id = z.string().uuid();
+export const role = z.enum(["gm","player","display"]);
+export type Role = z.infer<typeof role>;
+export type Principal = { id: string; role: Role };
+export const ownerSchema=z.string().regex(/^(gm|player|player:[a-z0-9][a-z0-9_-]{0,39})$/);
+export type Owner= z.infer<typeof ownerSchema>;
+export const entityKind = z.enum(["npc","character","deity","pantheon","faction","location","quest","event","item","lore"]);
+export const visibility = z.enum(["gm","public"]);
+export const entityInput = z.object({kind:entityKind,name:z.string().trim().min(1).max(120),description:z.string().max(12000),visibility}).strict();
+export const relationInput = z.object({from:id,to:id,label:z.string().trim().min(1).max(80),visibility}).strict();
+export const sides = z.union([z.literal(4),z.literal(6),z.literal(8),z.literal(10),z.literal(12),z.literal(20),z.literal(100)]);
+export const abilityKeys=["str","dex","con","int","wis","cha"] as const;
+export type Ability=typeof abilityKeys[number];
+export const abilitiesSchema=z.object({str:z.number().int().min(1).max(30),dex:z.number().int().min(1).max(30),con:z.number().int().min(1).max(30),int:z.number().int().min(1).max(30),wis:z.number().int().min(1).max(30),cha:z.number().int().min(1).max(30)}).strict();
+export const skillKeys=["acrobatics","animalHandling","arcana","athletics","deception","history","insight","intimidation","investigation","medicine","nature","perception","performance","persuasion","religion","sleightOfHand","stealth","survival"] as const;
+export type Skill=typeof skillKeys[number];
+export const sheetInput=z.object({name:z.string().trim().min(1).max(120),ruleset:z.enum(["dnd5e-2014","dnd5e-2024"]),owner:ownerSchema,level:z.number().int().min(1).max(20),className:z.string().max(120),abilities:abilitiesSchema,skills:z.record(z.enum(skillKeys),z.union([z.literal(0),z.literal(1),z.literal(2)])),savingThrows:z.array(z.enum(abilityKeys)).max(6),hp:z.number().int().min(0).max(10000),maxHp:z.number().int().min(1).max(10000),armorClass:z.number().int().min(0).max(100),speed:z.number().int().min(0).max(500),inventory:z.array(z.string().trim().min(1).max(200)).max(200),spells:z.array(z.string().trim().min(1).max(200)).max(200),notes:z.string().max(12000)}).strict().refine(s=>s.hp<=s.maxHp,{message:"HP exceeds maximum"});
+export type SheetInput=z.infer<typeof sheetInput>;
+export type Character=SheetInput & {id:string;revision:number};
+export const pointSchema=z.object({x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59)}).strict();
+export const wallInput=z.object({ax:z.number().int().min(0).max(60),ay:z.number().int().min(0).max(60),bx:z.number().int().min(0).max(60),by:z.number().int().min(0).max(60),door:z.boolean(),open:z.boolean()}).strict().refine(w=>w.ax!==w.bx||w.ay!==w.by,{message:"Zero-length wall"});
+export const lightInput=z.object({x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),radius:z.number().int().min(1).max(20)}).strict();
+export type Cell=z.infer<typeof pointSchema>;
+export type Wall=z.infer<typeof wallInput>&{id:string};
+export type Light=z.infer<typeof lightInput>&{id:string};
+export type SceneMeta={id:string;name:string;width:number;height:number;fog:boolean;visionRadius:number;backgroundId?:string;backgroundTilesId?:string};
+export const tokenInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),owner:ownerSchema,hidden:z.boolean(),actorId:id.optional()}).strict();
+export const draftBundleNode=z.object({key:z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/),entity:entityInput,sheet:sheetInput.optional()}).strict();
+export const draftEndpoint=z.discriminatedUnion("type",[z.object({type:z.literal("existing"),id}).strict(),z.object({type:z.literal("new"),key:z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/)}).strict()]);
+export const draftBundleEdge=z.object({from:draftEndpoint,to:draftEndpoint,label:z.string().trim().min(1).max(80),visibility}).strict();
+export const draftBundleInput=z.object({title:z.string().trim().min(1).max(120),nodes:z.array(draftBundleNode).min(1).max(20),edges:z.array(draftBundleEdge).max(60)}).strict();
+export type DraftBundleInput=z.infer<typeof draftBundleInput>;
+export type DraftBundle=DraftBundleInput&{id:string;createdAt:string};
+export const rollMode=z.enum(["normal","advantage","disadvantage"]);
+export type RollMode=z.infer<typeof rollMode>;
+export const commandSchema=z.discriminatedUnion("type",[
+ z.object({type:z.literal("map.background.tiles"),id,sceneId:id,backgroundId:id}).strict(),
+ z.object({type:z.literal("map.background"),id,sceneId:id,backgroundId:id.nullable()}).strict(),
+ z.object({type:z.literal("chat.send"),id,text:z.string().trim().min(1).max(2000),private:z.boolean()}).strict(),
+ z.object({type:z.literal("dice.manual"),id,sides,values:z.array(z.number().int().min(1).max(100)).min(1).max(20),modifier:z.number().int().min(-100).max(100),private:z.boolean(),label:z.string().trim().max(120).optional()}).strict(),
+ z.object({type:z.literal("token.update"),id,sceneId:id,tokenId:id,revision:z.number().int().nonnegative(),name:z.string().trim().min(1).max(80),owner:ownerSchema,hidden:z.boolean(),actorId:id.nullable()}).strict(),
+ z.object({type:z.literal("bundle.approve"),id,bundleId:id}).strict(),
+ z.object({type:z.literal("bundle.discard"),id,bundleId:id}).strict(),
+
+ z.object({type:z.literal("combat.setup"),id,sceneId:id,tokenIds:z.array(id).min(1).max(100)}).strict(),
+ z.object({type:z.literal("combat.initiative"),id,sceneId:id,combatId:id,tokenId:id,value:z.number().int().min(-20).max(100).optional()}).strict(),
+ z.object({type:z.literal("combat.begin"),id,sceneId:id,combatId:id}).strict(),
+ z.object({type:z.literal("combat.next"),id,sceneId:id,combatId:id,round:z.number().int().min(1),turnTokenId:id}).strict(),
+ z.object({type:z.literal("combat.end"),id,sceneId:id,combatId:id}).strict(),
+ z.object({type:z.literal("character.hp"),id,actorId:id,revision:z.number().int().nonnegative(),delta:z.number().int().min(-10000).max(10000)}).strict(),
+ z.object({type:z.literal("token.delete"),id,sceneId:id,tokenId:id}).strict(),
+
+ z.object({type:z.literal("scene.create"),id,name:z.string().trim().min(1).max(120),width:z.number().int().min(5).max(60),height:z.number().int().min(5).max(60)}).strict(),
+ z.object({type:z.literal("scene.activate"),id,sceneId:id}).strict(),
+ z.object({type:z.literal("wall.create"),id,sceneId:id,wall:wallInput}).strict(),
+ z.object({type:z.literal("wall.toggle"),id,sceneId:id,wallId:id}).strict(),
+ z.object({type:z.literal("wall.delete"),id,sceneId:id,wallId:id}).strict(),
+ z.object({type:z.literal("light.create"),id,sceneId:id,light:lightInput}).strict(),
+ z.object({type:z.literal("light.delete"),id,sceneId:id,lightId:id}).strict(),
+ z.object({type:z.literal("fog.configure"),id,sceneId:id,enabled:z.boolean(),visionRadius:z.number().int().min(1).max(15)}).strict(),
+ z.object({type:z.literal("fog.reveal"),id,sceneId:id,cells:z.array(pointSchema).min(1).max(400)}).strict(),
+ z.object({type:z.literal("fog.reset"),id,sceneId:id}).strict(),
+ z.object({type:z.literal("map.undo"),id,sceneId:id}).strict(),
+
+ z.object({type:z.literal("character.create"),id,sheet:sheetInput}).strict(),
+ z.object({type:z.literal("character.update"),id,actorId:id,revision:z.number().int().nonnegative(),sheet:sheetInput}).strict(),
+ z.object({type:z.literal("token.move"),id,sceneId:id.optional(),teleport:z.boolean().optional(),tokenId:id,revision:z.number().int().nonnegative(),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59)}).strict(),
+ z.object({type:z.literal("token.create"),id,sceneId:id.optional(),token:tokenInput}).strict(),
+ z.object({type:z.literal("tile.paint"),id,sceneId:id.optional(),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),terrain:z.enum(["stone","grass","water","wall","empty"])}).strict(),
+ z.object({type:z.literal("dice.roll"),id,sides,count:z.number().int().min(1).max(20),modifier:z.number().int().min(-100).max(100),private:z.boolean(),mode:rollMode.optional(),label:z.string().trim().max(120).optional()}).strict(),
+ z.object({type:z.literal("draft.approve"),id,draftId:id}).strict(),
+ z.object({type:z.literal("draft.discard"),id,draftId:id}).strict(),
+ z.object({type:z.literal("world.create"),id,entity:entityInput}).strict(),
+ z.object({type:z.literal("world.link"),id,relation:relationInput}).strict()
+]);
+export type Command=z.infer<typeof commandSchema>;
+export type EntityInput=z.infer<typeof entityInput>;
+export type Entity=EntityInput & {id:string};
+export type Relation=z.infer<typeof relationInput> & {id:string};
+export type Token=z.infer<typeof tokenInput> & {id:string;revision:number};
+export type Tile={x:number;y:number;terrain:"stone"|"grass"|"water"|"wall"};
+export type ChatMessage={id:string;by:string;text:string;private:boolean;at:string};
+export type Roll={id:string;mode?:RollMode;manual?:boolean;label?:string;by:string;sides:number;values:number[];modifier:number;total:number;private:boolean;at:string};
+export type Draft={id:string;entity:EntityInput;createdAt:string};
+export type Combatant={tokenId:string;initiative:number|null};
+export type Combat={id:string;phase:"setup"|"active";round:number;turnTokenId:string|null;combatants:Combatant[]};
+export type SceneData={combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];explored:Cell[]};
+export type Snapshot={sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[]};
+export type Receipt={ok:true;sequence:number;resourceId?:string};
+
+export const contentKinds=["spell","creature","item","class","species","background","feat","condition","rule"] as const;
+export type ContentKind=typeof contentKinds[number];
+export const compendiumEntrySchema=z.object({id:z.string().min(1).max(300),kind:z.enum(contentKinds),edition:z.enum(["dnd5e-2014","dnd5e-2024"]),name:z.string().min(1).max(300),nameRu:z.string().max(300).optional(),description:z.string().max(100000),source:z.object({document:z.string().min(1).max(300),url:z.string().url(),license:z.literal("CC-BY-4.0"),attribution:z.string().min(1).max(3000)}).strict(),data:z.record(z.unknown())}).strict();
+export type CompendiumEntry=z.infer<typeof compendiumEntrySchema>;
+export const compendiumPackSchema=z.object({version:z.literal(1),entries:z.array(compendiumEntrySchema).max(30000)}).strict();
