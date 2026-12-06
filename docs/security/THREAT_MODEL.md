@@ -1,0 +1,11 @@
+# Threat model and release checks
+## Scope
+Self-hosted, same-origin HTTPS behind Traefik. Browser, Socket.IO and MCP requests are untrusted; server identity derives from credentials. GM can modify their campaign, not other campaign stores. Content packs, uploaded images/audio, Markdown/text and MCP output are data. Operators and host filesystem are trusted; server compromise is outside campaign isolation guarantees.
+## Implemented controls
+- Separate campaign stores and asset directories, typed commands, role and ownership checks, revision and idempotency receipts, account sessions and scoped MCP access, GM-reviewed proposals.
+- Password hashing via scrypt, independent random secrets, revocation of active credentials, origin checking, no-store API responses, frame/base/object/form policy, HSTS for HTTPS configuration. The partial CSP is not a full script policy.
+- Upload size/quota and format checks; no remote URL fetch proxy. Browser decoding remains a risk and signature checks are not a full malware/codec audit.
+- Native graph projection and fog-authorized map tiles; shared party vision is intentional. Previously revealed content cannot be retroactively erased from client memory.
+- Frozen lockfile, dependency audit workflow, cold backup/restore and concurrent six-client local smoke.
+## Outstanding before production assurance
+Independent code review and threat testing, complete CSP script/style/worker policy, audit all dependency advisories and base-image CVEs, MFA/account recovery hardening, OAuth, bounded durable audit retention, file/asset GC, graph-scale and large-map tests on realistic hardware, 24-hour soak and restore of both DB modes, reverse proxy/TLS checks on the real host, accessibility review. No claims of penetration testing or independent certification. A green local smoke is not a production benchmark.

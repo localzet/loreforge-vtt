@@ -19,7 +19,7 @@
     "@loreforge/rules-dnd5e": "workspace:*",
     "cytoscape": "^3.32.0",
     "@dimforge/rapier3d-compat": "^0.19.0",
-    "zod": "^3.25.0"
+    "zod": "4.6.6"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",
