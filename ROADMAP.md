@@ -73,3 +73,8 @@ Two independent browsers join the same room; player moves only owned token; both
 ## Dice increment
 - [x] Bounded mixed signed dice formula parsing, server evaluation, stored per-principal macros and mixed-polyhedra presentation.
 - [ ] Keep/drop, reroll/explode and richer dice themes.
+
+## Map increment
+- [x] Atomic rectangular paint, undo/redo, scene cell scale, deterministic connected dungeon generation.
+- [x] Local ruler and circle/rectangle previews for GM and players.
+- [ ] Layered objects, hex/gridless, full UVTT and dynamic lighting, synchronized areas.

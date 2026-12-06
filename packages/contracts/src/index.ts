@@ -37,7 +37,7 @@ export const lightInput=z.object({x:z.number().int().min(0).max(59),y:z.number()
 export type Cell=z.infer<typeof pointSchema>;
 export type Wall=z.infer<typeof wallInput>&{id:string};
 export type Light=z.infer<typeof lightInput>&{id:string};
-export type SceneMeta={id:string;name:string;width:number;height:number;fog:boolean;visionRadius:number;backgroundId?:string;backgroundTilesId?:string};
+export type SceneMeta={cellFeet?:number;id:string;name:string;width:number;height:number;fog:boolean;visionRadius:number;backgroundId?:string;backgroundTilesId?:string};
 export const tokenInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),owner:ownerSchema,hidden:z.boolean(),actorId:id.optional()}).strict();
 export const draftBundleNode=z.object({key:z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/),entity:entityInput,sheet:sheetInput.optional()}).strict();
 export const draftEndpoint=z.discriminatedUnion("type",[z.object({type:z.literal("existing"),id}).strict(),z.object({type:z.literal("new"),key:z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/)}).strict()]);
@@ -48,6 +48,10 @@ export type DraftBundle=DraftBundleInput&{id:string;createdAt:string};
 export const rollMode=z.enum(["normal","advantage","disadvantage"]);
 export type RollMode=z.infer<typeof rollMode>;
 export const commandSchema=z.discriminatedUnion("type",[
+ z.object({type:z.literal("scene.generate"),id,name:z.string().trim().min(1).max(120),width:z.number().int().min(12).max(60),height:z.number().int().min(12).max(60),seed:z.number().int().min(0).max(4294967295),rooms:z.number().int().min(2).max(20)}).strict(),
+ z.object({type:z.literal("map.paintRect"),id,sceneId:id,from:pointSchema,to:pointSchema,terrain:z.enum(["stone","grass","water","wall","empty"])}).strict(),
+ z.object({type:z.literal("map.scale"),id,sceneId:id,cellFeet:z.number().min(1).max(100)}).strict(),
+ z.object({type:z.literal("map.redo"),id,sceneId:id}).strict(),
  z.object({type:z.literal("dice.formula"),id,formula:z.string().min(1).max(160),private:z.boolean(),label:z.string().max(120).optional()}).strict(),
  z.object({type:z.literal("dice.macro.save"),id,macroId:id.optional(),name:z.string().trim().min(1).max(80),formula:z.string().min(1).max(160),private:z.boolean()}).strict(),
  z.object({type:z.literal("dice.macro.delete"),id,macroId:id}).strict(),
