@@ -12,7 +12,7 @@ import type {Storage} from "./domain.js";
 import type {Principal} from "@loreforge/contracts";
 const identifier=z.string().regex(/^[a-z][a-z0-9_]{0,31}$/);
 const token=z.string().min(32).max(1024);
-const configured=z.object({id:identifier.refine(v=>v!=="main"),name:z.string().trim().min(1).max(120),secrets:z.object({gm:token,player:token,display:token,mcp:token,players:z.record(token).optional()}).strict()}).strict();
+const configured=z.object({id:identifier.refine(v=>v!=="main"),name:z.string().trim().min(1).max(120),secrets:z.object({gm:token,player:token,display:token,mcp:token,players:z.record(z.string(),token).optional()}).strict()}).strict();
 export type CampaignConfig=z.infer<typeof configured>;
 export function parseCampaigns(raw:string|undefined):CampaignConfig[]{
  if(!raw)return [];

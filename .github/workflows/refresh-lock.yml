@@ -1,0 +1,28 @@
+name: Refresh security lockfile
+on:
+  push:
+    branches: [feature/release-assurance]
+permissions:
+  contents: read
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/release-assurance
+          persist-credentials: false
+        env:
+          GIT_DEFAULT_HASH: sha256
+      - run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: corepack enable
+      - run: pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
+      - name: Export regenerated lockfile
+        run: |
+          echo LOCKFILE_BEGIN
+          sed 's/^/LOCKFILE:/' pnpm-lock.yaml
+          echo LOCKFILE_END
+          sha256sum pnpm-lock.yaml
