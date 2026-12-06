@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.2.0-beta.1 — campaign and rules milestone
+
+- Campaign-isolated accounts with scrypt passwords, invitations, scoped sessions, managed display access and creation of new campaigns from the GM UI.
+- Separate revocable MCP scopes; revision-bound world, character, scene and rule preparation proposals with GM review.
+- Typed D&D 2014/2024 attacks, saving throws, spell slots, class progression and multiclass recommendations, damage, death saves, resources, rests and concentration.
+- Bounded declarative rule definitions with multi-target resolution; reusable custom sheet templates and computed fields.
+- Dungeon generation, rectangle tools, undo/redo, map scale, local rulers and area previews, UVTT 0.2/0.3 import, portable maps, object layer.
+- Versioned portable campaign archive with scene images and graph links, no credentials; import only into an empty campaign.
+- Mixed dice formulas and per-user macros; licensed Open5e SRD data for both editions bundled into the release image. Operator content packs in the data volume take precedence.
+- SQLite and native SurrealDB integration, browser smoke tests and cold backup/restore.
+
+This is a prerelease, not v1.0. Shared party fog, advanced dynamic lighting, full multilingual content, complete class automation, arbitrary sheet layouts, media/plugins, OAuth and a production security audit remain incomplete. Back up the entire data volume and database before upgrading; do not switch storage backends without migration.
+
 ## v0.1.0-beta.1 — first single-campaign beta
 
 - PixiJS multi-scene tabletop, background maps, server-filtered fog image cells, walls, doors, path validation, GM-controlled token visibility and ownership, map undo.

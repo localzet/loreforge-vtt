@@ -39,3 +39,6 @@ Local source development: Node 22.13+, corepack enable, pnpm install --frozen-lo
 
 ## Session readiness
 See [session setup](docs/guides/SESSION_SETUP.md) for per-player credentials, token editing, ready-made image maps, private chat, manual dice and quick D20 checks. Fog-enabled image maps expose only authorized explored cells, never the source image, to non-GM sessions. One shared campaign remains the intended preview scope.
+
+## Licensed content in release images
+Starting with v0.2.0-beta.1, published release images build with `INCLUDE_SRD=1` and verify both editions and core categories before publication. Source builds default to the small starter pack; to include licensed content use `docker build --build-arg INCLUDE_SRD=1 -t loreforge-local .`. A valid `/data/compendium.json` or explicitly configured `COMPENDIUM_PATH` takes precedence. No external API is required at runtime. Content is CC BY 4.0 with per-entry source attribution; Russian translations are partial.
