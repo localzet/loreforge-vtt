@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {customFieldValue,sheetTemplateInput} from "@loreforge/contracts";
+import {Store} from "../src/store.js";
+import {SurrealStore} from "../src/surreal.js";
+import type {Storage} from "../src/domain.js";
+import {exportCampaign,validateArchive} from "../src/campaign-archive.js";
+const gm={id:"gm",role:"gm"} as const,p={id:"player",role:"player"} as const;
+async function check(s:Storage){
+ const cmd=(data:object,who:typeof gm|typeof p=gm)=>Promise.resolve(s.command(who,{id:randomUUID(),...data}));
+ const template=sheetTemplateInput.parse({name:"Custom",fields:[{key:"gold",label:"Gold",kind:"number"},{key:"total",label:"Total",kind:"calculated",base:2,terms:[{field:"gold",multiplier:3}]}]});
+ assert.equal(customFieldValue(template.fields[1]!,{gold:4}),14);
+ assert.equal(sheetTemplateInput.safeParse({...template,fields:[{key:"a",label:"A",kind:"calculated",base:0,terms:[{field:"a",multiplier:1}]}]}).success,false);
+ await assert.rejects(async()=>cmd({type:"template.save",template},p),/GM only/);
+ const templateId=(await cmd({type:"template.save",template})).resourceId!;
+ assert.equal((await s.snapshot(p)).templates.length,0);
+ const sheet={name:"Custom actor",ruleset:"dnd5e-2024",owner:"player",level:1,className:"Fighter",abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10},skills:{},savingThrows:[],hp:10,maxHp:10,armorClass:10,speed:30,inventory:[],spells:[],notes:"",templateId,customValues:{gold:4}};
+ const actorId=(await cmd({type:"character.create",sheet})).resourceId!;
+ assert.equal((await s.snapshot(p)).templates.length,1);
+ await assert.rejects(async()=>cmd({type:"character.update",actorId,revision:0,sheet:{...sheet,customValues:{gold:3,total:100}}},p),/Invalid custom field/);
+ await assert.rejects(async()=>cmd({type:"character.update",actorId,revision:0,sheet:{...sheet,templateId:undefined,customValues:{}}},p),/GM assigns templates/);
+ await cmd({type:"character.update",actorId,revision:0,sheet:{...sheet,customValues:{gold:5}}},p);
+ await assert.rejects(async()=>cmd({type:"template.delete",templateId,revision:0}),/assigned/);
+ const archive=await exportCampaign(s,null,gm,"Custom campaign");assert.equal(archive.templates.length,1);
+ assert.throws(()=>validateArchive({...archive,templates:[]}),/Unknown sheet template/);
+ await cmd({type:"character.update",actorId,revision:1,sheet:{...sheet,templateId:undefined,customValues:{}}});
+ await cmd({type:"template.delete",templateId,revision:0});
+ assert.equal((await s.snapshot(gm)).characters.find(a=>a.id===actorId)?.templateId,undefined);
+}
+test("Custom sheets validate fields and preserve archive schema",async()=>{const s=new Store(":memory:");try{await check(s)}finally{s.close()}});
+test("SurrealDB custom sheets",{skip:!process.env.SURREAL_TEST_URL},async()=>{const s=await SurrealStore.open({url:process.env.SURREAL_TEST_URL!,username:"root",password:process.env.SURREAL_TEST_PASS!,database:"sheet_"+randomUUID().replaceAll("-","").slice(0,20)});try{await check(s)}finally{await s.close()}});

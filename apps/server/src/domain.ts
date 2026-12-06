@@ -4,16 +4,16 @@ import {generateDungeon} from "./dungeon.js";
 import {applyCharacterRule,resolveAttack} from "./character-rules.js";
 import {preparationActionSchema,draftBundleInput,defaultVitals,entityInput,draftTargetSchema,parseDiceFormula,evaluateDiceFormula} from "@loreforge/contracts";
 import {key,inBounds,findPath,visibleCells,knownWall} from "@loreforge/geometry";
-import type {Principal,Snapshot,Command,Receipt,EntityInput,Draft,Entity,Relation,SceneData,SceneMeta,Cell,Combat,DraftBundle,DraftBundleInput,DraftTarget,PreparationAction,PreparationDraft} from "@loreforge/contracts";
+import type {Principal,Snapshot,Command,Receipt,EntityInput,Draft,Entity,Relation,SceneData,SceneMeta,Cell,Combat,DraftBundle,DraftBundleInput,DraftTarget,PreparationAction,PreparationDraft,SheetInput,SheetTemplate} from "@loreforge/contracts";
 export class DomainError extends Error {constructor(public readonly status:number,message:string){super(message)}}
 const assertGM=(p:Principal)=>{if(p.role!=="gm")throw new DomainError(403,"GM only")};
 const initialScene:SceneMeta={id:"00000000-0000-4000-8000-000000000001",name:"Первая сцена",width:20,height:14,fog:false,visionRadius:8};
 const fresh=(scene:SceneMeta):SceneData=>({scene,combat:null,tokens:[],tiles:[],walls:[],lights:[],objects:[],explored:[]});
 type MapHistory=Pick<SceneData,"scene"|"tiles"|"walls"|"lights"|"objects"|"explored">;
 export type RoomState=Omit<Snapshot,"scenes"|"visible">&{archives:SceneData[];history:MapHistory[];redo:MapHistory[]};
-export const empty=():RoomState=>({sequence:0,...fresh({...initialScene}),characters:[],rolls:[],macros:[],rules:[],chat:[],entities:[],relations:[],drafts:[],bundles:[],preparations:[],archives:[],history:[],redo:[]});
+export const empty=():RoomState=>({sequence:0,...fresh({...initialScene}),characters:[],rolls:[],macros:[],rules:[],templates:[],chat:[],entities:[],relations:[],drafts:[],bundles:[],preparations:[],archives:[],history:[],redo:[]});
 export function normalizeState(raw:unknown):RoomState{
- const s=raw as Partial<RoomState>;return {...empty(),...s,scene:s.scene??{...initialScene},characters:s.characters??[],entities:(s.entities??[]).map(e=>({...e,revision:e.revision??0})),walls:s.walls??[],lights:s.lights??[],objects:s.objects??[],explored:s.explored??[],combat:s.combat??null,bundles:s.bundles??[],preparations:s.preparations??[],chat:s.chat??[],macros:s.macros??[],rules:s.rules??[],archives:(s.archives??[]).map(a=>({...a,combat:a.combat??null,objects:a.objects??[]})),history:(s.history??[]).map(h=>({...h,objects:h.objects??[]})),redo:(s.redo??[]).map(h=>({...h,objects:h.objects??[]}))};
+ const s=raw as Partial<RoomState>;return {...empty(),...s,scene:s.scene??{...initialScene},characters:s.characters??[],entities:(s.entities??[]).map(e=>({...e,revision:e.revision??0})),walls:s.walls??[],lights:s.lights??[],objects:s.objects??[],explored:s.explored??[],combat:s.combat??null,bundles:s.bundles??[],preparations:s.preparations??[],chat:s.chat??[],macros:s.macros??[],rules:s.rules??[],templates:s.templates??[],archives:(s.archives??[]).map(a=>({...a,combat:a.combat??null,objects:a.objects??[]})),history:(s.history??[]).map(h=>({...h,objects:h.objects??[]})),redo:(s.redo??[]).map(h=>({...h,objects:h.objects??[]}))};
 }
 const current=(s:RoomState):SceneData=>({scene:s.scene,combat:s.combat,tokens:s.tokens,tiles:s.tiles,walls:s.walls,lights:s.lights,objects:s.objects,explored:s.explored});
 const mapState=(s:RoomState):MapHistory=>structuredClone({scene:s.scene,tiles:s.tiles,walls:s.walls,lights:s.lights,objects:s.objects,explored:s.explored});
@@ -35,7 +35,7 @@ export function project(s:RoomState,p:Principal):Snapshot{
  const tokenIds=new Set(tokens.map(t=>t.id));
  const combat=s.combat?{...s.combat,turnTokenId:s.combat.turnTokenId&&tokenIds.has(s.combat.turnTokenId)?s.combat.turnTokenId:null,combatants:s.combat.combatants.filter(a=>tokenIds.has(a.tokenId))}:null;
  const scene=s.scene.fog?{...s.scene,backgroundId:undefined}:s.scene;
- return {...view,scene,combat,scenes:[scene],visible,characters,tokens,tiles:s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>exploredKeys.has(key(l))):s.lights,objects:s.objects.filter(o=>!o.hidden&&(!s.scene.fog||Array.from({length:o.width*o.height},(_,i)=>({x:o.x+i%o.width,y:o.y+Math.floor(i/o.width)})).every(c=>exploredKeys.has(key(c))))),rolls:s.rolls.filter(r=>!r.private||r.by===p.id),macros:s.macros.filter(m=>p.role==="player"&&m.owner===p.id),rules:[],chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[],preparations:[]};
+ return {...view,scene,combat,scenes:[scene],visible,characters,tokens,tiles:s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>exploredKeys.has(key(l))):s.lights,objects:s.objects.filter(o=>!o.hidden&&(!s.scene.fog||Array.from({length:o.width*o.height},(_,i)=>({x:o.x+i%o.width,y:o.y+Math.floor(i/o.width)})).every(c=>exploredKeys.has(key(c))))),rolls:s.rolls.filter(r=>!r.private||r.by===p.id),macros:s.macros.filter(m=>p.role==="player"&&m.owner===p.id),rules:[],templates:s.templates.filter(t=>characters.some(c=>c.templateId===t.id)),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[],preparations:[]};
 }
 export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined{
  if(p.role==="display")throw new DomainError(403,"Display is read only");
@@ -43,6 +43,20 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
  if("sceneId" in c&&c.type!=="scene.activate"&&c.sceneId&&c.sceneId!==s.scene.id)throw new DomainError(409,"Scene changed");
    const getCombat=(id:string):Combat=>{if(!s.combat||s.combat.id!==id)throw new DomainError(409,"Combat changed");return s.combat};
    switch(c.type){
+    case "template.save":{
+     assertGM(p);const old=c.templateId?s.templates.find(t=>t.id===c.templateId):undefined;
+     if(c.templateId&&(!old||old.revision!==c.revision))throw new DomainError(409,"Stale template revision");
+     if(old&&s.characters.some(a=>a.templateId===old.id))throw new DomainError(409,"Template is assigned; create a new template");
+     if(!old&&s.templates.length>=50)throw new DomainError(409,"Template limit");
+     resourceId=old?.id??randomUUID();
+     const template={...c.template,id:resourceId,revision:old?old.revision+1:0};
+     if(old)s.templates[s.templates.indexOf(old)]=template;else s.templates.push(template);break;
+    }
+    case "template.delete":
+     assertGM(p);
+     if(!s.templates.some(t=>t.id===c.templateId&&t.revision===c.revision))throw new DomainError(409,"Stale template revision");
+     if(s.characters.some(a=>a.templateId===c.templateId))throw new DomainError(409,"Template is assigned");
+     s.templates=s.templates.filter(t=>t.id!==c.templateId);break;
     case "preparation.approve":{
      assertGM(p);const draft=s.preparations.find(d=>d.id===c.proposalId);
      if(!draft)throw new DomainError(404,"Preparation not found");
@@ -246,14 +260,16 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      s.history.pop();s.redo.push(mapState(s));s.redo=s.redo.slice(-25);Object.assign(s,previous);break;
     }
     case "character.create":
-     assertGM(p);if(s.characters.length>=500)throw new DomainError(409,"Character limit");
+     assertGM(p);validateSheetTemplate(c.sheet,s.templates);if(s.characters.length>=500)throw new DomainError(409,"Character limit");
      resourceId=randomUUID();s.characters.push({...c.sheet,id:resourceId,revision:0});break;
     case "character.update":{
      const actor=s.characters.find(a=>a.id===c.actorId);
      if(!actor||(p.role!=="gm"&&(actor.owner!==p.id||c.sheet.owner!==p.id)))throw new DomainError(403,"Character unavailable");
      if(actor.revision!==c.revision)throw new DomainError(409,"Stale character revision");
-     Object.assign(actor,c.sheet,{revision:actor.revision+1});resourceId=actor.id;
-     for(const t of [s.tokens,...s.archives.map(a=>a.tokens)].flat().filter(t=>t.actorId===actor.id)){if(t.owner!==actor.owner){t.owner=actor.owner;t.revision++}}
+     if(p.role!=="gm"&&actor.templateId!==c.sheet.templateId)throw new DomainError(403,"GM assigns templates");
+     validateSheetTemplate(c.sheet,s.templates);
+     const updated={...c.sheet,id:actor.id,revision:actor.revision+1};s.characters[s.characters.indexOf(actor)]=updated;resourceId=actor.id;
+     for(const t of [s.tokens,...s.archives.map(a=>a.tokens)].flat().filter(t=>t.actorId===actor.id)){if(t.owner!==updated.owner){t.owner=updated.owner;t.revision++}}
      break;
     }
     case "token.create":
@@ -326,7 +342,17 @@ export function neighborhood(s:RoomState,p:Principal,uid:string,native?:Set<stri
  const ids=new Set([uid,...relations.map(r=>r.to)]);
  return {entities:view.entities.filter(e=>ids.has(e.id)),relations};
 }
+export function validateSheetTemplate(sheet:SheetInput,templates:SheetTemplate[]){
+ const values=sheet.customValues??{};
+ if(!sheet.templateId){if(Object.keys(values).length)throw new DomainError(400,"Custom values require a template");return}
+ const template=templates.find(t=>t.id===sheet.templateId);if(!template)throw new DomainError(400,"Unknown sheet template");
+ for(const [key,value] of Object.entries(values)){
+  const field=template.fields.find(f=>f.key===key);
+  if(!field||field.kind==="calculated"||typeof value!==(field.kind==="text"?"string":field.kind==="checkbox"?"boolean":"number"))throw new DomainError(400,"Invalid custom field "+key);
+ }
+}
 export function validateBundle(s:RoomState,b:DraftBundleInput){
+ for(const n of b.nodes)if(n.sheet)validateSheetTemplate(n.sheet,s.templates);
  const keys=new Set(b.nodes.map(n=>n.key));
  if(keys.size!==b.nodes.length)throw new DomainError(400,"Duplicate node key");
  for(const n of b.nodes)if(n.sheet&&(!["character","npc"].includes(n.entity.kind)||n.sheet.name!==n.entity.name))throw new DomainError(400,"Sheet must match NPC or character name");

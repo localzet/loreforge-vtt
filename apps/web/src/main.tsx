@@ -19,6 +19,7 @@ import {SessionChat} from "./SessionChat";
 import {DiceMacros} from "./DiceMacros";
 import {PhysicalDice} from "./PhysicalDice";
 import {TokenEditor} from "./TokenEditor";
+import {SheetTemplateStudio} from "./SheetTemplates";
 import {Characters} from "./Characters";
 import {Compendium} from "./Compendium";
 import {CombatTracker} from "./CombatTracker";
@@ -129,9 +130,9 @@ function App(){
  {<CombatTracker snapshot={snapshot} principal={principal} send={send}/>}
  {gm&&selectedToken&&<TokenEditor token={selectedToken} snapshot={snapshot} playerIds={playerIds} send={send}/>}
  {gm&&selectedToken&&<section className="panel"><button onClick={()=>{send({type:"token.delete",sceneId:snapshot.scene.id,tokenId:selectedToken.id});setSelected(null)}}>Удалить выбранный токен</button></section>}
- {!display&&<Characters characters={snapshot.characters} principal={principal} playerIds={playerIds} send={send}/>}
+ {!display&&<Characters characters={snapshot.characters} principal={principal} playerIds={playerIds} templates={snapshot.templates??[]} send={send}/>}
  {!display&&<Compendium access={access} characters={snapshot.characters} principal={principal} send={send}/>}
- {gm&&<GMToolkit/>}{gm&&<RulesStudio snapshot={snapshot} send={send}/>}
+ {gm&&<SheetTemplateStudio templates={snapshot.templates??[]} characters={snapshot.characters} send={send}/>}{gm&&<GMToolkit/>}{gm&&<RulesStudio snapshot={snapshot} send={send}/>}
  {!display&&<section className="panel world"><h2>Мир и связи</h2>{gm&&<form onSubmit={e=>{e.preventDefault();send({type:"world.create",entity});setEntity({...entity,name:"",description:""})}}><div className="toolbar"><select value={entity.kind} onChange={e=>setEntity({...entity,kind:e.target.value as EntityInput["kind"]})}>{kinds.map(k=><option key={k}>{k}</option>)}</select><input placeholder="Название" required maxLength={120} value={entity.name} onChange={e=>setEntity({...entity,name:e.target.value})}/><select value={entity.visibility} onChange={e=>setEntity({...entity,visibility:e.target.value as EntityInput["visibility"]})}><option value="gm">Тайна GM</option><option value="public">Публичное</option></select><button>Создать</button></div><textarea placeholder="Описание" maxLength={12000} value={entity.description} onChange={e=>setEntity({...entity,description:e.target.value})}/></form>}
  <LoreEditor snapshot={snapshot} gm={gm} send={send}/>
  {gm&&<form className="toolbar" onSubmit={e=>{e.preventDefault();send({type:"world.link",relation:{from,to,label,visibility:"gm"}});setLabel("")}}><select required value={from} onChange={e=>setFrom(e.target.value)}><option value="">От</option>{snapshot.entities.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select><select required value={to} onChange={e=>setTo(e.target.value)}><option value="">К</option>{snapshot.entities.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select><input placeholder="Связь" required maxLength={80} value={label} onChange={e=>setLabel(e.target.value)}/><button>Связать</button></form>}
