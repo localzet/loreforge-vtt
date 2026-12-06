@@ -12,3 +12,6 @@ The Published version upgrade workflow exercises actual checksummed release arch
 
 ## Realtime resource controls
 Commands are bounded per campaign principal across sockets (20/second, four concurrent); idle budgets expire rather than reset at reconnect. Each principal has at most six simultaneous sockets and the app 256. Snapshot broadcasts are coalesced by campaign, with authorization rechecked after asynchronous reads. These limits are single-process protections and do not replace edge proxy limits or an independent security audit.
+
+## Graph cold recovery evidence
+Foundation CI includes a disposable persistent SurrealKV recovery exercise using the production graph Compose topology, the actual graph-mode backup script and the restore script. Both app and graph volumes are stopped, archived, verified and restored to new volumes. The test checks public/private graph edges, private roll visibility, managed player credentials, original image bytes and further writes after recovery. Record a successful CI run before claiming recovery is verified; production recovery on the target host remains separate.
