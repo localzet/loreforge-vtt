@@ -26,7 +26,11 @@ export const resourceSchema=z.object({key:z.string().regex(/^[a-zA-Z0-9_-]{1,40}
 export const vitalsSchema=z.object({temporaryHp:z.number().int().min(0).max(10000),deathSuccesses:z.number().int().min(0).max(3),deathFailures:z.number().int().min(0).max(3),stable:z.boolean(),dead:z.boolean(),concentrating:z.string().max(120),exhaustion:z.number().int().min(0).max(6),conditions:z.array(z.enum(conditionKeys)).max(14),resistances:z.array(z.enum(damageTypes)).max(13),immunities:z.array(z.enum(damageTypes)).max(13),vulnerabilities:z.array(z.enum(damageTypes)).max(13),slots:z.array(slotSchema).max(9),resources:z.array(resourceSchema).max(30),hitDice:z.object({sides:z.union([z.literal(6),z.literal(8),z.literal(10),z.literal(12)]),max:z.number().int().min(0).max(20),used:z.number().int().min(0).max(20)}).strict().refine(d=>d.used<=d.max)}).strict().refine(v=>new Set(v.slots.map(s=>s.level)).size===v.slots.length&&new Set(v.resources.map(r=>r.key)).size===v.resources.length,{message:"Duplicate resource or spell slot"});
 export type Vitals=z.infer<typeof vitalsSchema>;
 export const defaultVitals=():Vitals=>({temporaryHp:0,deathSuccesses:0,deathFailures:0,stable:false,dead:false,concentrating:"",exhaustion:0,conditions:[],resistances:[],immunities:[],vulnerabilities:[],slots:[],resources:[],hitDice:{sides:8,max:0,used:0}});
-export const attackProfileSchema=z.object({key:z.string().regex(/^[a-zA-Z0-9_-]{1,40}$/),name:z.string().trim().min(1).max(80),ability:z.enum(abilityKeys),proficient:z.boolean(),attackBonus:z.number().int().min(-20).max(20),damageCount:z.number().int().min(1).max(10),damageSides:z.union([z.literal(4),z.literal(6),z.literal(8),z.literal(10),z.literal(12)]),damageBonus:z.number().int().min(-20).max(100),addAbilityToDamage:z.boolean(),damageType:z.enum(damageTypes)}).strict();
+export const actionCostSchema=z.enum(["action","bonus","reaction"]);
+export type ActionCost=z.infer<typeof actionCostSchema>;
+export const combatCostRefSchema=z.object({sceneId:id,combatId:id,tokenId:id,round:z.number().int().min(1),economyRevision:z.number().int().nonnegative()}).strict();
+export type CombatCostRef=z.infer<typeof combatCostRefSchema>;
+export const attackProfileSchema=z.object({key:z.string().regex(/^[a-zA-Z0-9_-]{1,40}$/),name:z.string().trim().min(1).max(80),ability:z.enum(abilityKeys),proficient:z.boolean(),attackBonus:z.number().int().min(-20).max(20),damageCount:z.number().int().min(1).max(10),damageSides:z.union([z.literal(4),z.literal(6),z.literal(8),z.literal(10),z.literal(12)]),damageBonus:z.number().int().min(-20).max(100),addAbilityToDamage:z.boolean(),damageType:z.enum(damageTypes),actionCost:actionCostSchema.optional()}).strict();
 export type AttackProfile=z.infer<typeof attackProfileSchema>;
 export const classKeys=["barbarian","bard","cleric","druid","fighter","monk","paladin","ranger","rogue","sorcerer","warlock","wizard"] as const;
 export type ClassKey=typeof classKeys[number];
@@ -101,7 +105,7 @@ export const ruleEffectSchema=z.discriminatedUnion("kind",[
  z.object({kind:z.literal("heal"),formula:z.string().min(1).max(160),when:ruleWhen}).strict(),
  z.object({kind:z.literal("condition"),condition:z.enum(conditionKeys),operation:z.enum(["add","remove"]),when:ruleWhen}).strict()
 ]);
-export const ruleInput=z.object({name:z.string().trim().min(1).max(100),description:z.string().max(2000),edition:z.enum(["dnd5e-2014","dnd5e-2024"]),save:ruleSaveSchema.optional(),cost:z.object({resource:ruleResourceSchema,amount:z.number().int().min(1).max(20)}).strict().optional(),concentration:z.boolean(),effects:z.array(ruleEffectSchema).min(1).max(8)}).strict();
+export const ruleInput=z.object({name:z.string().trim().min(1).max(100),description:z.string().max(2000),edition:z.enum(["dnd5e-2014","dnd5e-2024"]),save:ruleSaveSchema.optional(),cost:z.object({resource:ruleResourceSchema,amount:z.number().int().min(1).max(20)}).strict().optional(),concentration:z.boolean(),actionCost:actionCostSchema.optional(),effects:z.array(ruleEffectSchema).min(1).max(8)}).strict();
 export type RuleInput=z.infer<typeof ruleInput>;
 export type RuleEffect=z.infer<typeof ruleEffectSchema>;
 export type RuleDefinition=RuleInput&{id:string;revision:number};
@@ -140,7 +144,7 @@ export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("preparation.discard"),id,proposalId:id}).strict(),
  z.object({type:z.literal("rule.save"),id,ruleId:id.optional(),revision:z.number().int().nonnegative().optional(),rule:ruleInput}).strict(),
  z.object({type:z.literal("rule.delete"),id,ruleId:id,revision:z.number().int().nonnegative()}).strict(),
- z.object({type:z.literal("rule.execute"),id,ruleId:id,ruleRevision:z.number().int().nonnegative(),actorId:id,revision:z.number().int().nonnegative(),targets:z.array(z.object({actorId:id,revision:z.number().int().nonnegative(),mode:rollMode}).strict()).min(1).max(20)}).strict(),
+ z.object({type:z.literal("rule.execute"),id,ruleId:id,ruleRevision:z.number().int().nonnegative(),actorId:id,revision:z.number().int().nonnegative(),targets:z.array(z.object({actorId:id,revision:z.number().int().nonnegative(),mode:rollMode}).strict()).min(1).max(20),combatCost:combatCostRefSchema.optional()}).strict(),
  z.object({type:z.literal("scene.import"),id,map:mapFileSchema}).strict(),
  z.object({type:z.literal("object.create"),id,sceneId:id,object:mapObjectInput}).strict(),
  z.object({type:z.literal("object.update"),id,sceneId:id,objectId:id,object:mapObjectInput}).strict(),
@@ -153,7 +157,7 @@ export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("dice.macro.save"),id,macroId:id.optional(),name:z.string().trim().min(1).max(80),formula:z.string().min(1).max(160),private:z.boolean()}).strict(),
  z.object({type:z.literal("dice.macro.delete"),id,macroId:id}).strict(),
  z.object({type:z.literal("dice.macro.roll"),id,macroId:id}).strict(),
- z.object({type:z.literal("character.attack"),id,actorId:id,revision:z.number().int().nonnegative(),targetId:id,targetRevision:z.number().int().nonnegative(),attackKey:z.string().max(40),mode:rollMode,cover:z.union([z.literal(0),z.literal(2),z.literal(5)])}).strict(),
+ z.object({type:z.literal("character.attack"),id,actorId:id,revision:z.number().int().nonnegative(),targetId:id,targetRevision:z.number().int().nonnegative(),attackKey:z.string().max(40),mode:rollMode,cover:z.union([z.literal(0),z.literal(2),z.literal(5)]),combatCost:combatCostRefSchema.optional()}).strict(),
  z.object({type:z.literal("character.damage"),id,actorId:id,revision:z.number().int().nonnegative(),amount:z.number().int().min(0).max(10000),damageType:z.enum(damageTypes),critical:z.boolean()}).strict(),
  z.object({type:z.literal("character.rest"),id,actorId:id,revision:z.number().int().nonnegative(),rest:z.enum(["short","long"]),hitDice:z.number().int().min(0).max(20)}).strict(),
  z.object({type:z.literal("character.deathSave"),id,actorId:id,revision:z.number().int().nonnegative()}).strict(),

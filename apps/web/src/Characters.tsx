@@ -4,13 +4,13 @@ import {AttackProfiles,AttackResolver} from "./AttackStudio";
 import {VitalsEditor,CharacterActions} from "./CharacterVitals";
 import {useEffect,useState} from "react";
 import {abilityKeys,skillKeys} from "@loreforge/contracts";
-import type {Character,Command,Principal,SheetInput,RollMode,SheetTemplate} from "@loreforge/contracts";
+import type {Character,Command,Principal,SheetInput,RollMode,SheetTemplate,Snapshot} from "@loreforge/contracts";
 import {abilityModifier,proficiencyBonus,skillModifier,saveModifier,pointBuyTotal} from "@loreforge/rules-dnd5e";
 type WithoutId<T>=T extends unknown?Omit<T,"id">:never;
 const blank=():SheetInput=>({name:"",ruleset:"dnd5e-2024",owner:"player",level:1,className:"",abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10},skills:{},savingThrows:[],hp:10,maxHp:10,armorClass:10,speed:30,inventory:[],spells:[],notes:""});
 const ru={str:"Сила",dex:"Ловкость",con:"Телосложение",int:"Интеллект",wis:"Мудрость",cha:"Харизма"};
 const sign=(n:number)=>n>=0?"+"+n:String(n);
-export function Characters({characters,principal,playerIds,templates,send}:{characters:Character[];principal:Principal;playerIds:string[];templates:SheetTemplate[];send:(c:WithoutId<Command>)=>void}){
+export function Characters({characters,principal,playerIds,templates,snapshot,send}:{snapshot:Snapshot;characters:Character[];principal:Principal;playerIds:string[];templates:SheetTemplate[];send:(c:WithoutId<Command>)=>void}){
  const [id,setId]=useState(""),[sheet,setSheet]=useState<SheetInput>(blank),[revision,setRevision]=useState(0),[dirty,setDirty]=useState(false),[rollMode,setRollMode]=useState<RollMode>("normal"),[privateRoll,setPrivateRoll]=useState(false);
  const current=characters.find(a=>a.id===id);
  useEffect(()=>{if(current&&!dirty){const {id:_,revision,...data}=current;setSheet(data);setRevision(revision)}},[current,dirty]);
@@ -30,6 +30,6 @@ export function Characters({characters,principal,playerIds,templates,send}:{char
  <label>Инвентарь (через точку с запятой)<input value={sheet.inventory.join("; ")} onChange={e=>edit({inventory:e.target.value.split(";").map(s=>s.trim()).filter(Boolean)})}/></label>
  <label>Заклинания (через точку с запятой)<input value={sheet.spells.join("; ")} onChange={e=>edit({spells:e.target.value.split(";").map(s=>s.trim()).filter(Boolean)})}/></label>
  <CustomSheetFields sheet={sheet} edit={edit} templates={templates} gm={principal.role==="gm"}/><ClassBuilder sheet={sheet} edit={edit}/><AttackProfiles sheet={sheet} edit={edit}/><VitalsEditor sheet={sheet} edit={edit} gm={principal.role==="gm"}/><textarea placeholder="Заметки" value={sheet.notes} onChange={e=>edit({notes:e.target.value})}/><button>Сохранить</button></form>}
- {current&&principal.role==="gm"&&<AttackResolver key={current.id} actor={current} characters={characters} send={send}/>}
+ {current&&principal.role==="gm"&&<AttackResolver key={current.id} actor={current} characters={characters} snapshot={snapshot} send={send}/>}
  {current&&<CharacterActions key={current.id} actor={current} gm={principal.role==="gm"} send={send}/> }</section>
 }

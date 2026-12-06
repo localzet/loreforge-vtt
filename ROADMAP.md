@@ -147,3 +147,6 @@ Two independent browsers join the same room; player moves only owned token; both
 ## Combat economy increment
 - [x] Server-validated manual action, bonus action and reaction counters, owner/turn checks, GM adjustments, refresh on own turn and duplicate-command safety.
 - [ ] Automatic action cost integration, movement budget, class exceptions, duration and condition triggers.
+
+- [x] Optional saved action costs on attacks and declarative rules; atomic charge and effects, token/turn/revision checks, rollback and duplicate-command safety.
+- [ ] Automated movement limits and class-specific multiattack/reaction exceptions.
