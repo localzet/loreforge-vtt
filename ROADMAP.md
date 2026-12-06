@@ -150,3 +150,6 @@ Two independent browsers join the same room; player moves only owned token; both
 
 - [x] Optional saved action costs on attacks and declarative rules; atomic charge and effects, token/turn/revision checks, rollback and duplicate-command safety.
 - [ ] Automated movement limits and class-specific multiattack/reaction exceptions.
+
+- [x] Optional combat movement budget with saved speed, known-cell constrained path, own-turn reset, atomic Dash, GM reposition override and hidden enemy budget projection.
+- [ ] Difficult terrain, diagonal modes, special movement and complete class exceptions.

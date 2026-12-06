@@ -173,7 +173,8 @@ export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("bundle.discard"),id,bundleId:id}).strict(),
 
  z.object({type:z.literal("combat.economy"),id,sceneId:id,combatId:id,tokenId:id,round:z.number().int().min(1),economyRevision:z.number().int().nonnegative(),kind:z.enum(["action","bonus","reaction"]),delta:z.union([z.literal(-1),z.literal(1)])}).strict(),
- z.object({type:z.literal("combat.setup"),id,sceneId:id,tokenIds:z.array(id).min(1).max(100)}).strict(),
+ z.object({type:z.literal("combat.dash"),id,context:combatCostRefSchema}).strict(),
+ z.object({type:z.literal("combat.setup"),id,sceneId:id,tokenIds:z.array(id).min(1).max(100),enforceMovement:z.boolean().optional()}).strict(),
  z.object({type:z.literal("combat.initiative"),id,sceneId:id,combatId:id,tokenId:id,value:z.number().int().min(-20).max(100).optional()}).strict(),
  z.object({type:z.literal("combat.begin"),id,sceneId:id,combatId:id}).strict(),
  z.object({type:z.literal("combat.next"),id,sceneId:id,combatId:id,round:z.number().int().min(1),turnTokenId:id}).strict(),
@@ -195,7 +196,7 @@ export const commandSchema=z.discriminatedUnion("type",[
 
  z.object({type:z.literal("character.create"),id,sheet:sheetInput}).strict(),
  z.object({type:z.literal("character.update"),id,actorId:id,revision:z.number().int().nonnegative(),sheet:sheetInput}).strict(),
- z.object({type:z.literal("token.move"),id,sceneId:id.optional(),teleport:z.boolean().optional(),tokenId:id,revision:z.number().int().nonnegative(),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59)}).strict(),
+ z.object({type:z.literal("token.move"),id,sceneId:id.optional(),teleport:z.boolean().optional(),movementContext:combatCostRefSchema.optional(),tokenId:id,revision:z.number().int().nonnegative(),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59)}).strict(),
  z.object({type:z.literal("token.create"),id,sceneId:id.optional(),token:tokenInput}).strict(),
  z.object({type:z.literal("tile.paint"),id,sceneId:id.optional(),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),terrain:z.enum(["stone","grass","water","wall","empty"])}).strict(),
  z.object({type:z.literal("dice.roll"),id,sides,count:z.number().int().min(1).max(20),modifier:z.number().int().min(-100).max(100),private:z.boolean(),mode:rollMode.optional(),label:z.string().trim().max(120).optional()}).strict(),
@@ -219,8 +220,8 @@ export const draftTargetSchema=z.object({entityId:id,revision:z.number().int().n
 export type DraftTarget=z.infer<typeof draftTargetSchema>;
 export type Draft={id:string;entity:EntityInput;createdAt:string;target?:DraftTarget};
 export type ActionEconomy={action:number;bonus:number;reaction:number};
-export type Combatant={tokenId:string;initiative:number|null;economy?:ActionEconomy;economyRevision?:number};
-export type Combat={id:string;phase:"setup"|"active";round:number;turnTokenId:string|null;combatants:Combatant[]};
+export type Combatant={tokenId:string;initiative:number|null;economy?:ActionEconomy;economyRevision?:number;movementBase?:number;movementRemaining?:number};
+export type Combat={enforceMovement?:boolean;id:string;phase:"setup"|"active";round:number;turnTokenId:string|null;combatants:Combatant[]};
 export type SceneData={combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[]};
 export type Snapshot={extensions?:InstalledExtension[];audioTracks?:AudioTrack[];audioPlayback?:AudioPlayback|null;illuminated?:Cell[];areaCells?:{id:string;name:string;color:MapArea["color"];cells:Cell[]}[];sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];templates:SheetTemplate[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[];preparations:PreparationDraft[]};
 export type Receipt={ok:true;sequence:number;resourceId?:string};
