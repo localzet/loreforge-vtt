@@ -9,3 +9,5 @@
 .chat-log{max-height:300px;overflow:auto;display:grid;gap:.3rem}.chat-log article{padding:.35rem .65rem}.chat-log article p{margin:.25rem 0}.skill button{font-size:.8rem}
 
 .map-background{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none}
+
+.map-tile{position:absolute;object-fit:fill;pointer-events:none}

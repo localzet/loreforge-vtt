@@ -40,7 +40,9 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
    const getCombat=(id:string):Combat=>{if(!s.combat||s.combat.id!==id)throw new DomainError(409,"Combat changed");return s.combat};
    switch(c.type){
     case "map.background":
-     assertGM(p);remember(s);if(c.backgroundId)s.scene={...s.scene,backgroundId:c.backgroundId};else{const {backgroundId:_,...scene}=s.scene;s.scene=scene}break;
+     assertGM(p);remember(s);{const {backgroundId:_,backgroundTilesId:__,...scene}=s.scene;s.scene=c.backgroundId?{...scene,backgroundId:c.backgroundId}:scene}break;
+    case "map.background.tiles":
+     assertGM(p);if(s.scene.backgroundId!==c.backgroundId)throw new DomainError(409,"Background changed");s.scene={...s.scene,backgroundTilesId:c.backgroundId};break;
     case "bundle.approve":{
      assertGM(p);const b=s.bundles.find(b=>b.id===c.bundleId);if(!b)throw new DomainError(404,"Bundle not found");
      validateBundle(s,b);

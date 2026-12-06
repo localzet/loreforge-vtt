@@ -14,6 +14,43 @@ export function useMapBackground(id:string|undefined,access:string){
  },[id,access]);
  return image&&image.id===id&&image.access===access?image.url:undefined;
 }
+export function useMapTiles(snapshot:Snapshot|null,access:string){
+ const id=snapshot?.scene.backgroundTilesId,active=!!snapshot?.scene.fog&&!snapshot?.scene.backgroundId;
+ const [cache,setCache]=useState<{id:string;access:string;tiles:Record<string,string>}|null>(null);
+ const known=cache?.id===id&&cache?.access===access?cache.tiles:{};
+ const keys=active?[...new Set([...(snapshot?.explored??[]),...(snapshot?.visible??[])].map(c=>c.x+","+c.y))].sort():[];
+ const missing=keys.filter(k=>!(k in known));
+ const batch=missing.slice(0,100).join(";");
+ useEffect(()=>{
+  if(!id||!active||!batch||!access)return;
+  const controller=new AbortController();
+  const url="/api/v1/map-tiles/"+encodeURIComponent(id)+"?"+new URLSearchParams({cells:batch});
+  void fetch(url,{headers:{Authorization:"Bearer "+access},signal:controller.signal}).then(r=>{if(!r.ok)throw Error("Tile request failed");return r.json() as Promise<Record<string,string>>}).then(data=>{
+   if(controller.signal.aborted)return;
+   setCache(old=>({id,access,tiles:{...(old?.id===id&&old.access===access?old.tiles:{}),...data}}));
+  }).catch(()=>{});
+  return()=>controller.abort();
+ },[id,active,batch,access]);
+ // Even cached tiles are not rendered after a fog reset, scene change or logout.
+ return Object.fromEntries(keys.flatMap(k=>known[k]?[[k,"data:image/jpeg;base64,"+known[k]]]:[]));
+}
+async function createTiles(file:File,width:number,height:number){
+ const bitmap=await createImageBitmap(file);
+ try{
+  const canvas=document.createElement("canvas");
+  const size=width*height>1600?28:width*height>600?40:64;
+  canvas.width=size;canvas.height=size;
+  const ctx=canvas.getContext("2d");if(!ctx)throw Error("Canvas unavailable");
+  const tiles:{x:number;y:number;jpeg:string}[]=[];
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+   ctx.fillStyle="#292b31";ctx.fillRect(0,0,size,size);
+   ctx.drawImage(bitmap,x*bitmap.width/width,y*bitmap.height/height,bitmap.width/width,bitmap.height/height,0,0,size,size);
+   const jpeg=canvas.toDataURL("image/jpeg",.65).split(",")[1];if(!jpeg)throw Error("Tile encoding failed");
+   tiles.push({x,y,jpeg});
+  }
+  return tiles;
+ }finally{bitmap.close()}
+}
 export function MapBackgroundControls({snapshot,access,send}:{snapshot:Snapshot;access:string;send:(c:WithoutId<Command>)=>void}){
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
  const upload=async(file:File)=>{
@@ -22,7 +59,13 @@ export function MapBackgroundControls({snapshot,access,send}:{snapshot:Snapshot;
   try{
    const r=await fetch("/api/v1/map-background",{method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":file.type,"X-Scene-Id":snapshot.scene.id},body:file});
    if(!r.ok){const detail=await r.json().catch(()=>({error:"Upload failed"}));throw Error(detail.error??"Upload failed")}
+   const {assetId}=await r.json() as {assetId:string};
+   const tiles=await createTiles(file,snapshot.scene.width,snapshot.scene.height);
+   const packed=JSON.stringify({sceneId:snapshot.scene.id,tiles});
+   if(new Blob([packed]).size>8*1024*1024)throw Error("Исходник сохранён; плитки превысили лимит. Загрузите более компактную карту.");
+   const tr=await fetch("/api/v1/map-tiles/"+assetId,{method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":"application/json"},body:packed});
+   if(!tr.ok)throw Error("Исходник сохранён; не удалось подготовить плитки тумана. Повторите загрузку карты.");
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  };
- return <details><summary>Фоновая карта (изображение)</summary><div className="toolbar"><input aria-label="Загрузить карту" type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void upload(f)}}/>{snapshot.scene.backgroundId&&<button disabled={busy} onClick={()=>send({type:"map.background",sceneId:snapshot.scene.id,backgroundId:null})}>Убрать фон</button>}</div>{busy&&<p>Загрузка…</p>}{error&&<p role="alert">{error}</p>}<small>Изображение растягивается до размеров сетки. При выключенном тумане весь фон виден игрокам; не загружайте на публичную карту секретные сведения. При включённом тумане исходное изображение доступно только GM, игроки видят разрешённые тайлы. Включайте туман до входа игроков. Загруженные ранее изображения сохраняются для отмены правок и резервных копий.</small></details>
+ return <details><summary>Фоновая карта (изображение)</summary><div className="toolbar"><input aria-label="Загрузить карту" type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void upload(f)}}/>{snapshot.scene.backgroundId&&<button disabled={busy} onClick={()=>send({type:"map.background",sceneId:snapshot.scene.id,backgroundId:null})}>Убрать фон</button>}</div>{busy&&<p>Загрузка…</p>}{error&&<p role="alert">{error}</p>}<small>Изображение растягивается до размеров сетки. При выключенном тумане весь фон виден игрокам; не загружайте на публичную карту секретные сведения. При включённом тумане исходное изображение доступно только GM, игрокам передаются только исследованные клетки (если подготовлены плитки). Включайте туман до входа игроков. Загруженные ранее изображения сохраняются для отмены правок и резервных копий.</small></details>
 }

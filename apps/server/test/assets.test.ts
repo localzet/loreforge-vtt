@@ -19,12 +19,20 @@ test("map upload requires GM, image access is revoked under fog and scene switch
  assert.equal((await upload(secrets.gm,Buffer.from("not image"))).statusCode,400);
  const saved=await upload(secrets.gm,png);assert.equal(saved.statusCode,201);
  const id=saved.json().assetId;
+ const jpeg=Buffer.from([255,216,255,224,255,217]).toString("base64");
+ const tiles=Array.from({length:20*14},(_,i)=>({x:i%20,y:Math.floor(i/20),jpeg}));
+ const tileUpload=await app.inject({method:"POST",url:"/api/v1/map-tiles/"+id,headers:h(secrets.gm),payload:{sceneId,tiles}});
+ assert.equal(tileUpload.statusCode,200);
  const image=async(token:string)=>app.inject({url:"/api/v1/map-background/"+id,headers:h(token)});
  assert.equal((await image(secrets.player)).statusCode,200);assert.equal((await image(secrets.player)).headers["content-type"],"image/png");
  const command=(data:object)=>app.inject({method:"POST",url:"/api/v1/commands",headers:h(secrets.gm),payload:{id:randomUUID(),...data}});
  assert.equal((await command({type:"fog.configure",sceneId,enabled:true,visionRadius:8})).statusCode,200);
  assert.equal((await session(secrets.player)).scene.backgroundId,undefined);
- assert.equal((await image(secrets.player)).statusCode,404);assert.equal((await image(secrets.display)).statusCode,404);assert.equal((await image(secrets.gm)).statusCode,200);
+ assert.equal((await image(secrets.player)).statusCode,404);
+ const getTiles=async()=>app.inject({url:"/api/v1/map-tiles/"+id+"?cells=0,0%3B19,13",headers:h(secrets.player)});
+ assert.deepEqual((await getTiles()).json(),{});
+ assert.equal((await command({type:"fog.reveal",sceneId,cells:[{x:0,y:0}]})).statusCode,200);
+ assert.deepEqual((await getTiles()).json(),{"0,0":jpeg});assert.equal((await image(secrets.display)).statusCode,404);assert.equal((await image(secrets.gm)).statusCode,200);
  assert.equal((await command({type:"scene.create",name:"Other",width:20,height:20})).statusCode,200);
  assert.equal((await image(secrets.gm)).statusCode,404);
  }finally{await app.close();rmSync(root,{recursive:true,force:true})}

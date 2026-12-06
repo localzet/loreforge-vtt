@@ -11,7 +11,7 @@ import { Store,DomainError } from "./store.js";
 import { authenticate,bearer,matches,validateSecrets,playerIds } from "./auth.js";
 import type { Secrets } from "./auth.js";
 import type {Storage} from "./domain.js";
-import {AssetStore,MAX_IMAGE_BYTES} from "./assets.js";
+import {AssetStore,MAX_IMAGE_BYTES,MAX_TILE_PACK} from "./assets.js";
 import {randomUUID} from "node:crypto";
 import {Compendium} from "./compendium.js";
 import {contentKinds} from "@loreforge/contracts";
@@ -63,6 +63,31 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
    const receipt=await store.command(p,{type:"map.background",id:randomUUID(),sceneId,backgroundId:assetId});
    notify();return reply.code(201).send({assetId,receipt});
   }catch(e){assets.remove(assetId);throw e}
+ });
+ app.post("/api/v1/map-tiles/:id",{bodyLimit:MAX_TILE_PACK},async(req,reply)=>{
+  const p=authenticate(bearer(req.headers.authorization),secrets);
+  if(!p)return reply.code(401).send({error:"Unauthorized"});
+  if(p.role!=="gm")return reply.code(403).send({error:"GM only"});
+  const {id}=z.object({id:z.string().uuid()}).parse(req.params);
+  const body=z.object({sceneId:z.string().uuid(),tiles:z.array(z.object({x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),jpeg:z.string().min(4).max(11000)}).strict()).max(3600)}).strict().parse(req.body);
+  const view=await store.snapshot(p);
+  if(!assets||view.scene.id!==body.sceneId||view.scene.backgroundId!==id)return reply.code(409).send({error:"Background changed"});
+  assets.putTiles(id,view.scene.width,view.scene.height,body.tiles);
+  const receipt=await store.command(p,{type:"map.background.tiles",id:randomUUID(),sceneId:body.sceneId,backgroundId:id});
+  notify();return receipt;
+ });
+ app.get("/api/v1/map-tiles/:id",async(req,reply)=>{
+  const p=authenticate(bearer(req.headers.authorization),secrets);
+  if(!p)return reply.code(401).send({error:"Unauthorized"});
+  const {id}=z.object({id:z.string().uuid()}).parse(req.params);
+  const {cells}=z.object({cells:z.string().max(800).regex(/^\d{1,2},\d{1,2}(;\d{1,2},\d{1,2}){0,99}$/)}).parse(req.query);
+  const view=await store.snapshot(p);
+  if(!assets||view.scene.backgroundTilesId!==id)return reply.code(404).send({error:"Map tiles unavailable"});
+  const allowed=new Set([...view.explored,...view.visible].map(c=>c.x+","+c.y));
+  const keys=[...new Set(cells.split(";"))].filter(k=>{
+   const [x,y]=k.split(",").map(Number);return x!>=0&&y!>=0&&x!<view.scene.width&&y!<view.scene.height&&(p.role==="gm"||!view.scene.fog||allowed.has(k));
+  });
+  return assets.getTiles(id,keys);
  });
  app.get("/api/v1/map-background/:id",async(req,reply)=>{
   const p=authenticate(bearer(req.headers.authorization),secrets);
