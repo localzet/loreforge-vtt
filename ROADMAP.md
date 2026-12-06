@@ -67,3 +67,5 @@ Two independent browsers join the same room; player moves only owned token; both
 - [x] Campaign summary, full lore reads, paginated character list and single-sheet reads.
 - [x] Revision-bound lore update drafts, preview and transactional approval in both storage adapters.
 - [ ] Character and scene change proposals, fine-grained scoped MCP credentials and OAuth.
+
+- [x] Configurable saved attack profiles and GM-resolved server attacks with critical damage, partial cover, resistance and revision checks (assisted combat).

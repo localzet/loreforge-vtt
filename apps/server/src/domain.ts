@@ -1,5 +1,5 @@
 import {randomUUID,randomInt,createHash} from "node:crypto";
-import {applyCharacterRule} from "./character-rules.js";
+import {applyCharacterRule,resolveAttack} from "./character-rules.js";
 import {draftBundleInput,defaultVitals,entityInput,draftTargetSchema} from "@loreforge/contracts";
 import {key,inBounds,findPath,visibleCells,knownWall} from "@loreforge/geometry";
 import type {Principal,Snapshot,Command,Receipt,EntityInput,Draft,Entity,Relation,SceneData,SceneMeta,Cell,Combat,DraftBundle,DraftBundleInput,DraftTarget} from "@loreforge/contracts";
@@ -40,6 +40,12 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
  if("sceneId" in c&&c.type!=="scene.activate"&&c.sceneId&&c.sceneId!==s.scene.id)throw new DomainError(409,"Scene changed");
    const getCombat=(id:string):Combat=>{if(!s.combat||s.combat.id!==id)throw new DomainError(409,"Combat changed");return s.combat};
    switch(c.type){
+    case "character.attack":{
+     assertGM(p);
+     const attacker=s.characters.find(a=>a.id===c.actorId),target=s.characters.find(a=>a.id===c.targetId);
+     if(!attacker||!target)throw new DomainError(404,"Character unavailable");
+     resourceId=resolveAttack(attacker,target,p,c,s.rolls);s.rolls=s.rolls.slice(-200);break;
+    }
     case "character.damage":
     case "character.rest":
     case "character.deathSave":

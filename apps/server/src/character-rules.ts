@@ -71,3 +71,33 @@ export function applyCharacterRule(a:Character,p:Principal,c:RuleCommand,rolls:R
  }
  a.revision++;return a.id;
 }
+
+/** GM-adjudicated attack against a saved actor. Range, cover and advantage
+ * are explicitly adjudicated; no secret target information is sent to players. */
+export function resolveAttack(attacker:Character,target:Character,p:Principal,c:Extract<Command,{type:"character.attack"}>,rolls:Roll[],random:Rng=rng){
+ if(p.role!=="gm")throw new DomainError(403,"GM only");
+ if(attacker.id===target.id)throw new DomainError(400,"Choose another target");
+ if(attacker.revision!==c.revision||target.revision!==c.targetRevision)throw new DomainError(409,"Stale character revision");
+ if(attacker.hp===0||attacker.vitals?.dead||attacker.vitals?.conditions.some(x=>["incapacitated","paralyzed","petrified","stunned","unconscious"].includes(x)))throw new DomainError(409,"Attacker cannot act");
+ if(target.vitals?.dead)throw new DomainError(409,"Target is dead");
+ const profile=attacker.attacks?.find(a=>a.key===c.attackKey);
+ if(!profile)throw new DomainError(404,"Attack profile unavailable");
+ const ability=Math.floor((attacker.abilities[profile.ability]-10)/2),prof=profile.proficient?2+Math.floor((attacker.level-1)/4):0;
+ const modifier=ability+prof+profile.attackBonus;
+ const values=Array.from({length:c.mode==="normal"?1:2},()=>random(20));
+ const die=c.mode==="advantage"?Math.max(...values):c.mode==="disadvantage"?Math.min(...values):values[0]!;
+ const critical=die===20,hit=critical||(die!==1&&die+modifier>=target.armorClass+c.cover);
+ const rollId=randomUUID();
+ const label=attacker.name+": "+profile.name+" → "+target.name;
+ rolls.push({id:rollId,by:p.id,sides:20,values,modifier,total:die+modifier,private:true,at:new Date().toISOString(),mode:c.mode,label:label+(critical?" · critical":hit?" · hit":" · miss")});
+ if(hit){
+  const count=profile.damageCount*(critical?2:1),damageValues=Array.from({length:count},()=>random(profile.damageSides));
+  const bonus=profile.damageBonus+(profile.addAbilityToDamage?ability:0);
+  const total=Math.max(0,damageValues.reduce((sum,n)=>sum+n,0)+bonus);
+  rolls.push({id:randomUUID(),by:p.id,sides:profile.damageSides,values:damageValues,modifier:bonus,total,private:true,at:new Date().toISOString(),label:label+" · "+profile.damageType});
+  applyCharacterRule(target,p,{type:"character.damage",id:c.id,actorId:target.id,revision:c.targetRevision,amount:total,damageType:profile.damageType,critical},rolls,random);
+ }
+ // Invalidate repeated attack intents on the same actor revision.
+ attacker.revision++;
+ return rollId;
+}

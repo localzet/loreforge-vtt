@@ -66,7 +66,7 @@ export class SurrealStore implements Storage{
     const result:Receipt={ok:true,sequence:before+1,...(resourceId?{resourceId}:{})};
     let sql="CREATE type::record('receipt',$key) SET hash=$hash,body=$receipt;";
     const vars:Record<string,unknown>={key:p.id+"_"+c.id,hash,receipt:JSON.stringify(result)};
-    if(c.type==="world.create"||c.type==="draft.approve"){
+    if(c.type==="world.create"||(c.type==="draft.approve"&&!oldEntities.has(resourceId!))){
      const e=s.entities.find(x=>x.id===resourceId)!;const {id,...entity}=e;
      sql+=" CREATE type::record('world_entity',$entityId) CONTENT $entity;";
      Object.assign(vars,{entityId:id,entity:{uid:id,...entity}});

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {defaultVitals} from "@loreforge/contracts";
 import type {Character,Command,Roll} from "@loreforge/contracts";
-import {applyCharacterRule} from "../src/character-rules.js";
+import {applyCharacterRule,resolveAttack} from "../src/character-rules.js";
 import {Store} from "../src/store.js";
 const gm={id:"gm",role:"gm"} as const,p={id:"player",role:"player"} as const;
 const actor=():Character=>({id:randomUUID(),revision:0,name:"Hero",ruleset:"dnd5e-2024",owner:"player",level:5,className:"Cleric",abilities:{str:10,dex:10,con:14,int:10,wis:16,cha:10},skills:{},savingThrows:["con"],hp:20,maxHp:20,armorClass:15,speed:30,inventory:[],spells:[],notes:"",vitals:{...defaultVitals(),temporaryHp:3,resistances:["fire"],slots:[{level:1,max:4,used:2}],hitDice:{sides:8,max:5,used:3},resources:[{key:"channel",name:"Channel",max:2,used:2,reset:"short"}]}});
@@ -30,4 +30,18 @@ test("rules commands enforce ownership and revisions",()=>{
  assert.throws(()=>s.command(gm,{...damage,id:randomUUID()}),/Stale/);
  assert.equal(s.snapshot(p).characters[0]!.hp,18);
  }finally{s.close()}
+});
+
+test("saved attacks use server modifiers, natural 1/20, cover and typed damage",()=>{
+ const a=actor(),b=actor(),rolls:Roll[]=[];
+ a.attacks=[{key:"sword",name:"Sword",ability:"str",proficient:true,attackBonus:0,damageCount:1,damageSides:8,damageBonus:2,addAbilityToDamage:true,damageType:"fire"}];
+ a.abilities.str=16;
+ b.armorClass=18;
+ const command=():Extract<Command,{type:"character.attack"}>=>({type:"character.attack",id:randomUUID(),actorId:a.id,revision:a.revision,targetId:b.id,targetRevision:b.revision,attackKey:"sword",mode:"normal",cover:0});
+ assert.throws(()=>resolveAttack(a,b,p,command(),rolls,()=>20),/GM only/);
+ resolveAttack(a,b,gm,command(),rolls,()=>1);assert.equal(b.hp,20);assert.equal(rolls.length,1);
+ resolveAttack(a,b,gm,{...command(),cover:5},rolls,()=>12);assert.equal(b.hp,20);
+ resolveAttack(a,b,gm,command(),rolls,sides=>sides===20?20:5);
+ // 2d8 + STR 3 + bonus 2 = 15, resistance floors to 7, 3 temporary HP absorb 3.
+ assert.equal(b.hp,16);assert.equal(b.vitals!.temporaryHp,0);assert.equal(rolls.at(-1)!.total,15);assert.equal(rolls.at(-1)!.values.length,2);
 });
