@@ -1,0 +1,5 @@
+# Use a published image instead of building from source.
+services:
+  loreforge:
+    image: ${LOREFORGE_IMAGE:?Set LOREFORGE_IMAGE to verified GHCR tag or digest}
+    pull_policy: always

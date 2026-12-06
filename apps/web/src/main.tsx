@@ -40,7 +40,7 @@ function App(){
    const res=await fetch("/api/v1/session",{headers:{Authorization:"Bearer "+access},signal:controller.signal,cache:"no-store"});
    if(res.status===401){socket?.disconnect();setSocket(null);setAccess("");setPrincipal(null);setSnapshot(null);setConnected(false);setError("Доступ отозван или изменён");return}
    if(!res.ok)return;const data=await res.json() as {snapshot:Snapshot;playerIds?:string[]};if(data.playerIds)setPlayerIds(data.playerIds);
-   if(!controller.signal.aborted)setSnapshot(old=>!old||data.snapshot.sequence>=old.sequence?data.snapshot:old);
+   if(!controller.signal.aborted)setSnapshot(old=>!old||data.snapshot.sequence>old.sequence?data.snapshot:old);
   }catch{}finally{busy=false}}
   const timer=setInterval(()=>void refresh(),3000);
   return()=>{controller.abort();clearInterval(timer)};
@@ -53,13 +53,22 @@ function App(){
    if(!res.ok)throw Error("Вход не выполнен");
    const data=await res.json() as {principal:Principal;snapshot:Snapshot;playerIds?:string[]};setPlayerIds(data.playerIds??["player"]);setPrincipal(data.principal);setSnapshot(data.snapshot);setAccess(token);
    const s=io({auth:{token},autoConnect:false});
-   s.on("snapshot",(next:Snapshot)=>setSnapshot(old=>!old||next.sequence>=old.sequence?next:old));
+   s.on("snapshot",(next:Snapshot)=>setSnapshot(old=>!old||next.sequence>old.sequence?next:old));
    s.on("connect",()=>{setConnected(true);setError("")});s.on("disconnect",()=>setConnected(false));s.on("connect_error",()=>{setConnected(false);setError("Нет соединения с сервером")});setSocket(s);s.connect();setToken("");
   }catch(e){setError((e as Error).message)}
  }
  function send(intent:Intent){
   if(!socket?.connected){setError("Нет соединения");return}
-  setError("");socket.timeout(5000).emit("command",{...intent,id:crypto.randomUUID()},(err:Error|null,receipt:Receipt|Failure)=>{if(err)setError("Нет подтверждения; проверьте состояние перед повтором");else if(!receipt.ok)setError(receipt.error)});
+  setError("");
+  const command={...intent,id:crypto.randomUUID()};
+  const attempt=(remaining:number)=>{
+   if(!socket.connected){setError("Соединение потеряно; проверьте состояние перед повтором");return}
+   socket.timeout(5000).emit("command",command,(err:Error|null,receipt:Receipt|Failure)=>{
+    if(err){if(remaining&&socket.connected)attempt(remaining-1);else setError("Нет подтверждения; проверьте состояние перед повтором")}
+    else if(!receipt.ok)setError(receipt.error);
+   });
+  };
+  attempt(1);
  }
  function move(t:Token,x:number,y:number){if(snapshot)send({type:"token.move",sceneId:snapshot.scene.id,tokenId:t.id,revision:t.revision,x,y})}
  function changeMode(m:MapMode){setMode(m);setWallStart(null)}

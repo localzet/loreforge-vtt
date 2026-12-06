@@ -45,3 +45,11 @@ Two independent browsers join the same room; player moves only owned token; both
 - [x] Advantage/disadvantage, quick skill/save checks, manual physical dice, session chat.
 - [x] PNG/JPEG/WebP map background and fog-authorized image cells (preview).
 - [ ] Account lifecycle, invitations, separate campaigns, asset library and richer map/character/rules studios.
+
+## v0.1.0-beta.1 release candidate
+- [x] GM-managed persistent access issuance, rotation, revocation and active socket disconnection.
+- [x] Editable revisioned lore, journal entries, date labels, quest status, relation unlink.
+- [x] Retry same command ID once after missing acknowledgement; avoid duplicate dice animations on unchanged state.
+- [x] Release workflow, pinned version and GHCR installation guide.
+- [ ] Verify actual published release and deployment on the target host.
+- [ ] Full production scope remains open; this beta is explicitly single-campaign.

@@ -69,3 +69,68 @@ jobs:
           for i in $(seq 1 60); do curl -fsS "$SURREAL_TEST_URL/health" && break; sleep 1; done
           curl -fsS "$SURREAL_TEST_URL/health"
           pnpm --filter @loreforge/server test
+
+  publish:
+    name: Publish verified release
+    needs: verify
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: loreforge-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - name: Check release intent and commit
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          version=$(jq -er '.tag' release.json)
+          [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$ ]]
+          test "$version" = "v$(jq -er .version package.json)"
+          jq -e '.prerelease == true' release.json >/dev/null
+          if gh release view "$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $version already exists; not overwriting."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/commits/$version" --jq .sha 2>/dev/null || true)
+          if [[ -n "$existing" && "$existing" != "$GITHUB_SHA" ]]; then
+            echo "Existing version tag points to another commit." >&2; exit 1
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build and publish private GHCR image
+        if: steps.release.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.version=$VERSION" -t "$image:$VERSION" -t "$image:sha-$GITHUB_SHA" .
+          docker push "$image:sha-$GITHUB_SHA"
+          docker push "$image:$VERSION"
+          docker logout ghcr.io
+          docker image inspect "$image:$VERSION" --format '{{range .RepoDigests}}{{println .}}{{end}}' > release-digests.txt
+      - name: Create GitHub prerelease
+        if: steps.release.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          cp CHANGELOG.md release-notes.md
+          printf '\n## Verified source\nCommit: `%s`\n\nContainer digest(s):\n' "$GITHUB_SHA" >> release-notes.md
+          cat release-digests.txt >> release-notes.md
+          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Loreforge VTT $VERSION" --prerelease --notes-file release-notes.md
