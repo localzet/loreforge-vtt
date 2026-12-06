@@ -111,3 +111,7 @@ Two independent browsers join the same room; player moves only owned token; both
 ## MCP preparation increment
 - [x] Typed character create/update, scene import/generation and rule save proposals; GM-only approval/discard, revision validation, scope and projection checks.
 - [ ] OAuth, bulk document ingestion, and semantic consistency checks.
+
+## Sheet templates
+- [x] Reusable campaign-specific custom text/number/checkbox/calculated fields, GM assignment, typed player values and archive retention. Formulas use bounded linear terms with numeric inputs, no code execution.
+- [ ] General system-agnostic sheet layouts and drag/drop widgets.

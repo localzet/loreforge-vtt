@@ -32,7 +32,31 @@ export const classKeys=["barbarian","bard","cleric","druid","fighter","monk","pa
 export type ClassKey=typeof classKeys[number];
 export const classLevelSchema=z.object({key:z.enum(classKeys),level:z.number().int().min(1).max(20),subclass:z.string().max(120),thirdCaster:z.boolean().default(false)}).strict().refine(c=>!c.thirdCaster||(["fighter","rogue"].includes(c.key)&&c.level>=3),{message:"Third caster requires fighter/rogue level 3+"});
 export type ClassLevel=z.infer<typeof classLevelSchema>;
-export const sheetInput=z.object({name:z.string().trim().min(1).max(120),ruleset:z.enum(["dnd5e-2014","dnd5e-2024"]),owner:ownerSchema,level:z.number().int().min(1).max(20),className:z.string().max(120),abilities:abilitiesSchema,skills:z.record(z.enum(skillKeys),z.union([z.literal(0),z.literal(1),z.literal(2)])),savingThrows:z.array(z.enum(abilityKeys)).max(6),hp:z.number().int().min(0).max(10000),maxHp:z.number().int().min(1).max(10000),armorClass:z.number().int().min(0).max(100),speed:z.number().int().min(0).max(500),inventory:z.array(z.string().trim().min(1).max(200)).max(200),spells:z.array(z.string().trim().min(1).max(200)).max(200),notes:z.string().max(12000),species:z.string().max(120).optional(),subclass:z.string().max(120).optional(),background:z.string().max(120).optional(),vitals:vitalsSchema.optional(),attacks:z.array(attackProfileSchema).max(30).optional(),classLevels:z.array(classLevelSchema).min(1).max(12).optional(),compendiumRefs:z.array(z.string().min(1).max(300)).max(500).optional()}).strict().refine(s=>s.hp<=s.maxHp,{message:"HP exceeds maximum"}).refine(s=>!s.classLevels||(new Set(s.classLevels.map(c=>c.key)).size===s.classLevels.length&&s.classLevels.reduce((sum,c)=>sum+c.level,0)===s.level),{message:"Class levels must be unique and sum to character level"});
+const customKey=z.string().regex(/^[a-z][a-z0-9_]{0,39}$/).refine(k=>!["constructor","prototype"].includes(k));
+const customNumber=z.number().finite().min(-1000000).max(1000000);
+const customFieldBase={key:customKey,label:z.string().trim().min(1).max(80)};
+export const customFieldSchema=z.discriminatedUnion("kind",[
+ z.object({...customFieldBase,kind:z.literal("text")}).strict(),
+ z.object({...customFieldBase,kind:z.literal("number")}).strict(),
+ z.object({...customFieldBase,kind:z.literal("checkbox")}).strict(),
+ z.object({...customFieldBase,kind:z.literal("calculated"),base:customNumber,terms:z.array(z.object({field:customKey,multiplier:z.number().finite().min(-100).max(100)}).strict()).max(12)}).strict()
+]);
+export const sheetTemplateInput=z.object({name:z.string().trim().min(1).max(100),fields:z.array(customFieldSchema).min(1).max(40)}).strict().superRefine((t,ctx)=>{
+ const numeric=new Set(t.fields.filter(f=>f.kind==="number").map(f=>f.key));
+ if(new Set(t.fields.map(f=>f.key)).size!==t.fields.length)ctx.addIssue({code:z.ZodIssueCode.custom,message:"Duplicate field key"});
+ if(t.fields.some(f=>f.kind==="calculated"&&f.terms.some(term=>!numeric.has(term.field))))ctx.addIssue({code:z.ZodIssueCode.custom,message:"Formula must reference numeric input fields"});
+});
+export type SheetTemplateInput=z.infer<typeof sheetTemplateInput>;
+export type SheetTemplate=SheetTemplateInput&{id:string;revision:number};
+export type CustomField=z.infer<typeof customFieldSchema>;
+export const customValuesSchema=z.record(customKey,z.union([z.string().max(2000),customNumber,z.boolean()])).refine(v=>Object.keys(v).length<=40);
+export type CustomValues=z.infer<typeof customValuesSchema>;
+export function customFieldValue(field:CustomField,values:CustomValues):string|number|boolean{
+ if(field.kind==="calculated")return field.terms.reduce((n,t)=>n+(typeof values[t.field]==="number"?values[t.field] as number:0)*t.multiplier,field.base);
+ const value=Object.hasOwn(values,field.key)?values[field.key]:undefined;
+ return field.kind==="number"?(typeof value==="number"?value:0):field.kind==="checkbox"?value===true:typeof value==="string"?value:"";
+}
+export const sheetInput=z.object({name:z.string().trim().min(1).max(120),ruleset:z.enum(["dnd5e-2014","dnd5e-2024"]),owner:ownerSchema,level:z.number().int().min(1).max(20),className:z.string().max(120),abilities:abilitiesSchema,skills:z.record(z.enum(skillKeys),z.union([z.literal(0),z.literal(1),z.literal(2)])),savingThrows:z.array(z.enum(abilityKeys)).max(6),hp:z.number().int().min(0).max(10000),maxHp:z.number().int().min(1).max(10000),armorClass:z.number().int().min(0).max(100),speed:z.number().int().min(0).max(500),inventory:z.array(z.string().trim().min(1).max(200)).max(200),spells:z.array(z.string().trim().min(1).max(200)).max(200),notes:z.string().max(12000),species:z.string().max(120).optional(),subclass:z.string().max(120).optional(),background:z.string().max(120).optional(),vitals:vitalsSchema.optional(),attacks:z.array(attackProfileSchema).max(30).optional(),classLevels:z.array(classLevelSchema).min(1).max(12).optional(),compendiumRefs:z.array(z.string().min(1).max(300)).max(500).optional(),templateId:id.optional(),customValues:customValuesSchema.optional()}).strict().refine(s=>s.hp<=s.maxHp,{message:"HP exceeds maximum"}).refine(s=>!s.classLevels||(new Set(s.classLevels.map(c=>c.key)).size===s.classLevels.length&&s.classLevels.reduce((sum,c)=>sum+c.level,0)===s.level),{message:"Class levels must be unique and sum to character level"});
 export type SheetInput=z.infer<typeof sheetInput>;
 export type Character=SheetInput & {id:string;revision:number};
 export const pointSchema=z.object({x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59)}).strict();
@@ -88,6 +112,8 @@ export const preparationActionSchema=z.discriminatedUnion("type",[
 export type PreparationAction=z.infer<typeof preparationActionSchema>;
 export type PreparationDraft={id:string;title:string;createdAt:string;action:PreparationAction};
 export const commandSchema=z.discriminatedUnion("type",[
+ z.object({type:z.literal("template.save"),id,templateId:id.optional(),revision:z.number().int().nonnegative().optional(),template:sheetTemplateInput}).strict(),
+ z.object({type:z.literal("template.delete"),id,templateId:id,revision:z.number().int().nonnegative()}).strict(),
  z.object({type:z.literal("preparation.approve"),id,proposalId:id}).strict(),
  z.object({type:z.literal("preparation.discard"),id,proposalId:id}).strict(),
  z.object({type:z.literal("rule.save"),id,ruleId:id.optional(),revision:z.number().int().nonnegative().optional(),rule:ruleInput}).strict(),
@@ -168,7 +194,7 @@ export type Draft={id:string;entity:EntityInput;createdAt:string;target?:DraftTa
 export type Combatant={tokenId:string;initiative:number|null};
 export type Combat={id:string;phase:"setup"|"active";round:number;turnTokenId:string|null;combatants:Combatant[]};
 export type SceneData={combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[]};
-export type Snapshot={sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[];preparations:PreparationDraft[]};
+export type Snapshot={sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];templates:SheetTemplate[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[];preparations:PreparationDraft[]};
 export type Receipt={ok:true;sequence:number;resourceId?:string};
 
 export const contentKinds=["spell","creature","item","class","species","background","feat","condition","rule"] as const;
