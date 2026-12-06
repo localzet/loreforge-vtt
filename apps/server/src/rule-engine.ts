@@ -1,5 +1,5 @@
 import {randomInt,randomUUID} from "node:crypto";
-import {defaultVitals,parseDiceFormula,evaluateDiceFormula} from "@loreforge/contracts";
+import {defaultVitals,parseDiceFormula,evaluateDiceFormula,effectiveConditions} from "@loreforge/contracts";
 import type {Character,Command,Principal,Roll,RuleInput,RuleDefinition} from "@loreforge/contracts";
 import {DomainError} from "./domain.js";
 import {applyCharacterRule} from "./character-rules.js";
@@ -10,16 +10,18 @@ const incap=["incapacitated","paralyzed","petrified","stunned","unconscious"];
 export function validateRule(rule:RuleInput){
  for(const e of rule.effects){
   if(e.kind==="damage"||e.kind==="heal"){try{parseDiceFormula(e.formula)}catch(err){throw new DomainError(400,"Invalid formula: "+(err as Error).message)}}
+  if(e.kind==="condition"&&e.operation==="remove"&&e.durationRounds!==undefined)throw new DomainError(400,"Only added conditions can have a duration");
   if(!rule.save&&e.kind!=="damage"&&e.when!=="always")throw new DomainError(400,"Conditional effect requires a saving throw");
  }
 }
-export function executeRule(rule:RuleDefinition,characters:Character[],p:Principal,c:Extract<Command,{type:"rule.execute"}>,rolls:Roll[],random:Rng=rng){
+export function executeRule(rule:RuleDefinition,characters:Character[],p:Principal,c:Extract<Command,{type:"rule.execute"}>,rolls:Roll[],random:Rng=rng,combatId?:string){
  if(p.role!=="gm")throw new DomainError(403,"GM only");
  if(rule.revision!==c.ruleRevision)throw new DomainError(409,"Stale rule revision");
  validateRule(rule);
+ if(rule.effects.some(e=>e.kind==="condition"&&e.durationRounds!==undefined)&&!combatId)throw new DomainError(409,"Timed conditions require active combat");
  const source=characters.find(a=>a.id===c.actorId);
  if(!source||source.revision!==c.revision)throw new DomainError(409,"Source unavailable or changed");
- if(source.ruleset!==rule.edition||source.hp===0||source.vitals?.dead||source.vitals?.conditions.some(x=>incap.includes(x)))throw new DomainError(409,"Source cannot use this rule");
+ if(source.ruleset!==rule.edition||source.hp===0||source.vitals?.dead||effectiveConditions(source).some(x=>incap.includes(x)))throw new DomainError(409,"Source cannot use this rule");
  if(new Set(c.targets.map(t=>t.actorId)).size!==c.targets.length)throw new DomainError(400,"Duplicate targets");
  const targets=c.targets.map(t=>{
   const actor=characters.find(a=>a.id===t.actorId);
@@ -56,8 +58,16 @@ export function executeRule(rule:RuleDefinition,characters:Character[],p:Princip
   }else for(const t of targets){
    const a=t.actor;if(a.vitals?.dead||!(e.when==="always"||(e.when==="success")===t.saved))continue;
    const v=a.vitals??(a.vitals=defaultVitals());
-   v.conditions=e.operation==="add"?[...new Set([...v.conditions,e.condition])]:v.conditions.filter(x=>x!==e.condition);
-   if(v.conditions.some(x=>incap.includes(x)))v.concentrating="";
+   if(e.operation==="remove"){
+    v.conditions=v.conditions.filter(x=>x!==e.condition);
+    a.timedConditions=(a.timedConditions??[]).filter(x=>x.condition!==e.condition);
+   }else if(e.durationRounds!==undefined&&combatId){
+    const timed=a.timedConditions??(a.timedConditions=[]);
+    const previous=timed.find(x=>x.condition===e.condition&&x.combatId===combatId);
+    if(previous)previous.remainingRounds=Math.max(previous.remainingRounds,e.durationRounds);
+    else timed.push({condition:e.condition,combatId,remainingRounds:e.durationRounds});
+   }else v.conditions=[...new Set([...v.conditions,e.condition])];
+   if(effectiveConditions(a).some(x=>incap.includes(x)))v.concentrating="";
    a.revision++;
   }
  }
