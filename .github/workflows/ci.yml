@@ -16,9 +16,15 @@ jobs:
         env:
           GIT_DEFAULT_HASH: sha256
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: refs/heads/${{ github.head_ref || github.ref_name }}
+          fetch-depth: 0
           persist-credentials: false
-      - run: test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
+      - name: Pin verified commit
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git checkout --detach "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -87,13 +93,15 @@ jobs:
         env:
           GIT_DEFAULT_HASH: sha256
         with:
-          ref: ${{ github.sha }}
+          ref: refs/heads/main
+          fetch-depth: 0
           persist-credentials: false
       - name: Check release intent and commit
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          git checkout --detach "$GITHUB_SHA"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           if [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" != "$GITHUB_SHA" ]]; then
             echo "A newer main commit exists; publication belongs to its verified workflow."
