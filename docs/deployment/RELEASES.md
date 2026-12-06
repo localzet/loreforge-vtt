@@ -17,3 +17,17 @@ docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 curl -fsS https://vtt.localzet.com/health
 ```
 Для приватного GHCR используйте аккаунт/токен с правом чтения пакета; пароль вводится в docker login, не вставляется в shell history. Для SurrealDB добавьте -f compose.graph.yaml перед -f compose.image.yaml к обеим командам. Существующий .env не перезаписывайте. Для запуска из исходников используйте TRAEFIK.md. Перед обновлением сделайте backup соответствующего режима, сохраните старый тег/digest и проверьте совместимость схем. Для отката восстановите резервную копию в отдельные тома и используйте прежний образ. Не удаляйте рабочие тома.
+
+## Установка из архива Docker (если GHCR недоступен)
+
+GitHub prerelease содержит готовый архив для linux/amd64 и SHA256SUMS. Скачайте оба файла из Releases (для приватного репозитория понадобится авторизованный доступ). На сервере в каталоге с ними:
+```bash
+sha256sum -c SHA256SUMS
+docker load -i loreforge-v0.1.0-beta.1-linux-amd64.tar.gz
+```
+В .env укажите LOREFORGE_IMAGE=ghcr.io/localzet/loreforge-vtt:v0.1.0-beta.1. Имя образа локальное; доступ к GHCR не требуется. Запуск с SurrealDB:
+```bash
+docker compose -f compose.yaml -f compose.graph.yaml -f compose.image.yaml up -d --no-build --pull never
+curl -fsS https://vtt.localzet.com/health
+```
+Перед запуском предварительно получите образ БД: `docker pull surrealdb/surrealdb:v3.2.6`. Для SQLite пропустите compose.graph.yaml. Для архива не используйте compose pull. На arm64 собирайте из исходников до появления multi-arch выпуска. Не считайте GHCR доступным, если в release notes указана ошибка публикации. Архив содержит приложение, не данные вашей кампании.
