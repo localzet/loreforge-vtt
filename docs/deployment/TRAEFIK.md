@@ -44,3 +44,6 @@ bash scripts/restore.sh ./backups/<backup-dir> loreforge-restored-app
 bash scripts/restore.sh ./backups/<backup-dir> loreforge-restored-app loreforge-restored-graph
 ```
 Затем создайте отдельный Compose override, укажите новые тома как external (name: loreforge-restored-app для loreforge-data, name: loreforge-restored-graph для surreal-data), отдельный проект, домен/порт и секреты. Сначала проверьте открытие сцен, чарников, графа и MCP. Версия SurrealDB должна соответствовать версии backup. Только после проверки переключайте рабочую конфигурацию; старые тома сохраняйте для отката. Скрипты — операторские утилиты, не полноценное production disaster recovery.
+
+## Подготовка игроков и карт
+Для ближайшей игры используйте [инструкцию SESSION_SETUP.md](../guides/SESSION_SETUP.md). Существующий .env не перезаписывайте генератором; добавьте PLAYER_TOKENS_JSON вручную и пересоздайте контейнер. Новые фоновые карты и их плитки сохраняются в /data/assets и включаются в backup.

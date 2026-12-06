@@ -28,7 +28,7 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
  const broadcast=async()=>{for(const socket of io.sockets.sockets.values()){const p=socket.data.principal as Principal|undefined;if(p)socket.emit("snapshot",await store.snapshot(p))}};
  const notify=()=>{void broadcast().catch(()=>{for(const socket of io.sockets.sockets.values())socket.disconnect(true)})};
  const error=(e:unknown)=>e instanceof DomainError?{status:e.status,message:e.message}:e instanceof ZodError?{status:400,message:"Invalid command"}:{status:500,message:"Internal error"};
- await app.register(rateLimit,{max:120,timeWindow:"1 minute"});
+ await app.register(rateLimit,{max:120,timeWindow:"1 minute",keyGenerator:req=>{const token=bearer(req.headers.authorization);const p=authenticate(token,secrets);return p?"principal:"+p.id:matches(token,secrets.mcp)?"mcp":"ip:"+req.ip}});
  app.addHook("onRequest",async(req,reply)=>{
   if(!allowed(req.headers.origin))return reply.code(403).send({error:"Origin rejected"});
   reply.header("X-Content-Type-Options","nosniff").header("Referrer-Policy","no-referrer").header("X-Frame-Options","DENY");

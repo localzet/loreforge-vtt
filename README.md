@@ -35,3 +35,6 @@ No account registration or multi-campaign isolation; named player credentials ar
 - [Architecture](docs/architecture/OVERVIEW.md)
 
 Local source development: Node 22.13+, corepack enable, pnpm install --frozen-lockfile, pnpm typecheck, pnpm test, pnpm build. Export the four independent secrets and VTT_PUBLIC_URL=http://localhost:5173 before pnpm dev.
+
+## Session readiness
+See [session setup](docs/guides/SESSION_SETUP.md) for per-player credentials, token editing, ready-made image maps, private chat, manual dice and quick D20 checks. Fog-enabled image maps expose only authorized explored cells, never the source image, to non-GM sessions. One shared campaign remains the intended preview scope.

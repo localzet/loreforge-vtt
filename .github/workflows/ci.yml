@@ -33,7 +33,7 @@ jobs:
         run: pnpm --filter @loreforge/web exec playwright install --with-deps chromium
       - name: Container smoke test
         run: |
-          docker run -d --name loreforge-smoke -p 127.0.0.1:3100:3000 -e VTT_PUBLIC_URL=http://127.0.0.1:3100 -e GM_TOKEN=gm-ci-token-000000000000000000000001 -e PLAYER_TOKEN=player-ci-token-000000000000000001 -e DISPLAY_TOKEN=display-ci-token-00000000000000001 -e LOREFORGE_MCP_TOKEN=mcp-ci-token-000000000000000000001 loreforge-ci
+          docker run -d --name loreforge-smoke -p 127.0.0.1:3100:3000 -e VTT_PUBLIC_URL=http://127.0.0.1:3100 -e GM_TOKEN=gm-ci-token-000000000000000000000001 -e PLAYER_TOKEN=player-ci-token-000000000000000001 -e 'PLAYER_TOKENS_JSON={"alice":"alice-ci-token-00000000000000000001","bob":"bob-ci-token-000000000000000000001"}' -e DISPLAY_TOKEN=display-ci-token-00000000000000001 -e LOREFORGE_MCP_TOKEN=mcp-ci-token-000000000000000000001 loreforge-ci
           trap 'docker logs loreforge-smoke; docker rm -f loreforge-smoke' EXIT
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3100/health && break; sleep 1; done
           curl -fsS http://127.0.0.1:3100/health

@@ -38,3 +38,10 @@ The original product scope is retained. The branch is a foundation preview, not 
 
 ## Acceptance
 Two independent browsers join the same room; player moves only owned token; both see authorized state and matching dice outcome; reconnect restores state; no hidden GM data in player payloads; Codex can create a reviewed lore bundle; integration and backup/restore are verified. Full production release additionally requires account/campaign isolation, data migration, threat review and operational readiness.
+
+## Session-readiness increment
+- [x] Named operator-configured player credentials and individual token/sheet permissions.
+- [x] Token edit, reveal/hide, spawn coordinates.
+- [x] Advantage/disadvantage, quick skill/save checks, manual physical dice, session chat.
+- [x] PNG/JPEG/WebP map background and fog-authorized image cells (preview).
+- [ ] Account lifecycle, invitations, separate campaigns, asset library and richer map/character/rules studios.
