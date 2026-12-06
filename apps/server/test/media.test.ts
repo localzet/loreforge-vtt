@@ -4,6 +4,9 @@ import {randomUUID} from "node:crypto";
 import {mkdtempSync,rmSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
+import {exportCampaign,importCampaign,validateArchive} from "../src/campaign-archive.js";
+import {AssetStore} from "../src/assets.js";
+import {Store} from "../src/store.js";
 import {makeApp} from "../src/app.js";
 const a={gm:"a".repeat(32),player:"b".repeat(32),display:"c".repeat(32),mcp:"d".repeat(32)},b={gm:"e".repeat(32),player:"f".repeat(32),display:"g".repeat(32),mcp:"h".repeat(32)};
 test("authenticated media upload, active-track projection, campaign boundaries, playback commands",{timeout:20000},async()=>{
@@ -30,4 +33,21 @@ test("authenticated media upload, active-track projection, campaign boundaries, 
  assert.equal((await command(a.gm,{type:"media.resume",generation})).statusCode,200);assert.equal((await session(a.player)).audioPlayback.paused,false);
  assert.equal((await command(a.gm,{type:"media.stop",generation})).statusCode,200);assert.equal((await read(a.player)).statusCode,404);
  }finally{await app.close();rmSync(root,{recursive:true,force:true})}
+});
+
+test("portable audio archive validates checksum and restores without starting playback",async()=>{
+ const root=mkdtempSync(join(tmpdir(),"lf-media-archive-")),source=new Store(":memory:"),dest=new Store(":memory:");
+ const assets=new AssetStore(join(root,"source")),target=new AssetStore(join(root,"target")),gm={id:"gm",role:"gm"} as const,p={id:"player",role:"player"} as const;
+ const wav=Buffer.alloc(46);wav.write("RIFF",0);wav.writeUInt32LE(38,4);wav.write("WAVEfmt ",8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(8000,24);wav.writeUInt32LE(16000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write("data",36);wav.writeUInt32LE(2,40);
+ try{
+ const assetId=assets.putAudio(wav,"audio/wav");
+ source.command(gm,{id:randomUUID(),type:"media.add",track:{assetId,name:"Ambience",mime:"audio/wav",bytes:wav.length}});
+ source.command(gm,{id:randomUUID(),type:"media.play",assetId,loop:true});
+ const archive=await exportCampaign(source,assets,gm,"Audio campaign");
+ assert.equal(archive.audio.length,1);
+ const broken=structuredClone(archive);broken.audio[0]!.sha256="0".repeat(64);assert.throws(()=>validateArchive(broken),/checksum/);
+ await importCampaign(dest,target,gm,archive);const restored=dest.snapshot(gm);
+ assert.equal(restored.audioTracks?.length,1);assert.equal(restored.audioPlayback,null);assert.equal(dest.snapshot(p).audioTracks?.length,0);
+ assert.deepEqual(target.getAudio(restored.audioTracks![0]!.assetId).bytes,wav);
+ }finally{source.close();dest.close();rmSync(root,{recursive:true,force:true})}
 });

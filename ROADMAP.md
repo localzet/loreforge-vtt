@@ -127,4 +127,5 @@ Two independent browsers join the same room; player moves only owned token; both
 
 ## Media increment
 - [x] Campaign-scoped uploaded audio, shared play/pause/resume/stop, local volume and consent, authorized active-track retrieval.
-- [ ] Portable audio archive, deletion/garbage collection, layered ambience and playlists, browser codec and drift tests.
+- [x] Audio library export/import with checksums and stopped playback after restore.
+- [ ] Deletion/garbage collection, layered ambience and playlists, browser codec and drift tests.
