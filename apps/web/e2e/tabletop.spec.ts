@@ -46,8 +46,14 @@ test("named players, private chat and fog-authorized map image",{timeout:90000},
   await expect(alice!.locator("img.map-background")).toHaveCount(0);
   expect((await request.get("/api/v1/map-background/"+assetId,{headers:headers(aliceToken)})).status()).toBe(404);
   expect((await cmd({type:"fog.reveal",sceneId,cells:[{x:0,y:0}]})).ok()).toBeTruthy();
-  await expect(alice!.locator("img.map-tile")).toHaveCount(1);
-  await expect(bob!.locator("img.map-tile")).toHaveCount(1);
+  const revealed=await session(aliceToken);
+  expect(revealed.scene.backgroundTilesId).toBe(assetId);
+  expect(revealed.explored).toContainEqual({x:0,y:0});
+  const tileResponse=await request.get("/api/v1/map-tiles/"+assetId+"?cells=0%2C0%3B4%2C4",{headers:headers(aliceToken)});
+  expect(tileResponse.ok()).toBeTruthy();expect(Object.keys(await tileResponse.json())).toEqual(["0,0"]);
+  await expect(alice!.locator("img.map-tile")).toHaveCount(1,{timeout:15000});
+  await expect(bob!.locator("img.map-tile")).toHaveCount(1,{timeout:15000});
+  await expect.poll(()=>alice!.locator("img.map-tile").evaluate((el:HTMLImageElement)=>el.complete&&el.naturalWidth>0)).toBe(true);
   const a=await cmd({type:"token.create",sceneId,token:{name:"Alice hero",x:1,y:1,owner:"player:alice",hidden:false}});
   expect(a.ok()).toBeTruthy();const tokenId=(await a.json()).resourceId;
   await expect(alice!.getByRole("button",{name:"Alice hero",exact:true})).toBeVisible();

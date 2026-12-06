@@ -30,6 +30,18 @@ function App(){
  const backgroundUrl=useMapBackground(snapshot?.scene.backgroundId,access);
  const backgroundTiles=useMapTiles(snapshot,access);
  useEffect(()=>()=>{socket?.disconnect()},[socket]);
+ // Repair missed snapshots after reconnect or transient transport failures.
+ useEffect(()=>{
+  if(!access||!principal)return;
+  const controller=new AbortController();let busy=false;
+  async function refresh(){if(busy)return;busy=true;try{
+   const res=await fetch("/api/v1/session",{headers:{Authorization:"Bearer "+access},signal:controller.signal,cache:"no-store"});
+   if(!res.ok)return;const data=await res.json() as {snapshot:Snapshot};
+   if(!controller.signal.aborted)setSnapshot(old=>!old||data.snapshot.sequence>=old.sequence?data.snapshot:old);
+  }catch{}finally{busy=false}}
+  const timer=setInterval(()=>void refresh(),3000);
+  return()=>{controller.abort();clearInterval(timer)};
+ },[access,principal]);
  useEffect(()=>{setSelected(null);setWallStart(null);setSpawnX(1);setSpawnY(1)},[snapshot?.scene.id]);
  async function login(){
   setError("");

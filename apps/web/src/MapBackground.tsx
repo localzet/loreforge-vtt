@@ -17,21 +17,23 @@ export function useMapBackground(id:string|undefined,access:string){
 export function useMapTiles(snapshot:Snapshot|null,access:string){
  const id=snapshot?.scene.backgroundTilesId,active=!!snapshot?.scene.fog&&!snapshot?.scene.backgroundId;
  const [cache,setCache]=useState<{id:string;access:string;tiles:Record<string,string>}|null>(null);
- const known=cache?.id===id&&cache?.access===access?cache.tiles:{};
+ const [retry,setRetry]=useState(0);
+ const known=cache&&cache.id===id&&cache.access===access?cache.tiles:{};
  const keys=active?[...new Set([...(snapshot?.explored??[]),...(snapshot?.visible??[])].map(c=>c.x+","+c.y))].sort():[];
- const missing=keys.filter(k=>!(k in known));
- const batch=missing.slice(0,100).join(";");
+ const batch=keys.filter(k=>!(k in known)).slice(0,100).join(";");
  useEffect(()=>{
   if(!id||!active||!batch||!access)return;
-  const controller=new AbortController();
-  const url="/api/v1/map-tiles/"+encodeURIComponent(id)+"?"+new URLSearchParams({cells:batch});
-  void fetch(url,{headers:{Authorization:"Bearer "+access},signal:controller.signal}).then(r=>{if(!r.ok)throw Error("Tile request failed");return r.json() as Promise<Record<string,string>>}).then(data=>{
+  const controller=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;
+  const url="/api/v1/map-tiles/"+encodeURIComponent(id)+"?cells="+encodeURIComponent(batch);
+  const retryLater=()=>{if(!controller.signal.aborted)timer=setTimeout(()=>setRetry(n=>n+1),1500)};
+  void fetch(url,{headers:{Authorization:"Bearer "+access},signal:controller.signal,cache:"no-store"}).then(r=>{if(!r.ok)throw Error("Map tiles HTTP "+r.status);return r.json() as Promise<Record<string,string>>}).then(data=>{
    if(controller.signal.aborted)return;
-   setCache(old=>({id,access,tiles:{...(old?.id===id&&old.access===access?old.tiles:{}),...data}}));
-  }).catch(()=>{});
-  return()=>controller.abort();
- },[id,active,batch,access]);
- // Even cached tiles are not rendered after a fog reset, scene change or logout.
+   const accepted=Object.fromEntries(batch.split(";").flatMap(k=>typeof data[k]==="string"&&data[k].length>0?[[k,data[k]]]:[]));
+   if(Object.keys(accepted).length===0){retryLater();return}
+   setCache(old=>({id,access,tiles:{...(old&&old.id===id&&old.access===access?old.tiles:{}),...accepted}}));
+  }).catch(retryLater);
+  return()=>{controller.abort();if(timer)clearTimeout(timer)};
+ },[id,active,batch,access,retry]);
  return Object.fromEntries(keys.flatMap(k=>known[k]?[[k,"data:image/jpeg;base64,"+known[k]]]:[]));
 }
 async function createTiles(file:File,width:number,height:number){
