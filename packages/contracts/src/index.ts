@@ -77,7 +77,7 @@ export type MapObject=z.infer<typeof mapObjectInput>&{id:string};
 export const mapFileSchema=z.object({
  format:z.literal("loreforge-map"),version:z.literal(1),name:z.string().trim().min(1).max(120),
  width:z.number().int().min(5).max(60),height:z.number().int().min(5).max(60),cellFeet:z.number().finite().min(1).max(100),
- visionRadius:z.number().int().min(1).max(15),lighting:z.enum(["ambient","dark"]).optional(),areas:z.array(areaInput).max(30).optional(),tiles:z.array(pointSchema.extend({terrain:z.enum(["stone","grass","water","difficult","wall"])})).max(3600),
+ visionRadius:z.number().int().min(1).max(15),visionMode:z.enum(["party","individual"]).optional(),lighting:z.enum(["ambient","dark"]).optional(),areas:z.array(areaInput).max(30).optional(),tiles:z.array(pointSchema.extend({terrain:z.enum(["stone","grass","water","difficult","wall"])})).max(3600),
  walls:z.array(wallInput).max(500),lights:z.array(lightInput).max(100),objects:z.array(mapObjectInput).max(300).default([])
 }).strict().superRefine((map,ctx)=>{
  const issue=(message:string)=>ctx.addIssue({code:z.ZodIssueCode.custom,message});
@@ -91,7 +91,7 @@ export type MapFile=z.infer<typeof mapFileSchema>;
 export type Cell=z.infer<typeof pointSchema>;
 export type Wall=z.infer<typeof wallInput>&{id:string};
 export type Light=z.infer<typeof lightInput>&{id:string};
-export type SceneMeta={lighting?:"ambient"|"dark";areas?:MapArea[];cellFeet?:number;id:string;name:string;width:number;height:number;fog:boolean;visionRadius:number;backgroundId?:string;backgroundTilesId?:string};
+export type SceneMeta={visionMode?:"party"|"individual";lighting?:"ambient"|"dark";areas?:MapArea[];cellFeet?:number;id:string;name:string;width:number;height:number;fog:boolean;visionRadius:number;backgroundId?:string;backgroundTilesId?:string};
 export const tokenInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),owner:ownerSchema,hidden:z.boolean(),darkvision:z.number().int().min(0).max(20).optional(),actorId:id.optional()}).strict();
 export const draftBundleNode=z.object({key:z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/),entity:entityInput,sheet:sheetInput.optional()}).strict();
 export const draftEndpoint=z.discriminatedUnion("type",[z.object({type:z.literal("existing"),id}).strict(),z.object({type:z.literal("new"),key:z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/)}).strict()]);
@@ -198,6 +198,7 @@ export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("fog.configure"),id,sceneId:id,enabled:z.boolean(),visionRadius:z.number().int().min(1).max(15)}).strict(),
  z.object({type:z.literal("fog.reveal"),id,sceneId:id,cells:z.array(pointSchema).min(1).max(400)}).strict(),
  z.object({type:z.literal("fog.reset"),id,sceneId:id}).strict(),
+ z.object({type:z.literal("fog.visionMode"),id,sceneId:id,mode:z.enum(["party","individual"])}).strict(),
  z.object({type:z.literal("map.undo"),id,sceneId:id}).strict(),
 
  z.object({type:z.literal("character.create"),id,sheet:sheetInput}).strict(),
@@ -228,7 +229,9 @@ export type Draft={id:string;entity:EntityInput;createdAt:string;target?:DraftTa
 export type ActionEconomy={action:number;bonus:number;reaction:number};
 export type Combatant={tokenId:string;initiative:number|null;economy?:ActionEconomy;economyRevision?:number;movementBase?:number;movementRemaining?:number};
 export type Combat={enforceMovement?:boolean;id:string;phase:"setup"|"active";round:number;turnTokenId:string|null;combatants:Combatant[]};
-export type SceneData={combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[]};
+// Internal compact exploration memory; never included in the public Snapshot type.
+export type VisionMemory={owner:string;bits:string};
+export type SceneData={individualExplored?:VisionMemory[];combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[]};
 export type Snapshot={extensions?:InstalledExtension[];audioTracks?:AudioTrack[];audioPlayback?:AudioPlayback|null;illuminated?:Cell[];areaCells?:{id:string;name:string;color:MapArea["color"];cells:Cell[]}[];sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];templates:SheetTemplate[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[];preparations:PreparationDraft[]};
 export type Receipt={ok:true;sequence:number;resourceId?:string};
 

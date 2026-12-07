@@ -37,3 +37,32 @@ test("map upload requires GM, image access is revoked under fog and scene switch
  assert.equal((await image(secrets.gm)).statusCode,404);
  }finally{await app.close();rmSync(root,{recursive:true,force:true})}
 });
+
+test("individual fog enforces background tile authorization by named principal",async()=>{
+ const root=mkdtempSync(join(tmpdir(),"lf-individual-tiles-"));
+ const alice="a".repeat(32),bob="b".repeat(32);
+ const {app}=await makeApp({dbPath:":memory:",assetRoot:root,origin:"http://localhost",secrets:{...secrets,players:{alice,bob}}});
+ const h=(token:string)=>({authorization:"Bearer "+token});
+ const command=async(data:object)=>{const r=await app.inject({method:"POST",url:"/api/v1/commands",headers:h(secrets.gm),payload:{id:randomUUID(),...data}});assert.equal(r.statusCode,200);return r.json()};
+ try{
+ const sceneId=(await app.inject({url:"/api/v1/session",headers:h(secrets.gm)})).json().snapshot.scene.id;
+ const saved=await app.inject({method:"POST",url:"/api/v1/map-background",headers:{...h(secrets.gm),"content-type":"image/png","x-scene-id":sceneId},payload:png});
+ assert.equal(saved.statusCode,201);const id=saved.json().assetId;
+ const jpeg=Buffer.from([255,216,255,224,255,217]).toString("base64");
+ const tiles=Array.from({length:20*14},(_,i)=>({x:i%20,y:Math.floor(i/20),jpeg}));
+ assert.equal((await app.inject({method:"POST",url:"/api/v1/map-tiles/"+id,headers:h(secrets.gm),payload:{sceneId,tiles}})).statusCode,200);
+ await command({type:"token.create",sceneId,token:{name:"Alice",owner:"player:alice",hidden:false,x:1,y:1}});
+ await command({type:"token.create",sceneId,token:{name:"Bob",owner:"player:bob",hidden:false,x:17,y:1}});
+ await command({type:"fog.configure",sceneId,enabled:true,visionRadius:2});
+ await command({type:"fog.visionMode",sceneId,mode:"individual"});
+ const get=async(token:string)=>{const r=await app.inject({url:"/api/v1/map-tiles/"+id+"?cells=1,1%3B17,1%3B10,8",headers:h(token)});assert.equal(r.statusCode,200);return r.json()};
+ assert.deepEqual(await get(alice),{"1,1":jpeg});
+ assert.deepEqual(await get(bob),{"17,1":jpeg});
+ assert.deepEqual(await get(secrets.player),{});
+ assert.deepEqual(await get(secrets.display),{"1,1":jpeg,"17,1":jpeg});
+ assert.equal((await app.inject({url:"/api/v1/map-background/"+id,headers:h(alice)})).statusCode,404);
+ await command({type:"fog.reveal",sceneId,cells:[{x:10,y:8}]});
+ assert.deepEqual(await get(alice),{"1,1":jpeg,"10,8":jpeg});
+ assert.deepEqual(await get(bob),{"17,1":jpeg,"10,8":jpeg});
+ }finally{await app.close();rmSync(root,{recursive:true,force:true})}
+});
