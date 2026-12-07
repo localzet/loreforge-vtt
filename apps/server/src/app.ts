@@ -73,7 +73,7 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
  const gmOnly=(header:unknown)=>{const session=campaigns.authenticate(bearer(header));if(!session)throw new DomainError(401,"Unauthorized");if(session.p.role!=="gm")throw new DomainError(403,"GM only");return session.campaign};
  const disconnectPlayer=(campaign:CampaignContext,id:string)=>{for(const socket of io.sockets.sockets.values()){if(socket.data.campaignId===campaign.id&&socket.data.principal?.id===id)socket.disconnect(true)}};
  const accountOnly=(header:unknown)=>{const s=accounts.authenticate(bearer(header));if(!s)throw new DomainError(401,"Account session required");return s};
- const memberships=(s:AccountSession)=>accounts.memberships(s.accountId).filter(m=>campaigns.allows(m)).map(m=>({...m,name:campaigns.get(m.campaignId)!.name}));
+ const memberships=(s:AccountSession)=>accounts.memberships(s.accountId).filter(m=>campaigns.allows(m)).map(m=>({...m,name:campaigns.get(m.campaignId)!.name,canRename:m.role==="gm"&&accounts.ownsCampaign(s.accountId,m.campaignId)}));
  const accountInfo=(token:string)=>{const s=accounts.authenticate(token)!;return {token,username:s.username,memberships:memberships(s)}};
  const disconnectInvalid=()=>{for(const socket of io.sockets.sockets.values()){const s=campaigns.authenticate(socket.handshake.auth.token);if(!s||s.campaign.id!==socket.data.campaignId||s.p.id!==socket.data.principal?.id)socket.disconnect(true)}};
  const credentials=z.object({username:z.string().regex(/^[a-z0-9][a-z0-9_.-]{2,39}$/),password:z.string().min(12).max(128)}).strict();
@@ -118,6 +118,13 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
    try{accounts.registerCampaign(s,id,name)}catch(e){await campaigns.removeUnregistered(id);throw e}
    return reply.code(201).send({username:s.username,memberships:memberships(s)});
   }finally{pendingCampaigns.delete(id)}
+ });
+ app.post("/api/v1/accounts/campaigns/rename",async(req)=>{
+  const s=accountOnly(req.headers.authorization),{id,name}=z.object({id:campaignId,name:z.string().trim().min(1).max(120)}).strict().parse(req.body);
+  const c=campaigns.get(id);
+  if(!c||!memberships(s).some(m=>m.campaignId===id&&m.canRename))throw new DomainError(403,"Managed campaign owner required");
+  c.name=accounts.renameCampaign(s,id,name);
+  return {username:s.username,memberships:memberships(s)};
  });
  app.get("/api/v1/players",async(req)=>{return gmOnly(req.headers.authorization).directory.list()});
  app.post("/api/v1/players",async(req,reply)=>{
