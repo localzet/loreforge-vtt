@@ -32,18 +32,21 @@ RUN node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:
  && rm -f pnpm-lock.yaml pnpm-workspace.yaml node_modules/.pnpm/lock.yaml node_modules/.modules.yaml \
  && node --input-type=module -e 'await import("./apps/server/dist/app.js");console.log("Compiled server imports verified")'
 
-# No npm, Corepack, pnpm, TypeScript or Go-based esbuild in the final image.
-FROM debian:trixie-slim AS runtime
-RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends ca-certificates libstdc++6 libatomic1 && rm -rf /var/lib/apt/lists/* \
- && groupadd --gid 1000 node && useradd --uid 1000 --gid 1000 --create-home --shell /usr/sbin/nologin node \
- && mkdir /data && chown node:node /data
-COPY --from=build /usr/local/bin/node /usr/local/bin/node
+# Preserve ownership of existing /data volumes (UID 1000), including fresh ones.
+RUN mkdir /runtime-data && chown 1000:1000 /runtime-data
+
+# Distroless retains package metadata for scanning, but omits the package
+# manager, shell, login/mount utilities and other unnecessary OS packages.
+FROM gcr.io/distroless/nodejs22-debian13:nonroot AS runtime
 WORKDIR /app
-ENV NODE_ENV=production PORT=3000 DB_PATH=/data/loreforge.sqlite WEB_ROOT=/app/apps/web/dist
-COPY --from=runtime-files --chown=node:node /app /app
-USER node
-RUN node --version && node --input-type=module -e 'await import("./apps/server/dist/app.js")'
+ENV NODE_ENV=production PORT=3000 DB_PATH=/data/loreforge.sqlite WEB_ROOT=/app/apps/web/dist HOME=/data PATH=/nodejs/bin:/usr/local/bin:/usr/bin:/bin
+COPY --from=runtime-files --chown=1000:1000 /runtime-data /data
+COPY --from=runtime-files --chown=1000:1000 /app /app
+USER 1000:1000
+RUN ["/nodejs/bin/node","--input-type=module","-e","await import('./apps/server/dist/app.js'); const {DatabaseSync}=await import('node:sqlite'); new DatabaseSync(':memory:').close(); console.log(process.version)"]
 EXPOSE 3000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s CMD node -e "fetch('http://127.0.0.1:3000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s CMD ["/nodejs/bin/node","-e","fetch('http://127.0.0.1:3000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
 WORKDIR /app/apps/server
-CMD ["node","dist/main.js"]
+# Retain compatibility with docker run --entrypoint node and docker exec node.
+ENTRYPOINT []
+CMD ["/nodejs/bin/node","dist/main.js"]

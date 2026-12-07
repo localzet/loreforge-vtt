@@ -53,3 +53,10 @@ jobs:
           docker pull surrealdb/surrealdb:v3.2.6
           docker image inspect surrealdb/surrealdb:v3.2.6 --format 'Graph image ID: {{.Id}}'
           trivy image --timeout 10m --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --image-src docker surrealdb/surrealdb:v3.2.6
+      - name: Scan potential graph upgrade (not yet approved for deployment)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          docker pull surrealdb/surrealdb:v3.3.5
+          docker image inspect surrealdb/surrealdb:v3.3.5 --format 'Graph candidate image ID: {{.Id}}'
+          trivy image --timeout 10m --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --image-src docker surrealdb/surrealdb:v3.3.5
