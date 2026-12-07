@@ -158,7 +158,8 @@ Two independent browsers join the same room; player moves only owned token; both
 
 - [x] Optional combat movement budget with saved speed, known-cell constrained path, own-turn reset, atomic Dash, GM reposition override and hidden enemy budget projection.
 - [x] Difficult terrain paint and server-authoritative least-cost orthogonal movement, including fog/wall restrictions and budget rollback.
-- [ ] Diagonal modes, special movement and complete class exceptions.
+- [x] Optional equal-cost and fixed 1.5-cell diagonal square movement, conservative corner restrictions, weighted budgets and map metadata.
+- [ ] Alternating 5/10-foot diagonals, special movement and complete class exceptions.
 
 - [x] Server-managed timed combat conditions counted by round transitions, separate from manual conditions, expiry and scene/combat cleanup, authoritative incapacity checks.
 - [ ] Source/target turn timing, concentration-linked effects and recurring save triggers.

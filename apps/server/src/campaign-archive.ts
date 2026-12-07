@@ -103,7 +103,7 @@ export async function exportCampaign(store:Storage,assets:AssetStore|null,p:Prin
     image.tilePack={width:m.width,height:m.height,tiles:pack};
    }
   }
-  scenes.push({id:m.id,map:{format:"loreforge-map",version:1,name:m.name,width:m.width,height:m.height,cellFeet:m.cellFeet??5,visionRadius:m.visionRadius,visionMode:m.visionMode,lighting:m.lighting,areas:m.areas?.map(({id,...a})=>a),tiles:data.tiles,walls:data.walls.map(({id,...w})=>w),lights:data.lights.map(({id,...l})=>l),objects:data.objects.map(({id,...o})=>o)},tokens:data.tokens.map(({id,revision,...token})=>({id,revision,token})),...(background?{background}:{})});
+  scenes.push({id:m.id,map:{format:"loreforge-map",version:1,name:m.name,width:m.width,height:m.height,cellFeet:m.cellFeet??5,visionRadius:m.visionRadius,movementMode:m.movementMode,visionMode:m.visionMode,lighting:m.lighting,areas:m.areas?.map(({id,...a})=>a),tiles:data.tiles,walls:data.walls.map(({id,...w})=>w),lights:data.lights.map(({id,...l})=>l),objects:data.objects.map(({id,...o})=>o)},tokens:data.tokens.map(({id,revision,...token})=>({id,revision,token})),...(background?{background}:{})});
  }
  const audio:CampaignArchive["audio"]=[];
  for(const track of s.audioTracks??[]){

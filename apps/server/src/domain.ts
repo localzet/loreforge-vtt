@@ -166,6 +166,8 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      if(c.type==="media.resume"&&playback.paused){playback.startedAt=Date.now();playback.paused=false}
      break;
     }
+    case "map.movementMode":
+     assertGM(p);if(s.combat?.phase==="active")throw new DomainError(409,"End combat before changing movement mode");remember(s);s.scene={...s.scene,movementMode:c.mode};break;
     case "map.lighting":
      assertGM(p);remember(s);s.scene={...s.scene,lighting:c.lighting};break;
     case "area.create":
@@ -226,7 +228,7 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
     case "scene.import":{
      assertGM(p);if(s.archives.length>=30)throw new DomainError(409,"Scene limit");
      const m=c.map;resourceId=randomUUID();
-     const scene=fresh({id:resourceId,name:m.name,width:m.width,height:m.height,cellFeet:m.cellFeet,fog:true,visionRadius:m.visionRadius,visionMode:m.visionMode,lighting:m.lighting,areas:m.areas?.map(a=>({...a,id:randomUUID()}))});
+     const scene=fresh({id:resourceId,name:m.name,width:m.width,height:m.height,cellFeet:m.cellFeet,movementMode:m.movementMode,fog:true,visionRadius:m.visionRadius,visionMode:m.visionMode,lighting:m.lighting,areas:m.areas?.map(a=>({...a,id:randomUUID()}))});
      scene.tiles=m.tiles;scene.walls=m.walls.map(w=>({...w,id:randomUUID()}));scene.lights=m.lights.map(l=>({...l,id:randomUUID()}));scene.objects=m.objects.map(o=>({...o,id:randomUUID()}));
      activate(s,scene);break;
     }

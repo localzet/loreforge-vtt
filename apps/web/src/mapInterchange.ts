@@ -8,7 +8,7 @@ const uvtt=z.object({format:z.union([z.literal(.2),z.literal(.3)]),resolution:z.
 export type PortableMap=z.infer<typeof portable>;
 export function toPortableMap(s:Snapshot):MapFile{
  const m=s.scene;
- return mapFileSchema.parse({format:"loreforge-map",version:1,name:m.name,width:m.width,height:m.height,cellFeet:m.cellFeet??5,visionRadius:m.visionRadius,visionMode:m.visionMode,lighting:m.lighting,areas:m.areas?.map(({id,...a})=>a),tiles:s.tiles,walls:s.walls.map(({id,...w})=>w),lights:s.lights.map(({id,...l})=>l),objects:(s.objects??[]).map(({id,...o})=>o)});
+ return mapFileSchema.parse({format:"loreforge-map",version:1,name:m.name,width:m.width,height:m.height,cellFeet:m.cellFeet??5,visionRadius:m.visionRadius,movementMode:m.movementMode,visionMode:m.visionMode,lighting:m.lighting,areas:m.areas?.map(({id,...a})=>a),tiles:s.tiles,walls:s.walls.map(({id,...w})=>w),lights:s.lights.map(({id,...l})=>l),objects:(s.objects??[]).map(({id,...o})=>o)});
 }
 export function parseMapFile(raw:unknown,name:string):{file:PortableMap;warnings:string[]}{
  const direct=portable.safeParse(raw);if(direct.success)return {file:direct.data,warnings:[]};
