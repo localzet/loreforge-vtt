@@ -256,11 +256,22 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
   if(!assets||view.scene.backgroundId!==id)return reply.code(404).send({error:"Image not found"});
   const image=assets.get(id);return reply.type(image.mime).header("Cache-Control","private, no-store").send(image.bytes);
  });
+ // Upload registration is internal: arbitrary client commands cannot reference
+ // fabricated or previously deleted files. UUIDs are allocated by AssetStore.
+ const clientCommand=async(campaign:CampaignContext,p:Principal,raw:unknown)=>{
+  const type=raw&&typeof raw==="object"&&"type" in raw?raw.type:undefined;
+  if(type==="media.add")throw new DomainError(403,"Use the authenticated media upload endpoint");
+  const receipt=await campaign.store.command(p,raw);
+  // Never delete bytes before the durable metadata commit. A retry of the
+  // same successful command may safely retry unlinking this unique asset.
+  if(type==="media.remove"&&receipt.resourceId)campaign.assets?.removeAudio(receipt.resourceId);
+  return receipt;
+ };
  app.post("/api/v1/commands",async(req,reply)=>{
   const session=campaigns.authenticate(bearer(req.headers.authorization));
   if(!session)return reply.code(401).send({error:"Unauthorized"});
   const {campaign,p}=session,{store,assets,directory}=campaign;
-  const result=await store.command(p,req.body);notify(campaign);return result;
+  const result=await clientCommand(campaign,p,req.body);notify(campaign);return result;
  });
  io.use((socket,next)=>{
   const session=campaigns.authenticate(socket.handshake.auth.token);
@@ -281,7 +292,7 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
    if(!session||session.campaign.id!==campaign.id||session.p.id!==p.id){ack({ok:false,error:"Access revoked",status:401});socket.disconnect(true);return}
    const release=limits.begin(key);
    if(!release){ack({ok:false,error:"Rate limited",status:429});return}
-   try{const receipt=await store.command(p,raw);notify(campaign);ack(receipt)}
+   try{const receipt=await clientCommand(campaign,p,raw);notify(campaign);ack(receipt)}
    catch(e){const x=error(e);ack({ok:false,error:x.message,status:x.status})}finally{release()}
   });
  });

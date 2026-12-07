@@ -111,6 +111,17 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      assertGM(p);if((s.audioTracks??[]).length>=32)throw new DomainError(409,"Track limit");
      if(s.audioTracks?.some(t=>t.assetId===c.track.assetId))throw new DomainError(409,"Audio already registered");
      s.audioTracks=[...(s.audioTracks??[]),c.track];resourceId=c.track.assetId;break;
+    case "media.rename":
+    case "media.remove":{
+     assertGM(p);
+     const track=s.audioTracks?.find(t=>t.assetId===c.assetId);
+     if(!track)throw new DomainError(404,"Track unavailable");
+     if(c.type==="media.rename"){track.name=c.name;resourceId=track.assetId;break}
+     // Stop the active generation in the same transaction as removing the track.
+     if(s.audioPlayback?.assetId===c.assetId)s.audioPlayback=null;
+     s.audioTracks=s.audioTracks!.filter(t=>t.assetId!==c.assetId);
+     resourceId=c.assetId;break;
+    }
     case "media.play":
      assertGM(p);if(!s.audioTracks?.some(t=>t.assetId===c.assetId))throw new DomainError(404,"Track unavailable");
      resourceId=randomUUID();s.audioPlayback={assetId:c.assetId,startedAt:Date.now(),positionMs:0,paused:false,loop:c.loop,generation:resourceId};break;
