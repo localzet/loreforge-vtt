@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {Application,Graphics} from "pixi.js";
 import type {Snapshot,Token,Cell} from "@loreforge/contracts";
 const S=36;
-const terrain={stone:0x77716b,grass:0x34563b,water:0x2c5374,wall:0x43332a};
+const terrain={stone:0x77716b,grass:0x34563b,water:0x2c5374,difficult:0x84633c,wall:0x43332a};
 export function Board({snapshot,selected,gm,canMove,onCell,onToken,onMove,zoom=100,backgroundUrl,backgroundTiles={},measurement,readOnly=false}:{snapshot:Snapshot;selected:string|null;gm:boolean;canMove:(t:Token)=>boolean;onCell:(x:number,y:number)=>void;onToken:(token:Token)=>void;onMove:(t:Token,x:number,y:number)=>void;zoom?:number;backgroundUrl?:string;backgroundTiles?:Record<string,string>;measurement?:{from:Cell;to:Cell;kind:"ruler"|"circle"|"square"};readOnly?:boolean}){
  const {width:W,height:H}=snapshot.scene;
  const host=useRef<HTMLDivElement>(null),board=useRef<HTMLDivElement>(null),graphics=useRef<Graphics|null>(null),renderer=useRef<Application|null>(null),start=useRef<{x:number;y:number}|null>(null);
