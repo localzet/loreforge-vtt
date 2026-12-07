@@ -49,3 +49,20 @@ test("difficult terrain doubles entry cost and failed movement does not spend bu
  run(move(2,2),p);assert.equal(entry().movementRemaining,15);
  }finally{s.close()}
 });
+
+test("diagonal movement charges server budget and is GM-only",()=>{
+ const s=new Store(":memory:");try{
+ const run=(data:object,who:typeof gm|typeof p=gm)=>s.command(who,{id:randomUUID(),...data});
+ const state=()=>s.snapshot(gm),sceneId=state().scene.id;
+ assert.throws(()=>run({type:"map.movementMode",sceneId,mode:"diagonal-1.5"},p),/GM only/);
+ run({type:"map.movementMode",sceneId,mode:"diagonal-1.5"});
+ const a=run({type:"token.create",sceneId,token:{name:"Hero",owner:"player",hidden:false,x:1,y:1}}).resourceId!;
+ const b=run({type:"token.create",sceneId,token:{name:"Foe",owner:"gm",hidden:false,x:8,y:8}}).resourceId!;
+ const combatId=run({type:"combat.setup",sceneId,tokenIds:[a,b],enforceMovement:true}).resourceId!;
+ run({type:"combat.initiative",sceneId,combatId,tokenId:a,value:20});run({type:"combat.initiative",sceneId,combatId,tokenId:b,value:10});run({type:"combat.begin",sceneId,combatId});
+ assert.throws(()=>run({type:"map.movementMode",sceneId,mode:"orthogonal"}),/End combat/);
+ const entry=()=>state().combat!.combatants.find(t=>t.tokenId===a)!;
+ run({type:"token.move",sceneId,tokenId:a,revision:0,x:3,y:3,movementContext:{sceneId,combatId,tokenId:a,round:state().combat!.round,economyRevision:entry().economyRevision??0}},p);
+ assert.equal(entry().movementRemaining,15);
+ }finally{s.close()}
+});

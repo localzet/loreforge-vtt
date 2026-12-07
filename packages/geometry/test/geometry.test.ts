@@ -26,3 +26,21 @@ test("weighted movement chooses a cheaper detour and respects explored cells and
  assert.equal(movementCost(scene,a,b,difficult,[{...wall,open:true}]),7);
  assert.equal(movementCost(scene,a,b,difficult,[],new Set(["0,1"])),null);
 });
+
+test("diagonal costs and blocked or unknown corners",()=>{
+ const a={x:1,y:1},b={x:3,y:3},equal={...scene,movementMode:"diagonal" as const},weighted={...scene,movementMode:"diagonal-1.5" as const};
+ assert.equal(movementCost(scene,a,b,[],[]),4);
+ assert.equal(movementCost(equal,a,b,[],[]),2);
+ assert.equal(movementCost(weighted,a,b,[],[]),3);
+ assert.equal(findPath(equal,a,b,[],[])!.length,3);
+ const dest={x:2,y:2};
+ assert.equal(movementCost(weighted,a,dest,[{...dest,terrain:"difficult"}],[]),3);
+ const blocked=[{x:2,y:1,terrain:"wall" as const},{x:1,y:2,terrain:"wall" as const}];
+ const local=new Set(["1,1","2,1","1,2","2,2"]);
+ assert.equal(movementCost(equal,a,dest,blocked,[],local),null);
+ assert.equal(findPath(equal,a,dest,blocked,[],local),null);
+ assert.equal(movementCost(equal,a,dest,[],[],new Set(["1,1","2,2"])),null);
+ const door={id:"door",ax:2,ay:1,bx:2,by:2,door:true,open:false};
+ assert.equal(movementCost(equal,a,dest,[],[door],local),2);
+ assert.equal(movementCost(equal,a,dest,[],[{...door,open:true}],local),1);
+});

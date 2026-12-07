@@ -30,17 +30,35 @@ export function visibleCells(scene:SceneMeta,origins:Cell[],tiles:Tile[],walls:W
  }}
  return [...found.values()];
 }
+const cardinal=[[1,0],[-1,0],[0,1],[0,-1]] as const;
+const diagonalSteps=[[1,1],[1,-1],[-1,1],[-1,-1]] as const;
+function neighbors(scene:SceneMeta,p:Cell,blocked:Set<string>,walls:Wall[],allowed?:ReadonlySet<string>){
+ const pass=(n:Cell)=>inBounds(scene,n)&&!blocked.has(key(n))&&(!allowed||allowed.has(key(n)));
+ const edge=(a:Cell,b:Cell)=>!wallBlocks(center(a),center(b),walls);
+ const result:{cell:Cell;diagonal:boolean}[]=[];
+ const steps=scene.movementMode&&scene.movementMode!=="orthogonal"?[...cardinal,...diagonalSteps]:cardinal;
+ for(const [dx,dy] of steps){
+  const n={x:p.x+dx,y:p.y+dy};if(!pass(n)||!edge(p,n))continue;
+  const diagonal=dx!==0&&dy!==0;
+  if(diagonal){
+   const a={x:p.x+dx,y:p.y},b={x:p.x,y:p.y+dy};
+   if(!pass(a)||!pass(b)||!edge(p,a)||!edge(p,b)||!edge(a,n)||!edge(b,n))continue;
+  }
+  result.push({cell:n,diagonal});
+ }
+ return result;
+}
 export function findPath(scene:SceneMeta,from:Cell,to:Cell,tiles:Tile[],walls:Wall[],allowed?:ReadonlySet<string>):Cell[]|null{
  if(!inBounds(scene,from)||!inBounds(scene,to))return null;
  const blocked=new Set(tiles.filter(t=>t.terrain==="wall").map(key));
  if(blocked.has(key(to))||allowed&&!allowed.has(key(to)))return null;
  const queue=[from],seen=new Map<string,Cell|null>([[key(from),null]]);
  for(let i=0;i<queue.length;i++){const p=queue[i]!;if(key(p)===key(to)){const result=[p];let prev=seen.get(key(p));while(prev){result.push(prev);prev=seen.get(key(prev))}return result.reverse()}
-  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]] as const){const n={x:p.x+dx,y:p.y+dy};if(!inBounds(scene,n)||blocked.has(key(n))||seen.has(key(n))||allowed&&!allowed.has(key(n))||wallBlocks(center(p),center(n),walls))continue;seen.set(key(n),p);queue.push(n)}
+  for(const {cell:n} of neighbors(scene,p,blocked,walls,allowed)){if(seen.has(key(n)))continue;seen.set(key(n),p);queue.push(n)}
  }
  return null;
 }
-/** Least-cost orthogonal movement using bounded integer buckets.
+/** Least-cost movement using bounded half-cell integer buckets.
  * Entering difficult terrain costs two cells; leaving it does not.
  * Unknown cells and closed walls remain forbidden. */
 export function movementCost(scene:SceneMeta,from:Cell,to:Cell,tiles:Tile[],walls:Wall[],allowed?:ReadonlySet<string>):number|null{
@@ -48,15 +66,14 @@ export function movementCost(scene:SceneMeta,from:Cell,to:Cell,tiles:Tile[],wall
  const blocked=new Set(tiles.filter(t=>t.terrain==="wall").map(key));
  const difficult=new Set(tiles.filter(t=>t.terrain==="difficult").map(key));
  const dest=key(to);if(blocked.has(dest)||allowed&&!allowed.has(dest))return null;
- const start=key(from),limit=2*scene.width*scene.height;
+ const start=key(from),limit=6*scene.width*scene.height;
  const best=new Map<string,number>([[start,0]]),buckets:Cell[][]=Array.from({length:limit+1},()=>[]);
  buckets[0]!.push(from);
  for(let cost=0;cost<=limit;cost++)for(const p of buckets[cost]!){
-  const k=key(p);if(best.get(k)!==cost)continue;if(k===dest)return cost;
-  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]] as const){
-   const n={x:p.x+dx,y:p.y+dy},nk=key(n);
-   if(!inBounds(scene,n)||blocked.has(nk)||allowed&&!allowed.has(nk)||wallBlocks(center(p),center(n),walls))continue;
-   const next=cost+(difficult.has(nk)?2:1);
+  const k=key(p);if(best.get(k)!==cost)continue;if(k===dest)return cost/2;
+  for(const {cell:n,diagonal} of neighbors(scene,p,blocked,walls,allowed)){
+   const nk=key(n),step=diagonal&&scene.movementMode==="diagonal-1.5"?3:2;
+   const next=cost+step*(difficult.has(nk)?2:1);
    if(next>limit||next>=(best.get(nk)??Infinity))continue;
    best.set(nk,next);buckets[next]!.push(n);
   }
