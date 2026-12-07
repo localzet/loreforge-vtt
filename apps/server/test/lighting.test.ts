@@ -36,3 +36,48 @@ test("darkness, walls, darkvision and area clipping are server-authoritative",()
  run("scene.activate",{sceneId});assert.equal(s.snapshot(gm).scene.areas?.length,2);
  }finally{s.close()}
 });
+
+test("individual fog projects only own vision and memory, including scene switches and manual reveals",()=>{
+ const s=new Store(":memory:"),alice={id:"player:alice",role:"player"} as const,bob={id:"player:bob",role:"player"} as const,display={id:"display",role:"display"} as const;
+ const run=(type:string,payload:object={},who:typeof gm|typeof alice|typeof bob=gm)=>s.command(who,{type,id:randomUUID(),...payload});
+ try{
+ const sceneId=run("scene.create",{name:"Separate explorers",width:20,height:10}).resourceId!;
+ const a=run("token.create",{sceneId,token:{name:"Alice",owner:alice.id,hidden:false,x:1,y:1}}).resourceId!;
+ const b=run("token.create",{sceneId,token:{name:"Bob",owner:bob.id,hidden:false,x:17,y:1}}).resourceId!;
+ run("tile.paint",{sceneId,x:17,y:2,terrain:"difficult"});
+ run("fog.configure",{sceneId,enabled:true,visionRadius:2});
+ assert.ok(s.snapshot(alice).tokens.some(t=>t.id===b));
+ assert.throws(()=>run("fog.visionMode",{sceneId,mode:"individual"},alice),/GM only/);
+ run("fog.visionMode",{sceneId,mode:"individual"});
+ const at=(cells:{x:number;y:number}[],x:number,y:number)=>cells.some(c=>c.x===x&&c.y===y);
+ assert.equal(at(s.snapshot(alice).visible,17,1),false);
+ assert.equal(at(s.snapshot(alice).explored,17,1),false);
+ assert.equal(s.snapshot(alice).tokens.some(t=>t.id===b),false);
+ assert.equal(at(s.snapshot(alice).tiles,17,2),false);
+ assert.equal(at(s.snapshot(bob).explored,1,1),false);
+ assert.ok(at(s.snapshot(bob).tiles,17,2));
+ assert.ok(at(s.snapshot(display).visible,1,1)&&at(s.snapshot(display).visible,17,1));
+ assert.equal("individualExplored" in s.snapshot(alice),false);
+ assert.equal("individualExplored" in s.snapshot(gm),false);
+ assert.throws(()=>run("token.move",{sceneId,tokenId:a,revision:0,x:17,y:2},alice),/No traversable path/);
+ run("token.move",{sceneId,tokenId:a,revision:0,x:3,y:1},alice);
+ run("token.move",{sceneId,tokenId:a,revision:1,x:5,y:1},alice);
+ assert.ok(at(s.snapshot(alice).explored,1,1));
+ assert.equal(at(s.snapshot(alice).visible,1,1),false);
+ assert.equal(at(s.snapshot(bob).explored,5,1),false);
+ run("fog.reveal",{sceneId,cells:[{x:10,y:8}]});
+ assert.ok(at(s.snapshot(alice).explored,10,8)&&at(s.snapshot(bob).explored,10,8));
+ run("scene.create",{name:"Other",width:10,height:10});
+ assert.equal(s.snapshot(alice).explored.length,0);
+ run("scene.activate",{sceneId});
+ assert.ok(at(s.snapshot(alice).explored,1,1));
+ assert.equal(at(s.snapshot(bob).explored,1,1),false);
+ run("fog.reset",{sceneId});
+ assert.equal(at(s.snapshot(alice).explored,1,1),false);
+ assert.equal(at(s.snapshot(bob).explored,10,8),false);
+ run("map.undo",{sceneId});
+ assert.ok(at(s.snapshot(alice).explored,1,1));
+ run("fog.visionMode",{sceneId,mode:"party"});
+ assert.ok(s.snapshot(alice).tokens.some(t=>t.id===b));
+ }finally{s.close()}
+});

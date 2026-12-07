@@ -103,7 +103,7 @@ export async function exportCampaign(store:Storage,assets:AssetStore|null,p:Prin
     image.tilePack={width:m.width,height:m.height,tiles:pack};
    }
   }
-  scenes.push({id:m.id,map:{format:"loreforge-map",version:1,name:m.name,width:m.width,height:m.height,cellFeet:m.cellFeet??5,visionRadius:m.visionRadius,lighting:m.lighting,areas:m.areas?.map(({id,...a})=>a),tiles:data.tiles,walls:data.walls.map(({id,...w})=>w),lights:data.lights.map(({id,...l})=>l),objects:data.objects.map(({id,...o})=>o)},tokens:data.tokens.map(({id,revision,...token})=>({id,revision,token})),...(background?{background}:{})});
+  scenes.push({id:m.id,map:{format:"loreforge-map",version:1,name:m.name,width:m.width,height:m.height,cellFeet:m.cellFeet??5,visionRadius:m.visionRadius,visionMode:m.visionMode,lighting:m.lighting,areas:m.areas?.map(({id,...a})=>a),tiles:data.tiles,walls:data.walls.map(({id,...w})=>w),lights:data.lights.map(({id,...l})=>l),objects:data.objects.map(({id,...o})=>o)},tokens:data.tokens.map(({id,revision,...token})=>({id,revision,token})),...(background?{background}:{})});
  }
  const audio:CampaignArchive["audio"]=[];
  for(const track of s.audioTracks??[]){
@@ -127,7 +127,7 @@ export async function importCampaign(store:Storage,assets:AssetStore|null,p:Prin
  const audioTracks=a.audio.map(entry=>({...entry.track,assetId:assets!.putAudio(audioBytes(entry),entry.track.mime)}));
  const scenes:SceneData[]=a.scenes.map(s=>{
   const m=s.map,backgroundId=s.background?imported.get(s.background.id):undefined;
-  return {scene:{id:s.id,name:m.name,width:m.width,height:m.height,visionRadius:m.visionRadius,lighting:m.lighting,areas:m.areas?.map(a=>({...a,id:randomUUID()})),cellFeet:m.cellFeet,fog:true,...(backgroundId?{backgroundId,...(s.background?.tiles?{backgroundTilesId:backgroundId}:{})}:{})},tokens:s.tokens.map(t=>({...t.token,id:t.id,revision:t.revision})),tiles:m.tiles,walls:m.walls.map(w=>({...w,id:randomUUID()})),lights:m.lights.map(l=>({...l,id:randomUUID()})),objects:m.objects.map(o=>({...o,id:randomUUID()})),explored:[],combat:null};
+  return {scene:{id:s.id,name:m.name,width:m.width,height:m.height,visionRadius:m.visionRadius,lighting:m.lighting,areas:m.areas?.map(a=>({...a,id:randomUUID()})),cellFeet:m.cellFeet,fog:true,...(backgroundId?{backgroundId,...(s.background?.tiles?{backgroundTilesId:backgroundId}:{})}:{})},tokens:s.tokens.map(t=>({...t.token,id:t.id,revision:t.revision})),tiles:m.tiles,walls:m.walls.map(w=>({...w,id:randomUUID()})),lights:m.lights.map(l=>({...l,id:randomUUID()})),objects:m.objects.map(o=>({...o,id:randomUUID()})),explored:[],individualExplored:[],combat:null};
  });
  const current=scenes.find(s=>s.scene.id===a.activeScene)!;
  const state:RoomState={...empty(),...current,archives:scenes.filter(s=>s!==current),characters:a.characters.map(c=>({...c.sheet,id:c.id,revision:c.revision})),entities:a.entities.map(e=>({...e.entity,id:e.id,revision:e.revision})),relations:a.relations.map(r=>({...r.relation,id:r.id})),rules:a.rules.map(r=>({...r.rule,id:r.id,revision:r.revision})),templates:a.templates.map(t=>({...t.template,id:t.id,revision:t.revision})),macros:a.macros,audioTracks,audioPlayback:null,extensions:a.extensions};

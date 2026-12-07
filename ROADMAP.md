@@ -126,7 +126,8 @@ Two independent browsers join the same room; player moves only owned token; both
 
 ## Lighting and shared area increment
 - [x] Optional darkness, cell-based shadow-aware lights, token darkvision, server-authorized shared area overlays and portable map metadata.
-- [ ] Continuous soft shadow polygons, individual vision rather than party-shared vision, advanced cones and grid variants.
+- [x] Optional individual fog vision and compact per-owner exploration, isolated snapshots and movement, explicit party display, scene history and portable mode metadata.
+- [ ] Continuous soft shadow polygons, advanced cones and grid variants.
 
 ## Media increment
 - [x] Campaign-scoped uploaded audio, shared play/pause/resume/stop, local volume and consent, authorized active-track retrieval.
