@@ -100,6 +100,14 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
   const selected=accounts.select(s,cid);disconnectInvalid();return selected;
  });
  app.post("/api/v1/accounts/logout",async(req)=>{accounts.logout(accountOnly(req.headers.authorization));disconnectInvalid();return {ok:true}});
+ app.post("/api/v1/accounts/recovery-codes",{config:{rateLimit:{max:3,timeWindow:"1 minute"}}},async(req)=>{
+  const s=accountOnly(req.headers.authorization),{password}=z.object({password:z.string().min(12).max(128)}).strict().parse(req.body);
+  return {codes:await accounts.rotateRecoveryCodes(s,password)};
+ });
+ app.post("/api/v1/accounts/recover",{config:{rateLimit:{max:5,timeWindow:"1 minute"}}},async(req)=>{
+  const {username,code,next}=z.object({username:z.string().regex(/^[a-z0-9][a-z0-9_.-]{2,39}$/),code:z.string().min(68).max(68),next:z.string().min(12).max(128)}).strict().parse(req.body);
+  await accounts.recoverPassword(username,code,next);disconnectInvalid();return {ok:true};
+ });
  app.post("/api/v1/accounts/password",{config:{rateLimit:{max:5,timeWindow:"1 minute"}}},async(req)=>{
   const s=accountOnly(req.headers.authorization),input=z.object({current:z.string().min(12).max(128),next:z.string().min(12).max(128)}).strict().parse(req.body);
   const issued=await accounts.changePassword(s,input.current,input.next);disconnectInvalid();return accountInfo(issued.token);
