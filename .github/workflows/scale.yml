@@ -1,0 +1,59 @@
+name: Scale and reconnect matrix
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'apps/server/**'
+      - 'packages/contracts/**'
+      - 'packages/geometry/**'
+      - '.github/workflows/scale.yml'
+permissions:
+  contents: read
+jobs:
+  scale:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [sqlite, surreal]
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          ref: refs/heads/${{ github.head_ref || github.ref_name }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pin candidate
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git checkout --detach "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: docker build -t loreforge-scale .
+      - name: Exercise large scene, concurrent private commands and reconnect
+        env:
+          BACKEND: ${{ matrix.backend }}
+        run: |
+          set -euo pipefail
+          gm=$(openssl rand -hex 32); player=$(openssl rand -hex 32); display=$(openssl rand -hex 32); mcp=$(openssl rand -hex 32); pass=$(openssl rand -hex 32)
+          docker network create lf-scale
+          trap 'docker logs lf-scale-app 2>/dev/null || true; docker rm -fv lf-scale-app lf-scale-db >/dev/null 2>&1 || true; docker network rm lf-scale >/dev/null 2>&1 || true' EXIT
+          graph=()
+          if [[ "$BACKEND" == surreal ]]; then
+            docker run -d --name lf-scale-db --network lf-scale -e SURREAL_USER=root -e "SURREAL_PASS=$pass" surrealdb/surrealdb:v3.3.5 start --bind 0.0.0.0:8000 memory
+            for i in $(seq 1 60); do docker exec lf-scale-db /surreal is-ready --endpoint http://127.0.0.1:8000 >/dev/null 2>&1 && break; sleep 1; done
+            docker exec lf-scale-db /surreal is-ready --endpoint http://127.0.0.1:8000
+            graph=(-e STORE=surreal -e SURREAL_URL=http://lf-scale-db:8000 -e SURREAL_USER=root -e "SURREAL_PASS=$pass")
+          fi
+          docker run -d --name lf-scale-app --network lf-scale -p 127.0.0.1:3195:3000 -e "GM_TOKEN=$gm" -e "PLAYER_TOKEN=$player" -e "DISPLAY_TOKEN=$display" -e "LOREFORGE_MCP_TOKEN=$mcp" -e VTT_PUBLIC_URL=http://127.0.0.1:3195 "${graph[@]}" loreforge-scale
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:3195/health >/dev/null 2>&1 && break; sleep 1; done
+          curl -fsS http://127.0.0.1:3195/health
+          LOREFORGE_DISPOSABLE_LOAD_TEST=yes LOREFORGE_LOAD_SCALE=yes LOREFORGE_LOAD_URL=http://127.0.0.1:3195 LOREFORGE_LOAD_GM_TOKEN="$gm" pnpm --filter @loreforge/server exec tsx test/load-smoke.ts

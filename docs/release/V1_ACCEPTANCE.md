@@ -37,3 +37,6 @@ Audit 47783372148 failed at live Open5e import (timeout, before scanning the app
 
 ## Verified post-beta.4 candidates and next publication gate
 PR #37 passed Foundation CI 47784699120, strict container audit 47784699122, dependency audit 47784699100 and eight historical upgrade jobs 47784699115. PR #38 passed Foundation CI 47785232971, dependency audit 47785232938 and published-version upgrades 47785232812. These changes are merged at 29d2f405d17d31e507b36b938a23381c89a059597cddfae9d0111275d1c387c1. The next release requires both Foundation verification and the reusable eight-job upgrade matrix on its exact main commit, plus exact-image CVE scanning. No claims of independent review or target-host acceptance are made.
+
+## Expanded scale/reconnect candidate
+Scale and reconnect matrix runs a disposable application on SQLite and SurrealDB v3.3.5 separately, with 16 named players, a 60×60 individual-fog map, 33 lore nodes (16 secret), 16 relations, 128 concurrent commands plus retries and offline private rolls, then reconnects all players. Measures p95 acknowledgement and reconnect time, checks private projections and offline-update recovery. The existing six-client smoke remains unchanged in scope. This is a bounded synthetic CI test, not a 24-hour soak or target-hardware benchmark; record actual successful runs and timings before marking any assurance gate.
