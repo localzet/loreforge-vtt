@@ -11,3 +11,6 @@ coverage/
 backups/
 apps/web/test-results/
 apps/web/playwright-report/
+
+# Generated from the checksum-pinned published release for CI builds.
+/release-content/compendium.json

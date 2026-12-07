@@ -8,7 +8,14 @@ COPY scripts/build-runtime.mjs ./scripts/build-runtime.mjs
 RUN pnpm install --frozen-lockfile
 RUN pnpm typecheck && pnpm test && pnpm build && node scripts/build-runtime.mjs
 ARG INCLUDE_SRD=0
-RUN mkdir -p /app/content && if [ "$INCLUDE_SRD" = "1" ]; then pnpm --filter @loreforge/server exec tsx src/import-open5e.ts /app/content/compendium.json; fi
+COPY release-content/ /tmp/release-content/
+COPY scripts/validate-release-srd.mjs ./scripts/validate-release-srd.mjs
+RUN mkdir -p /app/content && case "$INCLUDE_SRD" in \
+  0) ;; \
+  1) pnpm --filter @loreforge/server exec tsx src/import-open5e.ts /app/content/compendium.json ;; \
+  2) cp /tmp/release-content/compendium.json /app/content/compendium.json ;; \
+  *) echo "Invalid INCLUDE_SRD" >&2; exit 2 ;; esac \
+  && if [ "$INCLUDE_SRD" != "0" ]; then node scripts/validate-release-srd.mjs /app/content/compendium.json; fi
 
 # Install only production workspace dependencies. Compile TypeScript in build;
 # tsx/esbuild are not needed by the running application.
