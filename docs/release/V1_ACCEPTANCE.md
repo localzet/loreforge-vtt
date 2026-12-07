@@ -40,3 +40,5 @@ PR #37 passed Foundation CI 47784699120, strict container audit 47784699122, dep
 
 ## Expanded scale/reconnect candidate
 Scale and reconnect matrix runs a disposable application on SQLite and SurrealDB v3.3.5 separately, with 16 named players, a 60×60 individual-fog map, 33 lore nodes (16 secret), 16 relations, 128 concurrent commands plus retries and offline private rolls, then reconnects all players. Measures p95 acknowledgement and reconnect time, checks private projections and offline-update recovery. The existing six-client smoke remains unchanged in scope. This is a bounded synthetic CI test, not a 24-hour soak or target-hardware benchmark; record actual successful runs and timings before marking any assurance gate.
+
+Scale matrix 47931397361 passed on both backends: SQLite p95 acknowledgement 381 ms, reconnect 41 ms; SurrealDB p95 3780 ms, reconnect 405 ms. This is a 16-client synthetic run, not a production benchmark. SurrealDB latency warrants profiling before a larger table or prolonged workload. The PR #41 candidate passed Foundation CI and eight historical application migrations. Independent review, soak and target-host acceptance are still open.

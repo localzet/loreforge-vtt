@@ -269,6 +269,7 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
  const clientCommand=async(campaign:CampaignContext,p:Principal,raw:unknown)=>{
   const type=raw&&typeof raw==="object"&&"type" in raw?raw.type:undefined;
   if(type==="media.add")throw new DomainError(403,"Use the authenticated media upload endpoint");
+  if(type==="map.background.tiles"||(type==="map.background"&&raw&&typeof raw==="object"&&"backgroundId" in raw&&raw.backgroundId!==null))throw new DomainError(403,"Use the authenticated map upload endpoint");
   const receipt=await campaign.store.command(p,raw);
   // Never delete bytes before the durable metadata commit. A retry of the
   // same successful command may safely retry unlinking this unique asset.

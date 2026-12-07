@@ -16,6 +16,8 @@ async function check(source:Storage,target:Storage,assets:AssetStore,targetAsset
  const b=(await cmd({type:"world.create",entity:{kind:"npc",name:"Follower",description:"Public",visibility:"public"}})).resourceId!;
  await cmd({type:"world.link",relation:{from:a,to:b,label:"follows",visibility:"public"}});
  const scene=(await cmd({type:"scene.create",name:"Temple",width:5,height:5})).resourceId!;
+ await cmd({type:"fog.visionMode",sceneId:scene,mode:"individual"});
+ await cmd({type:"map.movementMode",sceneId:scene,mode:"diagonal-1.5"});
  const jpeg=Buffer.from([255,216,255,224,255,217]),asset=assets.put(jpeg,"image/jpeg");
  assets.putTiles(asset,5,5,Array.from({length:25},(_,i)=>({x:i%5,y:Math.floor(i/5),jpeg:jpeg.toString("base64")})));
  await cmd({type:"map.background",sceneId:scene,backgroundId:asset});
@@ -23,12 +25,16 @@ async function check(source:Storage,target:Storage,assets:AssetStore,targetAsset
  await cmd({type:"object.create",sceneId:scene,object:{name:"Altar",kind:"table",x:2,y:2,width:1,height:1,hidden:true}});
  await assert.rejects(()=>exportCampaign(source,assets,p,"Denied"),/GM only/);
  const archive=await exportCampaign(source,assets,gm,"Campaign");assert.equal(archive.scenes.length,2);
+ const exported=archive.scenes.find(s=>s.id===scene)!;
+ assert.equal(exported.map.visionMode,"individual");assert.equal(exported.map.movementMode,"diagonal-1.5");
  assert.throws(()=>validateArchive({...archive,images:[{...archive.images[0]!,sha256:"0".repeat(64)}]}),/checksum/);
  await assert.rejects(()=>importCampaign(target,targetAssets,p,archive),/GM only/);
  await importCampaign(target,targetAssets,gm,archive);
  const g=await target.snapshot(gm),v=await target.snapshot(p);
  assert.equal(g.entities.length,2);assert.equal(v.entities.length,1);assert.equal(v.relations.length,0);assert.equal((await target.neighbors(gm,a)).relations.length,1);
  assert.equal(g.scenes.length,2);assert.equal(g.objects[0]!.name,"Altar");assert.equal(v.objects.length,0);
+ assert.equal(g.scene.visionMode,"individual");assert.equal(v.scene.visionMode,"individual");
+ assert.equal(g.scene.movementMode,"diagonal-1.5");assert.equal(v.scene.movementMode,"diagonal-1.5");
  assert.equal(g.scene.fog,true);assert.equal(v.scene.backgroundId,undefined);assert.notEqual(g.scene.backgroundId,asset);
  assert.deepEqual(targetAssets.get(g.scene.backgroundId!).bytes,jpeg);
  assert.equal(Object.keys(targetAssets.getTiles(g.scene.backgroundTilesId!,["0,0"])).length,1);
