@@ -16,7 +16,8 @@ appvol="$prefix-restored-app"; graphvol="$prefix-restored-graph"
 base=(docker compose -f compose.yaml -f compose.graph.yaml -f "$tmp/test.yaml")
 restored=(docker compose -p "$prefix-restored" -f compose.yaml -f compose.graph.yaml -f "$tmp/test.yaml" -f "$tmp/restored.yaml")
 cleanup(){
- "${restored[@]}" logs --tail 50 loreforge surreal >&2 || true
+ "${base[@]}" logs --tail 80 loreforge surreal graph-volume-init >&2 || true
+ "${restored[@]}" logs --tail 80 loreforge surreal graph-volume-init >&2 || true
  "${restored[@]}" down >/dev/null 2>&1 || true
  "${base[@]}" down -v >/dev/null 2>&1 || true
  docker volume rm "$appvol" "$graphvol" >/dev/null 2>&1 || true
