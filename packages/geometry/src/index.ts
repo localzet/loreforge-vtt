@@ -40,6 +40,29 @@ export function findPath(scene:SceneMeta,from:Cell,to:Cell,tiles:Tile[],walls:Wa
  }
  return null;
 }
+/** Least-cost orthogonal movement using bounded integer buckets.
+ * Entering difficult terrain costs two cells; leaving it does not.
+ * Unknown cells and closed walls remain forbidden. */
+export function movementCost(scene:SceneMeta,from:Cell,to:Cell,tiles:Tile[],walls:Wall[],allowed?:ReadonlySet<string>):number|null{
+ if(!inBounds(scene,from)||!inBounds(scene,to))return null;
+ const blocked=new Set(tiles.filter(t=>t.terrain==="wall").map(key));
+ const difficult=new Set(tiles.filter(t=>t.terrain==="difficult").map(key));
+ const dest=key(to);if(blocked.has(dest)||allowed&&!allowed.has(dest))return null;
+ const start=key(from),limit=2*scene.width*scene.height;
+ const best=new Map<string,number>([[start,0]]),buckets:Cell[][]=Array.from({length:limit+1},()=>[]);
+ buckets[0]!.push(from);
+ for(let cost=0;cost<=limit;cost++)for(const p of buckets[cost]!){
+  const k=key(p);if(best.get(k)!==cost)continue;if(k===dest)return cost;
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]] as const){
+   const n={x:p.x+dx,y:p.y+dy},nk=key(n);
+   if(!inBounds(scene,n)||blocked.has(nk)||allowed&&!allowed.has(nk)||wallBlocks(center(p),center(n),walls))continue;
+   const next=cost+(difficult.has(nk)?2:1);
+   if(next>limit||next>=(best.get(nk)??Infinity))continue;
+   best.set(nk,next);buckets[next]!.push(n);
+  }
+ }
+ return null;
+}
 export function knownWall(w:Wall,explored:Set<string>){
  const steps=Math.max(1,Math.ceil(Math.hypot(w.bx-w.ax,w.by-w.ay)*2));
  for(let i=0;i<=steps;i++){const x=w.ax+(w.bx-w.ax)*i/steps,y=w.ay+(w.by-w.ay)*i/steps;

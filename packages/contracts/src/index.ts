@@ -77,7 +77,7 @@ export type MapObject=z.infer<typeof mapObjectInput>&{id:string};
 export const mapFileSchema=z.object({
  format:z.literal("loreforge-map"),version:z.literal(1),name:z.string().trim().min(1).max(120),
  width:z.number().int().min(5).max(60),height:z.number().int().min(5).max(60),cellFeet:z.number().finite().min(1).max(100),
- visionRadius:z.number().int().min(1).max(15),lighting:z.enum(["ambient","dark"]).optional(),areas:z.array(areaInput).max(30).optional(),tiles:z.array(pointSchema.extend({terrain:z.enum(["stone","grass","water","wall"])})).max(3600),
+ visionRadius:z.number().int().min(1).max(15),lighting:z.enum(["ambient","dark"]).optional(),areas:z.array(areaInput).max(30).optional(),tiles:z.array(pointSchema.extend({terrain:z.enum(["stone","grass","water","difficult","wall"])})).max(3600),
  walls:z.array(wallInput).max(500),lights:z.array(lightInput).max(100),objects:z.array(mapObjectInput).max(300).default([])
 }).strict().superRefine((map,ctx)=>{
  const issue=(message:string)=>ctx.addIssue({code:z.ZodIssueCode.custom,message});
@@ -154,7 +154,7 @@ export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("object.update"),id,sceneId:id,objectId:id,object:mapObjectInput}).strict(),
  z.object({type:z.literal("object.delete"),id,sceneId:id,objectId:id}).strict(),
  z.object({type:z.literal("scene.generate"),id,name:z.string().trim().min(1).max(120),width:z.number().int().min(12).max(60),height:z.number().int().min(12).max(60),seed:z.number().int().min(0).max(4294967295),rooms:z.number().int().min(2).max(20)}).strict(),
- z.object({type:z.literal("map.paintRect"),id,sceneId:id,from:pointSchema,to:pointSchema,terrain:z.enum(["stone","grass","water","wall","empty"])}).strict(),
+ z.object({type:z.literal("map.paintRect"),id,sceneId:id,from:pointSchema,to:pointSchema,terrain:z.enum(["stone","grass","water","difficult","wall","empty"])}).strict(),
  z.object({type:z.literal("map.scale"),id,sceneId:id,cellFeet:z.number().min(1).max(100)}).strict(),
  z.object({type:z.literal("map.redo"),id,sceneId:id}).strict(),
  z.object({type:z.literal("dice.formula"),id,formula:z.string().min(1).max(160),private:z.boolean(),label:z.string().max(120).optional()}).strict(),
@@ -202,7 +202,7 @@ export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("character.update"),id,actorId:id,revision:z.number().int().nonnegative(),sheet:sheetInput}).strict(),
  z.object({type:z.literal("token.move"),id,sceneId:id.optional(),teleport:z.boolean().optional(),movementContext:combatCostRefSchema.optional(),tokenId:id,revision:z.number().int().nonnegative(),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59)}).strict(),
  z.object({type:z.literal("token.create"),id,sceneId:id.optional(),token:tokenInput}).strict(),
- z.object({type:z.literal("tile.paint"),id,sceneId:id.optional(),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),terrain:z.enum(["stone","grass","water","wall","empty"])}).strict(),
+ z.object({type:z.literal("tile.paint"),id,sceneId:id.optional(),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),terrain:z.enum(["stone","grass","water","difficult","wall","empty"])}).strict(),
  z.object({type:z.literal("dice.roll"),id,sides,count:z.number().int().min(1).max(20),modifier:z.number().int().min(-100).max(100),private:z.boolean(),mode:rollMode.optional(),label:z.string().trim().max(120).optional()}).strict(),
  z.object({type:z.literal("draft.approve"),id,draftId:id}).strict(),
  z.object({type:z.literal("draft.discard"),id,draftId:id}).strict(),
@@ -216,7 +216,7 @@ export type EntityInput=z.infer<typeof entityInput>;
 export type Entity=EntityInput & {id:string;revision:number};
 export type Relation=z.infer<typeof relationInput> & {id:string};
 export type Token=z.infer<typeof tokenInput> & {id:string;revision:number};
-export type Tile={x:number;y:number;terrain:"stone"|"grass"|"water"|"wall"};
+export type Tile={x:number;y:number;terrain:"stone"|"grass"|"water"|"difficult"|"wall"};
 export type ChatMessage={id:string;by:string;text:string;private:boolean;at:string};
 export type DiceMacro={id:string;owner:string;name:string;formula:string;private:boolean};
 export type Roll={id:string;formula?:string;groups?:DiceGroup[];mode?:RollMode;manual?:boolean;label?:string;by:string;sides:number;values:number[];modifier:number;total:number;private:boolean;at:string};

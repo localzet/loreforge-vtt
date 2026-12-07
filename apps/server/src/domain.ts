@@ -3,7 +3,7 @@ import {validateRule,executeRule} from "./rule-engine.js";
 import {generateDungeon} from "./dungeon.js";
 import {applyCharacterRule,resolveAttack} from "./character-rules.js";
 import {effectiveConditions,preparationActionSchema,draftBundleInput,defaultVitals,entityInput,draftTargetSchema,parseDiceFormula,evaluateDiceFormula} from "@loreforge/contracts";
-import {key,inBounds,findPath,visibleCells,knownWall,illuminatedCells,darkVisibleCells,areaCells} from "@loreforge/geometry";
+import {key,inBounds,findPath,movementCost,visibleCells,knownWall,illuminatedCells,darkVisibleCells,areaCells} from "@loreforge/geometry";
 import type {Principal,Snapshot,Command,Receipt,EntityInput,Draft,Entity,Relation,SceneData,SceneMeta,Cell,Combat,DraftBundle,DraftBundleInput,DraftTarget,PreparationAction,PreparationDraft,SheetInput,SheetTemplate,ActionCost,CombatCostRef,Combatant} from "@loreforge/contracts";
 export class DomainError extends Error {constructor(public readonly status:number,message:string){super(message)}}
 const assertGM=(p:Principal)=>{if(p.role!=="gm")throw new DomainError(403,"GM only")};
@@ -410,9 +410,9 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
       if(!c.movementContext||c.movementContext.tokenId!==t.id)throw new DomainError(409,"Movement context changed");
       const entry=movementEntry(s,p,c.movementContext);
       const known=p.role!=="gm"&&s.scene.fog?new Set([...s.explored,...vision(s),t].map(key)):undefined;
-      const path=findPath(s.scene,t,c,s.tiles,s.walls,known);
-      if(!path)throw new DomainError(409,"No traversable path");
-      const cost=Math.round((path.length-1)*(s.scene.cellFeet??5)*1000)/1000;
+      const cells=movementCost(s.scene,t,c,s.tiles,s.walls,known);
+      if(cells===null)throw new DomainError(409,"No traversable path");
+      const cost=Math.round(cells*(s.scene.cellFeet??5)*1000)/1000;
       if(cost>(entry.movementRemaining??0))throw new DomainError(409,"Movement budget exceeded");
       entry.movementRemaining=Math.round(((entry.movementRemaining??0)-cost)*1000)/1000;
       entry.economyRevision=(entry.economyRevision??0)+1;
