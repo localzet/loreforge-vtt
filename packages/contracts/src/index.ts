@@ -23,7 +23,22 @@ export type DamageType=typeof damageTypes[number];
 export const conditionKeys=["blinded","charmed","deafened","frightened","grappled","incapacitated","invisible","paralyzed","petrified","poisoned","prone","restrained","stunned","unconscious"] as const;
 export const slotSchema=z.object({level:z.number().int().min(1).max(9),max:z.number().int().min(0).max(20),used:z.number().int().min(0).max(20)}).strict().refine(s=>s.used<=s.max);
 export const resourceSchema=z.object({key:z.string().regex(/^[a-zA-Z0-9_-]{1,40}$/),name:z.string().trim().min(1).max(80),max:z.number().int().min(0).max(1000),used:z.number().int().min(0).max(1000),reset:z.enum(["short","long","manual"])}).strict().refine(r=>r.used<=r.max);
-export const vitalsSchema=z.object({temporaryHp:z.number().int().min(0).max(10000),deathSuccesses:z.number().int().min(0).max(3),deathFailures:z.number().int().min(0).max(3),stable:z.boolean(),dead:z.boolean(),concentrating:z.string().max(120),exhaustion:z.number().int().min(0).max(6),conditions:z.array(z.enum(conditionKeys)).max(14),resistances:z.array(z.enum(damageTypes)).max(13),immunities:z.array(z.enum(damageTypes)).max(13),vulnerabilities:z.array(z.enum(damageTypes)).max(13),slots:z.array(slotSchema).max(9),resources:z.array(resourceSchema).max(30),hitDice:z.object({sides:z.union([z.literal(6),z.literal(8),z.literal(10),z.literal(12)]),max:z.number().int().min(0).max(20),used:z.number().int().min(0).max(20)}).strict().refine(d=>d.used<=d.max)}).strict().refine(v=>new Set(v.slots.map(s=>s.level)).size===v.slots.length&&new Set(v.resources.map(r=>r.key)).size===v.resources.length,{message:"Duplicate resource or spell slot"});
+export const hitDieSides=z.union([z.literal(6),z.literal(8),z.literal(10),z.literal(12)]);
+export type HitDieSides=z.infer<typeof hitDieSides>;
+export const hitDicePoolSchema=z.object({sides:hitDieSides,max:z.number().int().min(0).max(20),used:z.number().int().min(0).max(20)}).strict().refine(d=>d.used<=d.max);
+export type HitDicePool=z.infer<typeof hitDicePoolSchema>;
+export const hitDiceSelectionSchema=z.array(z.object({sides:hitDieSides,count:z.number().int().min(1).max(20)}).strict()).min(1).max(4).refine(a=>new Set(a.map(x=>x.sides)).size===a.length&&a.reduce((n,x)=>n+x.count,0)<=20);
+export function summarizeHitDice(pools:readonly HitDicePool[]):HitDicePool{
+ return {sides:pools[0]?.sides??8,max:pools.reduce((n,p)=>n+p.max,0),used:pools.reduce((n,p)=>n+p.used,0)};
+}
+/** Reconfigure capacities without silently restoring spent dice when size changes. */
+export function reconcileHitDice(previous:readonly HitDicePool[],capacities:readonly {sides:HitDieSides;count:number}[]):HitDicePool[]{
+ const pools=capacities.map(h=>({sides:h.sides,max:h.count,used:Math.min(h.count,previous.find(p=>p.sides===h.sides)?.used??0)})).sort((a,b)=>a.sides-b.sides);
+ let remaining=Math.min(summarizeHitDice(previous).used,summarizeHitDice(pools).max)-summarizeHitDice(pools).used;
+ for(const p of pools){const extra=Math.min(remaining,p.max-p.used);p.used+=extra;remaining-=extra}
+ return pools;
+}
+export const vitalsSchema=z.object({temporaryHp:z.number().int().min(0).max(10000),deathSuccesses:z.number().int().min(0).max(3),deathFailures:z.number().int().min(0).max(3),stable:z.boolean(),dead:z.boolean(),concentrating:z.string().max(120),exhaustion:z.number().int().min(0).max(6),conditions:z.array(z.enum(conditionKeys)).max(14),resistances:z.array(z.enum(damageTypes)).max(13),immunities:z.array(z.enum(damageTypes)).max(13),vulnerabilities:z.array(z.enum(damageTypes)).max(13),slots:z.array(slotSchema).max(9),resources:z.array(resourceSchema).max(30),hitDice:hitDicePoolSchema,hitDicePools:z.array(hitDicePoolSchema).min(1).max(4).optional()}).strict().refine(v=>new Set(v.slots.map(s=>s.level)).size===v.slots.length&&new Set(v.resources.map(r=>r.key)).size===v.resources.length,{message:"Duplicate resource or spell slot"}).refine(v=>{if(!v.hitDicePools)return true;const p=v.hitDicePools,h=summarizeHitDice(p);return new Set(p.map(x=>x.sides)).size===p.length&&p.every(x=>x.max>0)&&h.max<=20&&h.max===v.hitDice.max&&h.used===v.hitDice.used&&h.sides===v.hitDice.sides},{message:"Invalid mixed hit dice or inconsistent legacy aggregate"});
 export type Vitals=z.infer<typeof vitalsSchema>;
 export const defaultVitals=():Vitals=>({temporaryHp:0,deathSuccesses:0,deathFailures:0,stable:false,dead:false,concentrating:"",exhaustion:0,conditions:[],resistances:[],immunities:[],vulnerabilities:[],slots:[],resources:[],hitDice:{sides:8,max:0,used:0}});
 export const actionCostSchema=z.enum(["action","bonus","reaction"]);
@@ -166,7 +181,7 @@ export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("dice.macro.roll"),id,macroId:id}).strict(),
  z.object({type:z.literal("character.attack"),id,actorId:id,revision:z.number().int().nonnegative(),targetId:id,targetRevision:z.number().int().nonnegative(),attackKey:z.string().max(40),mode:rollMode,cover:z.union([z.literal(0),z.literal(2),z.literal(5)]),combatCost:combatCostRefSchema.optional()}).strict(),
  z.object({type:z.literal("character.damage"),id,actorId:id,revision:z.number().int().nonnegative(),amount:z.number().int().min(0).max(10000),damageType:z.enum(damageTypes),critical:z.boolean()}).strict(),
- z.object({type:z.literal("character.rest"),id,actorId:id,revision:z.number().int().nonnegative(),rest:z.enum(["short","long"]),hitDice:z.number().int().min(0).max(20)}).strict(),
+ z.object({type:z.literal("character.rest"),id,actorId:id,revision:z.number().int().nonnegative(),rest:z.enum(["short","long"]),hitDice:z.number().int().min(0).max(20),hitDiceBySize:hitDiceSelectionSchema.optional()}).strict(),
  z.object({type:z.literal("character.deathSave"),id,actorId:id,revision:z.number().int().nonnegative()}).strict(),
  z.object({type:z.literal("character.spend"),id,actorId:id,revision:z.number().int().nonnegative(),resource:z.discriminatedUnion("kind",[z.object({kind:z.literal("slot"),level:z.number().int().min(1).max(9)}),z.object({kind:z.literal("custom"),key:z.string().max(40)})]),amount:z.number().int().min(1).max(20)}).strict(),
  z.object({type:z.literal("character.concentration"),id,actorId:id,revision:z.number().int().nonnegative(),spell:z.string().max(120)}).strict(),

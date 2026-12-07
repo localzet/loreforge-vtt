@@ -109,7 +109,8 @@ Two independent browsers join the same room; player moves only owned token; both
 ## Character builder and licensed data
 - [x] SRD class/multiclass level configuration, proficiency, suggested standard/pact slots and hit dice summary; compendium references attached to saved sheets.
 - [x] Dedicated live SRD import verification workflow with downloadable checksummed pack (actual run must succeed).
-- [ ] Full class features, mixed hit dice rest handling, complete verified RU content, custom sheet template editor.
+- [x] Mixed hit dice pools, class-based capacity recommendations, per-size short rest spend and edition-aware recovery, legacy aggregate compatibility.
+- [ ] Full class features, complete verified RU content, custom sheet template editor.
 
 ## MCP preparation increment
 - [x] Typed character create/update, scene import/generation and rule save proposals; GM-only approval/discard, revision validation, scope and projection checks.
