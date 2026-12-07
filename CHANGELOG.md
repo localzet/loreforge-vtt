@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.2.0-beta.3 — session-readiness increment
+
+- Server-validated action, bonus action and reaction budgets, optional saved attack/rule costs and atomic charge/effect execution.
+- Optional combat movement budgets and Dash; turn reset, GM overrides and authorized projection.
+- Round-based timed conditions in declarative rules; manual and timed conditions remain separate.
+- Mixed dice formulas support bounded keep/drop highest/lowest (`kh`, `kl`, `dh`, `dl`); original rolls and dropped dice remain visible in the authorized history.
+- Principal-wide realtime quotas, connection caps and coalesced snapshots.
+- Published v0.1.0-beta.1 and v0.2.0-beta.2 upgrade regression matrix for SQLite and SurrealDB.
+
+Use this prerelease for trusted-group session preparation. Prefer the already CI-tested SQLite cold recovery path for a fresh deployment; the persistent graph cold recovery fix is being verified separately. Do not change the backend of an existing campaign without migration. No claim of stable v1.0 acceptance, independent security audit or production deployment is made.
+
 ## v0.2.0-beta.2 — tabletop and security checkpoint
 
 - Cell-based light visibility and darkness, token darkvision, shared GM-authorized spell areas.

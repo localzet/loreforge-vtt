@@ -1,8 +1,8 @@
-# Docker + Traefik — foundation preview
-Пока не production-ready: одна кампания/комната, один GM, один общий player credential, один read-only экран. Используйте отдельные тестовые данные. SQLite — локальный вариант; SurrealDB — опциональный native graph preview. Нет индивидуальных аккаунтов и полной изоляции кампаний.
+# Docker + Traefik — multi-campaign beta
+Пока не stable v1.0: доступны изолированные кампании, индивидуальные аккаунты и приглашения, scoped MCP, отдельный режим экрана. Используйте доверенную группу и тестовые данные. Для новой игры рекомендуется SQLite с проверенным холодным восстановлением; SurrealDB — опциональное графовое хранилище, проверка восстановления постоянного тома ведётся отдельно.
 
 ## Локальный запуск
-Docker Engine + Compose v2, Bash, OpenSSL. Склонируйте ветку foundation/architecture.
+Docker Engine + Compose v2, Bash, OpenSSL. Склонируйте репозиторий и выберите опубликованный тег (или main для сборки из исходников).
 ```bash
 bash scripts/generate-env.sh
 docker compose -f compose.local.yaml up -d --build
