@@ -8,6 +8,7 @@ candidate=${3:?candidate image}
 case "$version" in
  v0.1.0-beta.1) digest=cfcfc30c6362a6346f580b79b80da2de775bb9c6f3f0525807f8971666f574fb ;;
  v0.2.0-beta.2) digest=5c0bee7d8f5501f623f03fa26a4538c47638a655427668845fc1659626a0077d ;;
+ v0.2.0-beta.3) digest=9e96fe2dc49f8fc4b2752d03d1b4bfa4ab03d9a367b9f6f3e3280ee9f0b95a5e ;;
  *) exit 2 ;;
 esac
 [[ "$backend" == sqlite || "$backend" == surreal ]] || exit 2
@@ -62,7 +63,7 @@ base64 -d > "$tmp/map.png" <<'PNG'
 iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=
 PNG
 asset=$(request "$gm" /api/v1/map-background -H "X-Scene-Id: $scene" -H 'Content-Type: image/png' --data-binary @"$tmp/map.png" | jq -er .assetId)
-if [[ "$version" == v0.2.0-beta.2 ]]; then
+if [[ "$version" == v0.2.0-beta.2 || "$version" == v0.2.0-beta.3 ]]; then
  accountPass=$(openssl rand -hex 24)
  accountToken=$(post "$managedToken" /api/v1/accounts/register "$(jq -nc --arg password "$accountPass" '{username:"upgradehero",password:$password}')" | jq -er .token)
  post "$accountToken" /api/v1/accounts/select '{"campaignId":"main"}' >/dev/null
@@ -85,7 +86,7 @@ snapshot "$managedToken" | jq -e --arg actor "$actor" --arg b "$b" --arg edge "$
 snapshot "$player" | jq -e --arg actor "$actor" --arg roll "$roll" 'all(.characters[];.id!=$actor) and all(.rolls[];.id!=$roll)' >/dev/null
 request "$gm" "/api/v1/map-background/$asset" > "$tmp/restored.png"
 cmp "$tmp/map.png" "$tmp/restored.png"
-if [[ "$version" == v0.2.0-beta.2 ]]; then
+if [[ "$version" == v0.2.0-beta.2 || "$version" == v0.2.0-beta.3 ]]; then
  login=$(post "$managedToken" /api/v1/accounts/login "$(jq -nc --arg password "$accountPass" '{username:"upgradehero",password:$password}')")
  accountToken=$(jq -er .token <<<"$login")
  request "$accountToken" /api/v1/accounts/me | jq -e '.username=="upgradehero" and any(.memberships[];.campaignId=="main")' >/dev/null
