@@ -30,4 +30,4 @@ docker load -i loreforge-v0.2.0-beta.3-linux-amd64.tar.gz
 docker compose -f compose.yaml -f compose.graph.yaml -f compose.image.yaml up -d --no-build --pull never
 curl -fsS https://vtt.localzet.com/health
 ```
-Перед запуском предварительно получите образ БД: `docker pull surrealdb/surrealdb:v3.2.6`. Для SQLite пропустите compose.graph.yaml. Для архива не используйте compose pull. На arm64 собирайте из исходников до появления multi-arch выпуска. Не считайте GHCR доступным, если в release notes указана ошибка публикации. Архив содержит приложение, не данные вашей кампании.
+Перед запуском предварительно получите образ БД: `docker pull surrealdb/surrealdb:v3.3.5`. Для SQLite пропустите compose.graph.yaml. Для архива не используйте compose pull. На arm64 собирайте из исходников до появления multi-arch выпуска. Не считайте GHCR доступным, если в release notes указана ошибка публикации. Архив содержит приложение, не данные вашей кампании.

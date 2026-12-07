@@ -22,7 +22,7 @@ services:
     labels:
       - "traefik.enable=false"
   surreal:
-    image: surrealdb/surrealdb:v3.2.6
+    image: surrealdb/surrealdb:v3.3.5
     command: ["start","--bind","0.0.0.0:8000","surrealkv:/data/loreforge.db"]
     restart: unless-stopped
     user: "65532:65532"

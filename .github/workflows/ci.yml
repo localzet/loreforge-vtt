@@ -10,7 +10,7 @@ jobs:
   verify:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         env:
@@ -71,12 +71,16 @@ jobs:
         env:
           LOREFORGE_DISPOSABLE_GRAPH_RECOVERY_TEST: yes
         run: bash scripts/test-graph-recovery.sh loreforge-ci
+      - name: Upgrade restored graph volume from v3.2.6
+        env:
+          LOREFORGE_DISPOSABLE_GRAPH_RECOVERY_TEST: yes
+        run: bash scripts/test-graph-recovery.sh loreforge-ci v3.2.6
       - name: Native graph database integration
         env:
           SURREAL_TEST_PASS: loreforge-ci-test-secret-not-for-production
           SURREAL_TEST_URL: http://127.0.0.1:8000
         run: |
-          docker run -d --name loreforge-graph-test -p 127.0.0.1:8000:8000 -e SURREAL_USER=root -e SURREAL_PASS="$SURREAL_TEST_PASS" surrealdb/surrealdb:v3.2.6 start --bind 0.0.0.0:8000 memory
+          docker run -d --name loreforge-graph-test -p 127.0.0.1:8000:8000 -e SURREAL_USER=root -e SURREAL_PASS="$SURREAL_TEST_PASS" surrealdb/surrealdb:v3.3.5 start --bind 0.0.0.0:8000 memory
           trap 'docker rm -f loreforge-graph-test' EXIT
           for i in $(seq 1 60); do curl -fsS "$SURREAL_TEST_URL/health" && break; sleep 1; done
           curl -fsS "$SURREAL_TEST_URL/health"
@@ -87,7 +91,7 @@ jobs:
     needs: verify
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     concurrency:
       group: loreforge-release
       cancel-in-progress: false
@@ -150,6 +154,21 @@ jobs:
           sha256sum -c SHA256SUMS
           gzip -t "loreforge-$VERSION-linux-amd64.tar.gz"
           docker image inspect "$image:$VERSION" --format '{{.Id}}' > image-id.txt
+      - name: Audit exact publication artifact
+        if: steps.release.outputs.publish == 'true'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/trivy-bin"
+          curl --fail --location --retry 3 --silent --show-error https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz -o "$RUNNER_TEMP/trivy.tar.gz"
+          printf '%s  %s\n' c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6 "$RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/trivy-bin" trivy
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION"
+          test "$(docker image inspect "$image" --format '{{.Id}}')" = "$(cat image-id.txt)"
+          "$RUNNER_TEMP/trivy-bin/trivy" image --timeout 10m --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --image-src docker "$image"
+          docker pull surrealdb/surrealdb:v3.3.5
+          "$RUNNER_TEMP/trivy-bin/trivy" image --timeout 10m --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --image-src docker surrealdb/surrealdb:v3.3.5
       - name: Try private GHCR distribution
         if: steps.release.outputs.publish == 'true'
         id: registry

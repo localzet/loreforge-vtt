@@ -12,6 +12,9 @@ export GM_TOKEN=$(openssl rand -hex 32) PLAYER_TOKEN=$(openssl rand -hex 32)
 export DISPLAY_TOKEN=$(openssl rand -hex 32) LOREFORGE_MCP_TOKEN=$(openssl rand -hex 32)
 export SURREAL_PASS=$(openssl rand -hex 32) PLAYER_TOKENS_JSON='' VTT_CAMPAIGNS_JSON=''
 export LF_TEST_IMAGE="${1:?candidate image}"
+# Test only the two explicitly supported source versions on disposable volumes.
+export LF_SOURCE_GRAPH="${2:-v3.3.5}"
+case "$LF_SOURCE_GRAPH" in v3.2.6|v3.3.5) ;; *) echo "Unsupported test source version" >&2; exit 2;; esac
 appvol="$prefix-restored-app"; graphvol="$prefix-restored-graph"
 base=(docker compose -f compose.yaml -f compose.graph.yaml -f "$tmp/test.yaml")
 restored=(docker compose -p "$prefix-restored" -f compose.yaml -f compose.graph.yaml -f "$tmp/test.yaml" -f "$tmp/restored.yaml")
@@ -34,8 +37,13 @@ services:
       VTT_PUBLIC_URL: http://127.0.0.1:3193
     labels:
       traefik.enable: "false"
+  surreal:
+    image: surrealdb/surrealdb:${LF_SOURCE_GRAPH}
 YAML
 cat > "$tmp/restored.yaml" <<YAML
+services:
+  surreal:
+    image: surrealdb/surrealdb:v3.3.5
 volumes:
   loreforge-data:
     external: true
@@ -94,4 +102,4 @@ request "$GM_TOKEN" "/api/v1/map-background/$asset" > "$tmp/restored.png"
 cmp "$tmp/map.png" "$tmp/restored.png"
 new=$(command "$GM_TOKEN" '{"type":"world.create","entity":{"kind":"lore","name":"Post recovery write","description":"test only","visibility":"gm"}}' | jq -er .resourceId)
 snapshot "$GM_TOKEN" | jq -e --arg new "$new" 'any(.entities[];.id==$new)' >/dev/null
-echo "Persistent graph and app cold recovery passed."
+echo "Persistent graph and app cold recovery passed ($LF_SOURCE_GRAPH -> v3.3.5)."
