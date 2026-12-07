@@ -101,7 +101,8 @@ Two independent browsers join the same room; player moves only owned token; both
 
 ## Account increment
 - [x] Password-based accounts, scrypt, multi-campaign memberships, revocable campaign-scoped sessions, password changes and logout, UI campaign creation by main GM, persistent registry.
-- [ ] Account recovery, MFA, OAuth, account admin and campaign deletion, independent security audit.
+- [x] Password-confirmed one-time high-entropy recovery sets, transactional reset and all-session/code revocation.
+- [ ] MFA, OAuth, account admin and campaign deletion, independent security audit.
 - [x] Managed campaign owner can rename campaign without changing ID, storage or active credentials; operator-configured names remain operator-owned.
 
 - [x] Server-operator password recovery, account session invalidation on player revoke/rotation, managed read-only display credentials.

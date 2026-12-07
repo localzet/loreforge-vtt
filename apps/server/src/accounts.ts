@@ -4,6 +4,7 @@ import type {Principal} from "@loreforge/contracts";
 import {DomainError} from "./domain.js";
 const hash=(token:string)=>createHash("sha256").update(token).digest("hex");
 const sessionMs=12*3600000;
+const recoveryPattern=/^lfr_[0-9a-f]{64}$/;
 export type Membership={campaignId:string;principalId:string;role:"gm"|"player"};
 export type AccountSession={accountId:string;username:string;digest:string};
 type PasswordRow={id:string;username:string;salt:string;digest:string};
@@ -22,7 +23,7 @@ export class AccountDirectory{
  private db:DatabaseSync;
  constructor(path:string){
   this.db=new DatabaseSync(path);
-  this.db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, digest TEXT NOT NULL); CREATE TABLE IF NOT EXISTS memberships (account_id TEXT NOT NULL REFERENCES accounts(id), campaign_id TEXT NOT NULL, principal_id TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN('gm','player')), PRIMARY KEY(account_id,campaign_id), UNIQUE(campaign_id,principal_id)); CREATE TABLE IF NOT EXISTS account_sessions (digest TEXT PRIMARY KEY,account_id TEXT NOT NULL REFERENCES accounts(id),expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS campaign_sessions (digest TEXT PRIMARY KEY,parent TEXT NOT NULL REFERENCES account_sessions(digest) ON DELETE CASCADE,campaign_id TEXT NOT NULL,expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS managed_campaigns(id TEXT PRIMARY KEY,name TEXT NOT NULL,owner TEXT NOT NULL REFERENCES accounts(id));");
+  this.db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, digest TEXT NOT NULL); CREATE TABLE IF NOT EXISTS memberships (account_id TEXT NOT NULL REFERENCES accounts(id), campaign_id TEXT NOT NULL, principal_id TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN('gm','player')), PRIMARY KEY(account_id,campaign_id), UNIQUE(campaign_id,principal_id)); CREATE TABLE IF NOT EXISTS account_sessions (digest TEXT PRIMARY KEY,account_id TEXT NOT NULL REFERENCES accounts(id),expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS campaign_sessions (digest TEXT PRIMARY KEY,parent TEXT NOT NULL REFERENCES account_sessions(digest) ON DELETE CASCADE,campaign_id TEXT NOT NULL,expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS managed_campaigns(id TEXT PRIMARY KEY,name TEXT NOT NULL,owner TEXT NOT NULL REFERENCES accounts(id)); CREATE TABLE IF NOT EXISTS account_recovery (digest TEXT PRIMARY KEY,account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE); CREATE INDEX IF NOT EXISTS recovery_account ON account_recovery(account_id);");
  }
  private issue(accountId:string){
   const token="lfa_"+randomBytes(32).toString("hex"),expires=Date.now()+sessionMs;
@@ -83,6 +84,36 @@ export class AccountDirectory{
   this.db.prepare("DELETE FROM campaign_sessions WHERE campaign_id=? AND parent IN (SELECT s.digest FROM account_sessions s JOIN memberships m ON m.account_id=s.account_id WHERE m.campaign_id=? AND m.principal_id=?)").run(campaignId,campaignId,principalId);
  }
  logout(session:AccountSession){this.db.prepare("DELETE FROM account_sessions WHERE digest=?").run(session.digest)}
+ async rotateRecoveryCodes(session:AccountSession,password:string){
+  validateCredentials(session.username,password);
+  const row=this.db.prepare("SELECT * FROM accounts WHERE id=?").get(session.accountId) as PasswordRow|undefined;
+  if(!row||!timingSafeEqual(await derive(password,row.salt),Buffer.from(row.digest,"hex")))throw new DomainError(401,"Invalid credentials");
+  const codes=Array.from({length:6},()=>"lfr_"+randomBytes(32).toString("hex"));
+  this.db.exec("BEGIN IMMEDIATE");
+  try{
+   if(!this.db.prepare("SELECT digest FROM account_sessions WHERE digest=? AND account_id=? AND expires>?").get(session.digest,session.accountId,Date.now())||this.db.prepare("SELECT digest FROM accounts WHERE id=?").get(row.id)?.digest!==row.digest)throw new DomainError(401,"Session changed");
+   this.db.prepare("DELETE FROM account_recovery WHERE account_id=?").run(row.id);
+   for(const code of codes)this.db.prepare("INSERT INTO account_recovery VALUES(?,?)").run(hash(code),row.id);
+   this.db.exec("COMMIT");return codes;
+  }catch(e){this.db.exec("ROLLBACK");throw e}
+ }
+ async recoverPassword(username:string,code:string,next:string){
+  validateCredentials(username,next);
+  if(!recoveryPattern.test(code))throw new DomainError(401,"Invalid recovery credentials");
+  const key=hash(code),find=()=>this.db.prepare("SELECT a.id,a.digest FROM accounts a JOIN account_recovery r ON r.account_id=a.id WHERE a.username=? AND r.digest=?").get(username,key);
+  const row=find();
+  // Run bounded KDF even for a missing code to avoid a fast username oracle.
+  const salt=randomBytes(16).toString("hex"),digest=(await derive(next,salt)).toString("hex");
+  this.db.exec("BEGIN IMMEDIATE");
+  try{
+   const current=find();
+   if(!row||!current||current.id!==row.id||current.digest!==row.digest)throw new DomainError(401,"Invalid recovery credentials");
+   this.db.prepare("UPDATE accounts SET salt=?,digest=? WHERE id=?").run(salt,digest,String(row.id));
+   this.db.prepare("DELETE FROM account_recovery WHERE account_id=?").run(String(row.id));
+   this.db.prepare("DELETE FROM account_sessions WHERE account_id=?").run(String(row.id));
+   this.db.exec("COMMIT");
+  }catch(e){this.db.exec("ROLLBACK");throw e}
+ }
  async changePassword(session:AccountSession,current:string,next:string){
   validateCredentials(session.username,next);if(current.length<12||current.length>128)throw new DomainError(401,"Invalid credentials");
   const row=this.db.prepare("SELECT * FROM accounts WHERE id=?").get(session.accountId) as PasswordRow|undefined;
@@ -91,7 +122,7 @@ export class AccountDirectory{
   this.db.exec("BEGIN IMMEDIATE");
   try{
    if(!this.db.prepare("SELECT digest FROM account_sessions WHERE digest=? AND expires>?").get(session.digest,Date.now())||this.db.prepare("SELECT digest FROM accounts WHERE id=?").get(row.id)?.digest!==row.digest)throw new DomainError(401,"Session changed");
-   this.db.prepare("UPDATE accounts SET salt=?,digest=? WHERE id=?").run(salt,digest,row.id);this.db.prepare("DELETE FROM account_sessions WHERE account_id=?").run(row.id);
+   this.db.prepare("UPDATE accounts SET salt=?,digest=? WHERE id=?").run(salt,digest,row.id);this.db.prepare("DELETE FROM account_sessions WHERE account_id=?").run(row.id);this.db.prepare("DELETE FROM account_recovery WHERE account_id=?").run(row.id);
    const replacement=this.issue(row.id);this.db.exec("COMMIT");return replacement;
   }catch(e){this.db.exec("ROLLBACK");throw e}
  }
@@ -100,7 +131,7 @@ export class AccountDirectory{
   this.db.exec("BEGIN IMMEDIATE");
   try{
    const row=this.db.prepare("SELECT id FROM accounts WHERE username=?").get(username);if(!row)throw new DomainError(404,"Account not found");
-   this.db.prepare("UPDATE accounts SET salt=?,digest=? WHERE id=?").run(salt,digest,String(row.id));this.db.prepare("DELETE FROM account_sessions WHERE account_id=?").run(String(row.id));this.db.exec("COMMIT");
+   this.db.prepare("UPDATE accounts SET salt=?,digest=? WHERE id=?").run(salt,digest,String(row.id));this.db.prepare("DELETE FROM account_sessions WHERE account_id=?").run(String(row.id));this.db.prepare("DELETE FROM account_recovery WHERE account_id=?").run(String(row.id));this.db.exec("COMMIT");
   }catch(e){this.db.exec("ROLLBACK");throw e}
  }
  registeredCampaigns():RegisteredCampaign[]{return this.db.prepare("SELECT id,name FROM managed_campaigns ORDER BY id").all().map(r=>({id:String(r.id),name:String(r.name)}))}

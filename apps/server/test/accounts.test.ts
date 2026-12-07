@@ -81,3 +81,50 @@ test("managed display key is campaign-bound, read-only and revocable",async()=>{
  assert.equal((await app.inject({method:"DELETE",url:"/api/v1/display-keys/"+id,headers:h(b.gm)})).statusCode,200);assert.equal((await session()).statusCode,401);
  }finally{await app.close()}
 });
+
+test("recovery code rotation, reset, revocation and no cross-account recovery",async()=>{
+ const {app}=await makeApp({dbPath:":memory:",origin:"http://localhost",secrets:a});
+ const post=(path:string,token:string,payload:object)=>app.inject({method:"POST",url:"/api/v1/accounts/"+path,headers:{authorization:"Bearer "+token},payload});
+ const session=(token:string)=>app.inject({url:"/api/v1/session",headers:{authorization:"Bearer "+token}});
+ try{
+ const info={username:"master",password:"long-unique-password"};
+ const account=(await post("register",a.gm,info)).json().token;
+ const alice=(await post("register",a.players.alice,{username:"alice",password:"long-player-password"})).json().token;
+ const selected=(await post("select",account,{campaignId:"main"})).json().token;
+ assert.equal((await post("recovery-codes",selected,{password:info.password})).statusCode,401);
+ const issued=await post("recovery-codes",account,{password:info.password});assert.equal(issued.statusCode,200);assert.match(issued.headers["cache-control"] as string,/no-store/);
+ const codes=issued.json().codes as string[];assert.equal(new Set(codes).size,6);assert.ok(codes.every(c=>/^lfr_[0-9a-f]{64}$/.test(c)));
+ const rotated=await post("recovery-codes",account,{password:info.password});assert.equal(rotated.statusCode,200);const fresh=rotated.json().codes as string[];
+ const reset=(username:string,code:string)=>post("recover","",{username,code,next:"recovered-new-password"});
+ assert.equal((await reset("master",codes[0]!)).statusCode,401);
+ assert.equal((await reset("alice",fresh[0]!)).statusCode,401);
+ assert.equal((await reset("master",fresh[0]!)).statusCode,200);
+ assert.equal((await reset("master",fresh[1]!)).statusCode,401);
+ assert.equal((await session(selected)).statusCode,401);
+ assert.equal((await post("select",account,{campaignId:"main"})).statusCode,401);
+ assert.equal((await post("select",alice,{campaignId:"main"})).statusCode,200);
+ assert.equal((await post("login","",info)).statusCode,401);
+ assert.equal((await post("login","",{...info,password:"recovered-new-password"})).statusCode,200);
+ }finally{await app.close()}
+});
+test("recovery digests persist, concurrent attempts consume a single set and password changes revoke codes",async()=>{
+ const root=mkdtempSync(join(tmpdir(),"lf-recovery-")),path=join(root,"accounts.db");
+ let d=new AccountDirectory(path);
+ try{
+ const info={username:"master",password:"long-unique-password"};
+ const issued=await d.register(info.username,info.password,"main",{id:"gm",role:"gm"},()=>true);
+ const codes=await d.rotateRecoveryCodes(d.authenticate(issued.token)!,info.password);
+ d.close();d=new AccountDirectory(path);
+ const result=await Promise.allSettled([d.recoverPassword(info.username,codes[0]!,"new-password-first"),d.recoverPassword(info.username,codes[1]!,"new-password-second")]);
+ assert.equal(result.filter(r=>r.status==="fulfilled").length,1);assert.equal(d.authenticate(issued.token),null);
+ const pwd=result[0]!.status==="fulfilled"?"new-password-first":"new-password-second";
+ const login=await d.login(info.username,pwd);
+ const fresh=await d.rotateRecoveryCodes(d.authenticate(login.token)!,pwd);
+ await d.operatorResetPassword(info.username,"operator-new-password");
+ await assert.rejects(()=>d.recoverPassword(info.username,fresh[0]!,"cannot-recover-now"),/Invalid recovery credentials/);
+ const active=await d.login(info.username,"operator-new-password");
+ const more=await d.rotateRecoveryCodes(d.authenticate(active.token)!,"operator-new-password");
+ await d.changePassword(d.authenticate(active.token)!,"operator-new-password","changed-again-password");
+ await assert.rejects(()=>d.recoverPassword(info.username,more[0]!,"cannot-recover-now"),/Invalid recovery credentials/);
+ }finally{d.close();rmSync(root,{recursive:true,force:true})}
+});
