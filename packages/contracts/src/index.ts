@@ -135,6 +135,8 @@ export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("extension.install"),id,pack:extensionPackSchema}).strict(),
  z.object({type:z.literal("extension.detach"),id,key:z.string().max(80)}).strict(),
  z.object({type:z.literal("media.add"),id,track:audioTrackInput}).strict(),
+ z.object({type:z.literal("media.rename"),id,assetId:id,name:z.string().trim().min(1).max(120)}).strict(),
+ z.object({type:z.literal("media.remove"),id,assetId:id}).strict(),
  z.object({type:z.literal("media.play"),id,assetId:id,loop:z.boolean()}).strict(),
  z.object({type:z.literal("media.pause"),id,generation:id}).strict(),
  z.object({type:z.literal("media.resume"),id,generation:id}).strict(),

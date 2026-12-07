@@ -131,7 +131,8 @@ Two independent browsers join the same room; player moves only owned token; both
 ## Media increment
 - [x] Campaign-scoped uploaded audio, shared play/pause/resume/stop, local volume and consent, authorized active-track retrieval.
 - [x] Audio library export/import with checksums and stopped playback after restore.
-- [ ] Deletion/garbage collection, layered ambience and playlists, browser codec and drift tests.
+- [x] GM-only audio rename/removal, atomic active playback stop, post-commit file cleanup and idempotent retry; client cannot forge upload metadata.
+- [ ] Orphan garbage collection, layered ambience and playlists, browser codec and drift tests.
 
 ## Extension packs
 - [x] Versioned data-only extension manifest/API, typed rules and custom sheet templates, preview and atomic import, archive retention.

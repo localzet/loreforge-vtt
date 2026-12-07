@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
-import {mkdtempSync,rmSync} from "node:fs";
+import {existsSync,mkdtempSync,rmSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {exportCampaign,importCampaign,validateArchive} from "../src/campaign-archive.js";
@@ -32,6 +32,23 @@ test("authenticated media upload, active-track projection, campaign boundaries, 
  assert.equal((await command(a.gm,{type:"media.pause",generation})).statusCode,200);assert.equal((await session(a.player)).audioPlayback.paused,true);
  assert.equal((await command(a.gm,{type:"media.resume",generation})).statusCode,200);assert.equal((await session(a.player)).audioPlayback.paused,false);
  assert.equal((await command(a.gm,{type:"media.stop",generation})).statusCode,200);assert.equal((await read(a.player)).statusCode,404);
+ assert.equal((await command(a.gm,{type:"media.add",track:{assetId:randomUUID(),name:"Forged",mime:"audio/wav",bytes:46}})).statusCode,403);
+ assert.equal((await command(a.player,{type:"media.rename",assetId,name:"No"})).statusCode,403);
+ assert.equal((await command(b.gm,{type:"media.rename",assetId,name:"No"})).statusCode,404);
+ assert.equal((await command(a.gm,{type:"media.rename",assetId,name:"   "})).statusCode,400);
+ assert.equal((await command(a.gm,{type:"media.rename",assetId,name:"  New ambience  "})).statusCode,200);
+ assert.equal((await session(a.gm)).audioTracks[0].name,"New ambience");
+ assert.equal((await command(a.gm,{type:"media.play",assetId,loop:true})).statusCode,200);
+ assert.equal((await command(a.player,{type:"media.remove",assetId})).statusCode,403);
+ assert.equal((await command(b.gm,{type:"media.remove",assetId})).statusCode,404);
+ assert.equal(existsSync(join(root,"a",assetId+".audio")),true);
+ const payload={id:randomUUID(),type:"media.remove",assetId};
+ const remove=()=>app.inject({method:"POST",url:"/api/v1/commands",headers:h(a.gm),payload});
+ const first=await remove();assert.equal(first.statusCode,200);assert.deepEqual((await remove()).json(),first.json());
+ assert.equal((await session(a.gm)).audioTracks.length,0);assert.equal((await session(a.player)).audioPlayback,null);
+ assert.equal((await read(a.gm)).statusCode,404);assert.equal(existsSync(join(root,"a",assetId+".audio")),false);
+ assert.equal((await command(a.gm,{type:"media.play",assetId,loop:true})).statusCode,404);
+ assert.equal((await upload(a.gm)).statusCode,201);
  }finally{await app.close();rmSync(root,{recursive:true,force:true})}
 });
 
