@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.0-beta.4 — container security and migration checkpoint
+
+- Compiled server runtime on Node 22 distroless, without bundled npm, pnpm, TypeScript, tsx or esbuild; retains UID 1000 and existing application volumes.
+- SurrealDB v3.3.5 replaces v3.2.6; synthetic persistent-volume cold recovery and upgrade from v3.2.6 verified by CI.
+- Strict Trivy HIGH/CRITICAL scans of the candidate application and graph images; the exact published application image must also pass before publication.
+- Six published application upgrade tests: v0.1.0-beta.1, v0.2.0-beta.2 and v0.2.0-beta.3, each with SQLite and SurrealDB.
+- Server-authoritative bounded reroll and exploding dice; managed campaign title changes restricted to the owner.
+
+This remains a prerelease. Back up the current version and restore into new volumes before changing the graph database; preserve the original volumes and image for rollback. The audit is a point-in-time vulnerability scan, not an independent security assessment. Target-host acceptance and original v1.0 product gaps remain outstanding.
+
 ## v0.2.0-beta.3 — session-readiness increment
 
 - Server-validated action, bonus action and reaction budgets, optional saved attack/rule costs and atomic charge/effect execution.
