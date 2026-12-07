@@ -23,9 +23,23 @@ for service in "${services[@]}"; do
 done
 docker pull alpine:3.22 >/dev/null
 restart=0
-trap 'if [[ "$restart" == 1 ]]; then "${compose[@]}" start "${services[@]}" >&2 || true; fi' EXIT
+restart_services(){
+ if [[ "$mode" == graph ]]; then
+  "${compose[@]}" start surreal
+  for i in $(seq 1 90); do
+   if "${compose[@]}" exec -T surreal /surreal is-ready --endpoint http://127.0.0.1:8000 >/dev/null 2>&1; then
+    "${compose[@]}" start loreforge; return
+   fi
+   sleep 1
+  done
+  echo "SurrealDB did not become ready; inspect logs before starting Loreforge." >&2; return 1
+ fi
+ "${compose[@]}" start loreforge
+}
+trap 'if [[ "$restart" == 1 ]]; then restart_services >&2 || true; fi' EXIT
 restart=1
-"${compose[@]}" stop "${services[@]}"
+"${compose[@]}" stop loreforge
+if [[ "$mode" == graph ]]; then "${compose[@]}" stop surreal; fi
 for i in "${!services[@]}"; do
  service=${services[$i]}; vol=${volumes[$i]}
  docker run --rm -v "$vol:/source:ro" -v "$target:/backup" alpine:3.22 sh -c 'umask 077; tar -czf "$1" -C /source .; chown "$2:$3" "$1"' sh "/backup/$service.tar.gz" "$(id -u)" "$(id -g)"
@@ -33,6 +47,6 @@ done
 printf '%s\n' "$mode" > "$target/mode"
 (cd "$target" && sha256sum ./*.tar.gz mode > SHA256SUMS)
 chmod -R go-rwx "$target"
-"${compose[@]}" start "${services[@]}"
+restart_services
 restart=0
 echo "Backup: $target (contains private GM data; store securely)"

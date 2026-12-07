@@ -67,6 +67,10 @@ jobs:
           docker run -d --name loreforge-recovery-ci -p 127.0.0.1:3101:3000 -v loreforge-recovery-ci-data:/data -e GM_TOKEN -e PLAYER_TOKEN -e DISPLAY_TOKEN -e LOREFORGE_MCP_TOKEN -e VTT_PUBLIC_URL=http://127.0.0.1:3101 loreforge-ci
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3101/health && break; sleep 1; done
           curl -fsS -H "Authorization: Bearer $GM_TOKEN" http://127.0.0.1:3101/api/v1/session | grep -q 'Recovery marker'
+      - name: Cold graph volume recovery
+        env:
+          LOREFORGE_DISPOSABLE_GRAPH_RECOVERY_TEST: yes
+        run: bash scripts/test-graph-recovery.sh loreforge-ci
       - name: Native graph database integration
         env:
           SURREAL_TEST_PASS: loreforge-ci-test-secret-not-for-production
