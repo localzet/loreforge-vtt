@@ -50,3 +50,10 @@ bash scripts/restore.sh ./backups/<backup-dir> loreforge-restored-app loreforge-
 
 ## Версионированные образы
 Если CI опубликовал prerelease, используйте [RELEASES.md](RELEASES.md) для установки готового образа GHCR. Не используйте непроверенный latest.
+
+## Проверка работающего сервера без изменения кампании
+Node.js 22+ на доверенной машине оператора. Экспортируйте четыре независимых ключа выбранной кампании (GM_TOKEN, PLAYER_TOKEN, DISPLAY_TOKEN, LOREFORGE_MCP_TOKEN) безопасным способом, не копируйте их в историю shell. Затем:
+```bash
+VTT_PREFLIGHT_URL=https://vtt.localzet.com node scripts/preflight.mjs
+```
+Для другой кампании укажите VTT_PREFLIGHT_CAMPAIGN. Скрипт проверяет HTTPS (без отключения проверки сертификата), заголовки, разделение ролей, проекции и read-only MCP. Не выводит ключи или данные кампании, не создаёт сущностей. Для localhost разрешён явный VTT_PREFLIGHT_LOCAL=yes, только для тестов. Результат не заменяет проверку реального клиента Codex, WebSocket через Traefik и резервного копирования на целевом сервере.
