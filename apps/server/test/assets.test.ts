@@ -66,3 +66,27 @@ test("individual fog enforces background tile authorization by named principal",
  assert.deepEqual(await get(bob),{"17,1":jpeg,"10,8":jpeg});
  }finally{await app.close();rmSync(root,{recursive:true,force:true})}
 });
+
+test("client commands cannot forge background or tile registration; clear and undo remain available",async()=>{
+ const root=mkdtempSync(join(tmpdir(),"lf-map-integrity-"));
+ const {app}=await makeApp({dbPath:":memory:",assetRoot:root,origin:"http://localhost",secrets});
+ const h={authorization:"Bearer "+secrets.gm};
+ const snapshot=async()=>(await app.inject({url:"/api/v1/session",headers:h})).json().snapshot;
+ try{
+ const sceneId=(await snapshot()).scene.id;
+ const command=(data:object)=>app.inject({method:"POST",url:"/api/v1/commands",headers:h,payload:{id:randomUUID(),sceneId,...data}});
+ const id=randomUUID(),before=(await snapshot()).sequence;
+ assert.equal((await command({type:"map.background",backgroundId:id})).statusCode,403);
+ assert.equal((await command({type:"map.background.tiles",backgroundId:id})).statusCode,403);
+ assert.equal((await snapshot()).sequence,before);
+ const saved=await app.inject({method:"POST",url:"/api/v1/map-background",headers:{...h,"content-type":"image/png","x-scene-id":sceneId},payload:png});
+ assert.equal(saved.statusCode,201);const assetId=saved.json().assetId;
+ assert.equal((await command({type:"map.background.tiles",backgroundId:assetId})).statusCode,403);
+ assert.equal((await snapshot()).scene.backgroundTilesId,undefined);
+ assert.equal((await command({type:"map.background",backgroundId:null})).statusCode,200);
+ assert.equal((await snapshot()).scene.backgroundId,undefined);
+ assert.equal((await command({type:"map.background",backgroundId:assetId})).statusCode,403);
+ assert.equal((await command({type:"map.undo"})).statusCode,200);
+ assert.equal((await snapshot()).scene.backgroundId,assetId);
+ }finally{await app.close();rmSync(root,{recursive:true,force:true})}
+});
