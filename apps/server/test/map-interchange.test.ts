@@ -20,3 +20,13 @@ test("portable maps validate bounds and imports preserve fog and geometry",()=>{
   cmd({type:"map.redo",sceneId});assert.ok(s.snapshot(gm).objects.some(o=>o.id===objectId));
  }finally{s.close()}
 });
+
+test("portable map accepts optional individual vision mode, default remains shared",()=>{
+ const s=new Store(":memory:");try{
+ const parsed=mapFileSchema.parse({...map,visionMode:"individual"});
+ s.command(gm,{type:"scene.import",id:randomUUID(),map:parsed});
+ assert.equal(s.snapshot(gm).scene.visionMode,"individual");
+ s.command(gm,{type:"scene.import",id:randomUUID(),map});
+ assert.equal(s.snapshot(gm).scene.visionMode??"party","party");
+ }finally{s.close()}
+});
