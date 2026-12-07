@@ -7,6 +7,44 @@ on:
 permissions:
   contents: read
 jobs:
+  release-intent:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.intent.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Determine whether an unpublished version exists
+        id: intent
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git checkout --detach "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          version=$(jq -er '.tag' release.json)
+          [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$ ]]
+          test "$version" = "v$(jq -er .version package.json)"
+          jq -e '.prerelease == true' release.json >/dev/null
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$version" >/dev/null 2>release-check-error.txt; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          elif grep -q 'HTTP 404' release-check-error.txt; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            cat release-check-error.txt >&2; exit 1
+          fi
+  release-upgrades:
+    needs: release-intent
+    if: needs.release-intent.outputs.publish == 'true'
+    uses: ./.github/workflows/upgrade.yml
+    permissions:
+      contents: read
   verify:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
@@ -89,8 +127,8 @@ jobs:
 
   publish:
     name: Publish verified release
-    needs: verify
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: [verify, release-intent, release-upgrades]
+    if: github.ref == 'refs/heads/main' && needs.release-intent.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     concurrency:

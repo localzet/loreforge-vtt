@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.2.0-beta.5 — map and session checkpoint
+
+- Read-only HTTPS, authorization and MCP target-host preflight with loopback CI coverage.
+- Difficult terrain, optional individual fog/vision and per-owner exploration, isolated image tile retrieval, shared display union and scene history.
+- Orthogonal, equal-cost diagonal and fixed 1.5-cell diagonal square movement with conservative corner blocking and server-authoritative movement budgets.
+- GM audio library rename/removal, atomic playback stop, post-commit file cleanup and protection against forged upload registration.
+- Release and candidate audit builds use validated licensed SRD content extracted from the checksum-pinned beta.4 archive; live Open5e remains an explicit refresh path.
+- Eight historical application upgrade tests (four published versions on two backends); publication additionally requires this matrix on the exact new main commit.
+
+This remains a prerelease. It does not claim complete class automation, full RU/EN localization, independent security review or production acceptance. Back up before upgrading; do not downgrade modified data in place.
+
 ## v0.2.0-beta.4 — container security and migration checkpoint
 
 - Compiled server runtime on Node 22 distroless, without bundled npm, pnpm, TypeScript, tsx or esbuild; retains UID 1000 and existing application volumes.
