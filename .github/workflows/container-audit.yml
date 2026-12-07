@@ -5,6 +5,8 @@ on:
       - '**/package.json'
       - 'pnpm-lock.yaml'
       - 'Dockerfile'
+      - 'scripts/prepare-release-srd.sh'
+      - 'scripts/validate-release-srd.mjs'
       - 'compose*.yaml'
       - '.github/workflows/container-audit.yml'
   push:
@@ -40,9 +42,13 @@ jobs:
           printf '%s  %s\n' c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6 "$RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/trivy-bin" trivy
           echo "$RUNNER_TEMP/trivy-bin" >> "$GITHUB_PATH"
+      - name: Prepare checksum-pinned licensed SRD content
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/prepare-release-srd.sh
       - name: Build release-equivalent candidate
         run: |
-          docker build --build-arg INCLUDE_SRD=1 --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" -t loreforge-audit .
+          docker build --build-arg INCLUDE_SRD=2 --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" -t loreforge-audit .
           docker image inspect loreforge-audit --format 'Candidate image ID: {{.Id}}'
       - name: Scan application OS and libraries
         run: trivy image --timeout 10m --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --image-src docker loreforge-audit
