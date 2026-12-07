@@ -104,6 +104,18 @@ export class AccountDirectory{
   }catch(e){this.db.exec("ROLLBACK");throw e}
  }
  registeredCampaigns():RegisteredCampaign[]{return this.db.prepare("SELECT id,name FROM managed_campaigns ORDER BY id").all().map(r=>({id:String(r.id),name:String(r.name)}))}
+ ownsCampaign(accountId:string,id:string){return !!this.db.prepare("SELECT id FROM managed_campaigns WHERE id=? AND owner=?").get(id,accountId)}
+ renameCampaign(session:AccountSession,id:string,rawName:string){
+  const name=rawName.trim();
+  if(!name||name.length>120)throw new DomainError(400,"Campaign name must contain 1–120 characters");
+  this.db.exec("BEGIN IMMEDIATE");
+  try{
+   if(!this.db.prepare("SELECT digest FROM account_sessions WHERE digest=? AND account_id=? AND expires>?").get(session.digest,session.accountId,Date.now()))throw new DomainError(401,"Session expired");
+   if(!this.ownsCampaign(session.accountId,id)||!this.memberships(session.accountId).some(m=>m.campaignId===id&&m.role==="gm"&&m.principalId==="gm"))throw new DomainError(403,"Managed campaign owner required");
+   this.db.prepare("UPDATE managed_campaigns SET name=? WHERE id=? AND owner=?").run(name,id,session.accountId);
+   this.db.exec("COMMIT");return name;
+  }catch(e){this.db.exec("ROLLBACK");throw e}
+ }
  registerCampaign(session:AccountSession,id:string,name:string){
   this.db.exec("BEGIN IMMEDIATE");
   try{

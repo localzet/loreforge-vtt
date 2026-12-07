@@ -25,6 +25,17 @@ test("accounts link memberships, create isolated campaigns, switch and revoke se
   const second=await select("second");assert.equal((await session(first)).statusCode,401);assert.equal((await session(second)).json().campaign.id,"second");
   const made=await post("accounts/campaigns",account,{id:"third",name:"Third"});assert.equal(made.statusCode,201);
   const third=await select("third");assert.equal((await session(third)).json().campaign.id,"third");
+  assert.equal(made.json().memberships.find((m:{campaignId:string})=>m.campaignId==="third").canRename,true);
+  assert.equal((await post("accounts/campaigns/rename",account,{id:"main",name:"No"})).statusCode,403);
+  assert.equal((await post("accounts/campaigns/rename",account,{id:"second",name:"No"})).statusCode,403);
+  assert.equal((await post("accounts/campaigns/rename",third,{id:"third",name:"No"})).statusCode,401);
+  assert.equal((await post("accounts/campaigns/rename",account,{id:"third",name:"   "})).statusCode,400);
+  const player=await post("accounts/register",a.players.alice,{username:"alice",password:"long-player-password"});
+  assert.equal(player.statusCode,201);
+  assert.equal((await post("accounts/campaigns/rename",player.json().token,{id:"third",name:"No"})).statusCode,403);
+  const renamed=await post("accounts/campaigns/rename",account,{id:"third",name:"  New title  "});
+  assert.equal(renamed.statusCode,200);assert.equal(renamed.json().memberships.find((m:{campaignId:string})=>m.campaignId==="third").name,"New title");
+  assert.equal((await session(third)).json().campaign.name,"New title");
   assert.equal((await post("accounts/logout",account,{})).statusCode,200);assert.equal((await session(third)).statusCode,401);
   const login=await post("accounts/login","",info);assert.equal(login.statusCode,200);assert.equal(login.json().memberships.length,3);
   const updated=await post("accounts/password",login.json().token,{current:info.password,next:"changed-unique-password"});assert.equal(updated.statusCode,200);
@@ -51,8 +62,8 @@ test("account registry and memberships persist without plaintext passwords",asyn
  let d=new AccountDirectory(path);
  try{
  const r=await d.register("master","long-unique-password","main",{id:"gm",role:"gm"},()=>true),s=d.authenticate(r.token)!;
- d.registerCampaign(s,"third","Third");d.close();d=new AccountDirectory(path);
- assert.deepEqual(d.registeredCampaigns(),[{id:"third",name:"Third"}]);
+ d.registerCampaign(s,"third","Third");d.renameCampaign(s,"third","New title");d.close();d=new AccountDirectory(path);
+ assert.deepEqual(d.registeredCampaigns(),[{id:"third",name:"New title"}]);
  const login=await d.login("master","long-unique-password");assert.equal(d.memberships(d.authenticate(login.token)!.accountId).length,2);
  await d.operatorResetPassword("master","operator-new-password");assert.equal(d.authenticate(login.token),null);await assert.rejects(()=>d.login("master","long-unique-password"),/Invalid credentials/);assert.ok((await d.login("master","operator-new-password")).token);
  }finally{d.close();rmSync(root,{recursive:true,force:true})}
