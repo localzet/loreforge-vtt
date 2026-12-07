@@ -47,3 +47,24 @@ test("selected dice survive macro persistence, private projection and retries",(
   assert.deepEqual(s.snapshot(gm).rolls[0],roll);
  }finally{s.close()}
 });
+
+test("reroll once preserves replaced dice and explosion chains have explicit limits",()=>{
+ let i=0;const r=evaluateDiceFormula(parseDiceFormula("3D6r1+2"),()=>[1,1,6,1,4][i++]!);
+ assert.equal(r.formula,"3d6r1+2");assert.equal(r.total,13);
+ assert.deepEqual(r.groups[0]!.values,[1,1,6,1,4]);assert.deepEqual(r.groups[0]!.keptIndices,[1,2,4]);assert.equal(i,5);
+ i=0;const e=evaluateDiceFormula(parseDiceFormula("2d6!2-d4"),()=>[6,6,6,6,2,3][i++]!);
+ assert.equal(e.total,23);assert.deepEqual(e.groups[0]!.values,[6,6,6,6,2]);assert.equal(i,6);
+ let draws=0;assert.equal(evaluateDiceFormula(parseDiceFormula("20d100!3"),s=>{draws++;return s}).total,8000);assert.equal(draws,80);
+ for(const invalid of ["d6r0","d6r7","d6r","d6!","d6!0","d6!4","d6!2kh1","d6r1!2","20d6!3+d4","20d6r1+20d6!2"])assert.throws(()=>parseDiceFormula(invalid),RangeError,invalid);
+});
+test("extended formula macro retries retain authoritative original results",()=>{
+ const s=new Store(":memory:");try{
+  const macroId=s.command(p,{type:"dice.macro.save",id:randomUUID(),name:"Reroll and explode",formula:"2d6r6+2d6!2",private:true}).resourceId!;
+  const cmd={type:"dice.macro.roll",id:randomUUID(),macroId};
+  assert.deepEqual(s.command(p,cmd),s.command(p,cmd));
+  const roll=s.snapshot(p).rolls[0]!;
+  assert.equal(roll.formula,"2d6r6+2d6!2");
+  assert.equal(roll.total,roll.groups!.reduce((sum,g)=>sum+g.values.reduce((n,v,i)=>n+(g.keptIndices===undefined||g.keptIndices.includes(i)?v:0),0),0));
+  assert.equal(s.snapshot(p).rolls.length,1);assert.equal(s.snapshot(q).rolls.length,0);
+ }finally{s.close()}
+});

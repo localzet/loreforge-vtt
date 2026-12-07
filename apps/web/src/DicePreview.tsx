@@ -90,5 +90,5 @@ export default function DicePreview({roll}:{roll:Roll}){
   }catch{engine?.dispose();return}
   return()=>{disposed=true;engine?.dispose();free?.()};
  },[roll.id]);
- return <div className="dice-preview"><canvas ref={canvas} width={480} height={180}/><strong>{roll.total}</strong><small>Серверный результат: {roll.groups?roll.groups.map(g=>(g.sign<0?"−":"+")+"D"+g.sides+" ["+g.values.map((v,i)=>g.keptIndices===undefined||g.keptIndices.includes(i)?String(v):v+" (отброшен)").join(", ")+"]").join(" "):roll.values.join(", ")}. {physics?"Физика Rapier + выравнивание заданных сервером граней.":"3D-анимация заданных граней (резервный режим)." }</small></div>
+ return <div className="dice-preview"><canvas ref={canvas} width={480} height={180}/><strong>{roll.total}</strong><small>Серверный результат: {roll.formula?roll.formula+" · ":""}{roll.groups?roll.groups.map(g=>(g.sign<0?"−":"+")+"D"+g.sides+" ["+g.values.map((v,i)=>g.keptIndices===undefined||g.keptIndices.includes(i)?String(v):v+" (отброшен)").join(", ")+"]").join(" "):roll.values.join(", ")}. {physics?"Физика Rapier + выравнивание заданных сервером граней.":"3D-анимация заданных граней (резервный режим)." }</small></div>
 }

@@ -16,7 +16,7 @@ Open http://localhost:3000 in two independent browser sessions; use GM_TOKEN and
 ## Implemented
 - Multi-scene PixiJS table, token movement and ownership, terrain, walls and doors, server-filtered fog and image cells, dungeon generation, undo/redo, object layer, portable map and UVTT 0.2/0.3 subset, cell-based lights and darkvision, shared area templates.
 - D&D 2014/2024 sheets, skills, saves, point buy, attack profiles, damage and resistances, concentration, rests, resources, initiative, class/multiclass recommendations, spell slots, custom templates and declarative rules; optional combat action/movement budgets, Dash and round-based timed conditions.
-- Server-authoritative mixed polyhedral dice (including bounded `kh`, `kl`, `dh`, `dl` selection), private rolls, macros and physical rolls; Babylon.js/Rapier visual presentation.
+- Server-authoritative mixed polyhedral dice (including bounded `kh`, `kl`, `dh`, `dl` selection, single reroll `rN` and capped explosion `!N`), private rolls, macros and physical rolls; Babylon.js/Rapier visual presentation.
 - World graph, editable lore and journals, quests and date labels; SQLite and SurrealDB native edge traversal.
 - Isolated campaigns, password accounts, memberships, player invites, revocable sessions and scoped MCP access; operator recovery.
 - Licensed SRD compendium for both editions, Open5e import, source attribution and partial Russian localization.
