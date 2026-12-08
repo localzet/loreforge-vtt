@@ -1,0 +1,18 @@
+{
+  "format": "loreforge-map-assets-zip",
+  "version": 1,
+  "assets": [
+    {
+      "file": "assets/your-image.png",
+      "name": "Example only — replace metadata",
+      "category": "Furniture",
+      "author": "Actual rights holder",
+      "license": "Actual license permitting your intended use",
+      "tags": [
+        "interior"
+      ],
+      "width": 2,
+      "height": 1
+    }
+  ]
+}

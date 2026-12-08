@@ -87,12 +87,41 @@ export const wallInput=z.object({ax:z.number().finite().min(0).max(60),ay:z.numb
 export const lightInput=z.object({x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),radius:z.number().int().min(1).max(20)}).strict();
 export const areaInput=z.object({name:z.string().trim().min(1).max(80),from:pointSchema,to:pointSchema,kind:z.enum(["circle","square","line"]),color:z.enum(["amber","blue","red","green"]),hidden:z.boolean()}).strict();
 export type MapArea=z.infer<typeof areaInput>&{id:string};
-export const mapObjectInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),width:z.number().int().min(1).max(20),height:z.number().int().min(1).max(20),kind:z.enum(["table","chair","crate","tree","rock","stairs","marker"]),hidden:z.boolean()}).strict();
+export const mapAssetMime=z.enum(["image/png","image/jpeg","image/webp"]);
+export const mapAssetMetadata=z.object({name:z.string().trim().min(1).max(120),category:z.string().trim().min(1).max(80),author:z.string().trim().min(1).max(160),license:z.string().trim().min(1).max(240),tags:z.array(z.string().trim().min(1).max(40)).max(12),source:z.string().trim().max(400).optional(),pack:z.string().trim().max(120).optional(),width:z.number().int().min(1).max(20),height:z.number().int().min(1).max(20)}).strict();
+export const MAX_MAP_ASSET_BYTES=512*1024;
+export const mapAssetInput=mapAssetMetadata.extend({assetId:id,mime:mapAssetMime,bytes:z.number().int().min(1).max(MAX_MAP_ASSET_BYTES)}).strict();
+export type MapAsset=z.infer<typeof mapAssetInput>;
+export const mapAssetEntrySchema=z.object({asset:mapAssetInput,base64:z.string().min(4).max(Math.ceil(MAX_MAP_ASSET_BYTES/3)*4),sha256:z.string().regex(/^[0-9a-f]{64}$/)}).strict();
+export const mapAssetPackSchema=z.object({format:z.literal("loreforge-map-assets"),version:z.literal(1),assets:z.array(mapAssetEntrySchema).min(1).max(32)}).strict();
+export type MapAssetPack=z.infer<typeof mapAssetPackSchema>;
+export const mapObjectInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),width:z.number().int().min(1).max(20),height:z.number().int().min(1).max(20),kind:z.enum(["table","chair","crate","tree","rock","stairs","marker"]),hidden:z.boolean(),layer:z.enum(["ground","prop","overlay"]).optional(),order:z.number().int().min(-100).max(100).optional(),opacity:z.number().finite().min(0.1).max(1).optional(),assetId:id.optional(),rotation:z.union([z.literal(0),z.literal(90),z.literal(180),z.literal(270)]).optional(),flipX:z.boolean().optional(),flipY:z.boolean().optional()}).strict();
 export type MapObject=z.infer<typeof mapObjectInput>&{id:string};
+export const mapPrefabSchema=z.object({id,name:z.string().trim().min(1).max(80),objects:z.array(mapObjectInput).min(1).max(32)}).strict().superRefine((p,ctx)=>{
+ if(Math.min(...p.objects.map(o=>o.x))!==0||Math.min(...p.objects.map(o=>o.y))!==0||p.objects.some(o=>o.x+o.width>60||o.y+o.height>60))ctx.addIssue({code:"custom",message:"Prefab must have normalized bounds"});
+});
+export type MapPrefab=z.infer<typeof mapPrefabSchema>;
+export const objectBatchOperation=z.discriminatedUnion("kind",[
+ z.object({kind:z.literal("move"),dx:z.number().int().min(-59).max(59),dy:z.number().int().min(-59).max(59)}).strict(),
+ z.object({kind:z.literal("duplicate"),dx:z.number().int().min(-59).max(59),dy:z.number().int().min(-59).max(59)}).strict(),
+ z.object({kind:z.literal("rotate")}).strict(),
+ z.object({kind:z.literal("mirror"),axis:z.enum(["x","y"])}).strict(),
+ z.object({kind:z.literal("layer"),layer:z.enum(["ground","prop","overlay"])}).strict(),
+ z.object({kind:z.literal("order"),order:z.number().int().min(-100).max(100)}).strict(),
+ z.object({kind:z.literal("opacity"),opacity:z.number().finite().min(.1).max(1)}).strict(),
+ z.object({kind:z.literal("visibility"),hidden:z.boolean()}).strict(),
+ z.object({kind:z.literal("delete")}).strict()
+]);
+export type ObjectBatchOperation=z.infer<typeof objectBatchOperation>;
+export const terrainKind=z.enum(["stone","grass","water","difficult","wall"]);
+export const terrainArtSchema=z.object({style:z.enum(["flat","textured"]),atlases:z.array(z.object({terrain:terrainKind,assetId:id}).strict()).max(5)}).strict().superRefine((art,ctx)=>{
+ if(new Set(art.atlases.map(a=>a.terrain)).size!==art.atlases.length)ctx.addIssue({code:"custom",message:"Duplicate terrain atlas"});
+});
+export type TerrainArt=z.infer<typeof terrainArtSchema>;
 export const mapFileSchema=z.object({
  format:z.literal("loreforge-map"),version:z.literal(1),name:z.string().trim().min(1).max(120),
  width:z.number().int().min(5).max(60),height:z.number().int().min(5).max(60),cellFeet:z.number().finite().min(1).max(100),
- visionRadius:z.number().int().min(1).max(15),movementMode:z.enum(["orthogonal","diagonal","diagonal-1.5"]).optional(),visionMode:z.enum(["party","individual"]).optional(),lighting:z.enum(["ambient","dark"]).optional(),areas:z.array(areaInput).max(30).optional(),tiles:z.array(pointSchema.extend({terrain:z.enum(["stone","grass","water","difficult","wall"])})).max(3600),
+ visionRadius:z.number().int().min(1).max(15),movementMode:z.enum(["orthogonal","diagonal","diagonal-1.5"]).optional(),visionMode:z.enum(["party","individual"]).optional(),lighting:z.enum(["ambient","dark"]).optional(),terrainArt:terrainArtSchema.optional(),areas:z.array(areaInput).max(30).optional(),tiles:z.array(pointSchema.extend({terrain:z.enum(["stone","grass","water","difficult","wall"])})).max(3600),
  walls:z.array(wallInput).max(500),lights:z.array(lightInput).max(100),objects:z.array(mapObjectInput).max(300).default([])
 }).strict().superRefine((map,ctx)=>{
  const issue=(message:string)=>ctx.addIssue({code:z.ZodIssueCode.custom,message});
@@ -106,7 +135,7 @@ export type MapFile=z.infer<typeof mapFileSchema>;
 export type Cell=z.infer<typeof pointSchema>;
 export type Wall=z.infer<typeof wallInput>&{id:string};
 export type Light=z.infer<typeof lightInput>&{id:string};
-export type SceneMeta={movementMode?:"orthogonal"|"diagonal"|"diagonal-1.5";visionMode?:"party"|"individual";lighting?:"ambient"|"dark";areas?:MapArea[];cellFeet?:number;id:string;name:string;width:number;height:number;fog:boolean;visionRadius:number;backgroundId?:string;backgroundTilesId?:string};
+export type SceneMeta={terrainArt?:TerrainArt;movementMode?:"orthogonal"|"diagonal"|"diagonal-1.5";visionMode?:"party"|"individual";lighting?:"ambient"|"dark";areas?:MapArea[];cellFeet?:number;id:string;name:string;width:number;height:number;fog:boolean;visionRadius:number;backgroundId?:string;backgroundTilesId?:string};
 export const tokenInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),owner:ownerSchema,hidden:z.boolean(),darkvision:z.number().int().min(0).max(20).optional(),actorId:id.optional()}).strict();
 export const draftBundleNode=z.object({key:z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/),entity:entityInput,sheet:sheetInput.optional()}).strict();
 export const draftEndpoint=z.discriminatedUnion("type",[z.object({type:z.literal("existing"),id}).strict(),z.object({type:z.literal("new"),key:z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/)}).strict()]);
@@ -157,6 +186,7 @@ export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("media.resume"),id,generation:id}).strict(),
  z.object({type:z.literal("media.stop"),id,generation:id}).strict(),
  z.object({type:z.literal("map.movementMode"),id,sceneId:id,mode:z.enum(["orthogonal","diagonal","diagonal-1.5"])}).strict(),
+ z.object({type:z.literal("map.terrainArt"),id,sceneId:id,art:terrainArtSchema}).strict(),
  z.object({type:z.literal("map.lighting"),id,sceneId:id,lighting:z.enum(["ambient","dark"])}).strict(),
  z.object({type:z.literal("area.create"),id,sceneId:id,area:areaInput}).strict(),
  z.object({type:z.literal("area.delete"),id,sceneId:id,areaId:id}).strict(),
@@ -168,7 +198,12 @@ export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("rule.delete"),id,ruleId:id,revision:z.number().int().nonnegative()}).strict(),
  z.object({type:z.literal("rule.execute"),id,ruleId:id,ruleRevision:z.number().int().nonnegative(),actorId:id,revision:z.number().int().nonnegative(),targets:z.array(z.object({actorId:id,revision:z.number().int().nonnegative(),mode:rollMode}).strict()).min(1).max(20),combatCost:combatCostRefSchema.optional()}).strict(),
  z.object({type:z.literal("scene.import"),id,map:mapFileSchema}).strict(),
+ z.object({type:z.literal("mapAsset.register"),id,assets:z.array(mapAssetInput).min(1).max(32)}).strict(),
+ z.object({type:z.literal("prefab.capture"),id,sceneId:id,name:z.string().trim().min(1).max(80),objectIds:z.array(id).min(1).max(32)}).strict(),
+ z.object({type:z.literal("prefab.delete"),id,prefabId:id}).strict(),
  z.object({type:z.literal("object.create"),id,sceneId:id,object:mapObjectInput}).strict(),
+ z.object({type:z.literal("object.batch"),id,sceneId:id,objectIds:z.array(id).min(1).max(100),operation:objectBatchOperation}).strict(),
+ z.object({type:z.literal("object.stamp"),id,sceneId:id,objects:z.array(mapObjectInput).min(1).max(32)}).strict(),
  z.object({type:z.literal("object.update"),id,sceneId:id,objectId:id,object:mapObjectInput}).strict(),
  z.object({type:z.literal("object.delete"),id,sceneId:id,objectId:id}).strict(),
  z.object({type:z.literal("scene.generate"),id,name:z.string().trim().min(1).max(120),width:z.number().int().min(12).max(60),height:z.number().int().min(12).max(60),seed:z.number().int().min(0).max(4294967295),rooms:z.number().int().min(2).max(20)}).strict(),
@@ -248,7 +283,7 @@ export type Combat={enforceMovement?:boolean;id:string;phase:"setup"|"active";ro
 // Internal compact exploration memory; never included in the public Snapshot type.
 export type VisionMemory={owner:string;bits:string};
 export type SceneData={individualExplored?:VisionMemory[];combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[]};
-export type Snapshot={extensions?:InstalledExtension[];audioTracks?:AudioTrack[];audioPlayback?:AudioPlayback|null;illuminated?:Cell[];areaCells?:{id:string;name:string;color:MapArea["color"];cells:Cell[]}[];sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];templates:SheetTemplate[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[];preparations:PreparationDraft[]};
+export type Snapshot={mapPrefabs?:MapPrefab[];mapAssets?:MapAsset[];extensions?:InstalledExtension[];audioTracks?:AudioTrack[];audioPlayback?:AudioPlayback|null;illuminated?:Cell[];areaCells?:{id:string;name:string;color:MapArea["color"];cells:Cell[]}[];sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];templates:SheetTemplate[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[];preparations:PreparationDraft[]};
 export type Receipt={ok:true;sequence:number;resourceId?:string};
 
 export const contentKinds=["spell","creature","item","class","species","background","feat","condition","rule"] as const;

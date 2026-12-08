@@ -1,4 +1,5 @@
 import {useState} from "react";
+import {TerrainArtControls} from "./TerrainArtControls";
 import type {Command,Snapshot} from "@loreforge/contracts";
 type WithoutId<T>=T extends unknown?Omit<T,"id">:never;
 export type MapMode="rectangle"|"move"|"stone"|"grass"|"water"|"difficult"|"wall"|"empty"|"wall-line"|"door"|"light"|"reveal";
@@ -12,6 +13,7 @@ export function MapControls({snapshot,send}:{snapshot:Snapshot;send:(c:WithoutId
  const [name,setName]=useState(""),[width,setWidth]=useState(20),[height,setHeight]=useState(14),[seed,setSeed]=useState(12345),[rooms,setRooms]=useState(8);
  const {scene}=snapshot;
  return <><div className="toolbar"><label>Футов/клетка <input type="number" min={1} max={100} value={scene.cellFeet??5} onChange={e=>{const cellFeet=Number(e.target.value);if(cellFeet>=1&&cellFeet<=100)send({type:"map.scale",sceneId:scene.id,cellFeet})}}/></label></div>
+ <TerrainArtControls snapshot={snapshot} send={send}/>
  <label>Перемещение <select aria-label="Режим перемещения" disabled={snapshot.combat?.phase==="active"} value={scene.movementMode??"orthogonal"} onChange={e=>send({type:"map.movementMode",sceneId:scene.id,mode:e.target.value as "orthogonal"|"diagonal"|"diagonal-1.5"})}><option value="orthogonal">Только по сторонам</option><option value="diagonal">Диагональ = 1 клетка</option><option value="diagonal-1.5">Диагональ = 1,5 клетки</option></select></label>
  <form className="toolbar" onSubmit={e=>{e.preventDefault();send({type:"scene.create",name,width,height});setName("")}}><input placeholder="Новая сцена" required maxLength={120} value={name} onChange={e=>setName(e.target.value)}/><label>Ш <input type="number" min={5} max={60} value={width} onChange={e=>setWidth(Number(e.target.value))}/></label><label>В <input type="number" min={5} max={60} value={height} onChange={e=>setHeight(Number(e.target.value))}/></label><button>Создать сцену</button></form>
  <details><summary>Генератор подземелья</summary><form onSubmit={e=>{e.preventDefault();send({type:"scene.generate",name:name||"Подземелье "+seed,width:Math.max(12,width),height:Math.max(12,height),seed,rooms})}} className="toolbar"><label>Seed <input type="number" min={0} max={4294967295} value={seed} onChange={e=>setSeed(Number(e.target.value))}/></label><label>Комнаты (до) <input type="number" min={2} max={20} value={rooms} onChange={e=>setRooms(Number(e.target.value))}/></label><button>Создать отдельную сцену</button></form><small>Использует ширину и высоту выше, минимум 12×12. Комнаты соединены коридорами; свободное место определяет фактическое количество.</small></details>

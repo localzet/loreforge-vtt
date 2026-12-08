@@ -48,3 +48,6 @@ Main 74766f0583228e213294db06ffa47b1ff2ae21532d0431d822bdc0220c760578 passed Fou
 
 ## Design regression after first live RC deployment
 Owner screenshots exposed unlabeled login fields and a tabletop dominated by map editing controls, with the grid below the fold. Functional browser tests were not a visual acceptance. Candidate changes set the tabletop as default, give the map priority, relocate secondary editing below it, arrange session utilities in a separate rail and add labeled login forms. Browser layout checks and screenshot artifacts at three viewport sizes are required; inspect them and obtain owner feedback before accepting the design. This does not certify full UX/localization or replace manual visual/accessibility review.
+
+## Map Studio candidate release gate
+PR #44 extends the map model, authorization, archive and UI. Its final revision must pass full Foundation CI (including raster, layers, prefab and autotile browser acceptance), published upgrades, dependency audit and both scale backends. Previous completed Foundation run 48022190564 failed browser login/connection; later attempts returned failure before runner assignment and no job steps/logs. Do not waive these checks or infer success from commits. Independent production host, actual remote-player/Codex acceptance and remaining stable criteria above still apply.

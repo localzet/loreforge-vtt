@@ -17,12 +17,12 @@ import type {AccountSession} from "./accounts.js";
 import {mcpScopes} from "./players.js";
 import {CampaignDirectory} from "./campaigns.js";
 import type {CampaignOptions,CampaignContext} from "./campaigns.js";
-import {MAX_IMAGE_BYTES,MAX_TILE_PACK,MAX_AUDIO_BYTES} from "./assets.js";
+import {MAX_IMAGE_BYTES,MAX_TILE_PACK,MAX_AUDIO_BYTES,mapAssetBytes} from "./assets.js";
 import {RealtimeLimits} from "./realtime-limits.js";
 import {randomUUID} from "node:crypto";
 import {exportCampaign,importCampaign,MAX_ARCHIVE_BYTES} from "./campaign-archive.js";
 import {Compendium} from "./compendium.js";
-import {contentKinds,audioMime} from "@loreforge/contracts";
+import {contentKinds,audioMime,mapAssetPackSchema} from "@loreforge/contracts";
 
 export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;webRoot?:string;storage?:Storage;compendiumPath?:string;assetRoot?:string;playerDirectoryPath?:string;campaigns?:CampaignOptions[];campaignName?:string;accounts?:AccountDirectory;campaignFactory?:(id:string,name:string)=>Promise<CampaignOptions>}){
  const accounts=opts.accounts??new AccountDirectory(":memory:");
@@ -52,7 +52,15 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
   void (async()=>{try{while(job.dirty){job.dirty=false;await broadcast(campaign)}}catch{for(const socket of io.sockets.sockets.values())if(socket.data.campaignId===campaign.id)socket.disconnect(true)}finally{broadcasts.delete(campaign.id)}})();
  };
  const error=(e:unknown)=>e instanceof DomainError?{status:e.status,message:e.message}:e instanceof ZodError?{status:400,message:"Invalid command"}:e&&typeof e==="object"&&"statusCode" in e&&typeof e.statusCode==="number"&&[400,401,403,404,413,415,429,503].includes(e.statusCode)?{status:e.statusCode,message:"Request rejected"}:{status:500,message:"Internal error"};
- await app.register(rateLimit,{max:120,timeWindow:"1 minute",keyGenerator:req=>{const token=bearer(req.headers.authorization);const session=campaigns.authenticate(token),mcp=campaigns.mcp(token);return session?"principal:"+session.campaign.id+":"+session.p.id:mcp?"mcp:"+mcp.campaign.id:"ip:"+req.ip}});
+ await app.register(rateLimit,{max:(_req,key)=>key.startsWith("static:")?600:key.startsWith("prop:")?300:120,timeWindow:"1 minute",keyGenerator:req=>{
+  // Use the matched route, not a user-controlled URL prefix. Static page loads
+  // and authorized image fan-out must not consume the command/session allowance.
+  const route=req.routeOptions.url;
+  if((req.method==="GET"||req.method==="HEAD")&&(route==="/"||route==="/*")&&opts.webRoot)return "static:"+req.ip;
+  const token=bearer(req.headers.authorization),session=campaigns.authenticate(token),mcp=campaigns.mcp(token);
+  if(session&&req.method==="GET"&&route==="/api/v1/map-assets/:id")return "prop:"+session.campaign.id+":"+session.p.id;
+  return session?"principal:"+session.campaign.id+":"+session.p.id:mcp?"mcp:"+mcp.campaign.id:"ip:"+req.ip;
+ }});
  app.addHook("onRequest",async(req,reply)=>{
   if(!allowed(req.headers.origin))return reply.code(403).send({error:"Origin rejected"});
   reply.header("X-Content-Type-Options","nosniff").header("Referrer-Policy","no-referrer").header("X-Frame-Options","DENY")
@@ -214,6 +222,28 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
   if(!assets||!view.audioTracks?.some(t=>t.assetId===id))throw new DomainError(404,"Audio not found");
   const audio=assets.getAudio(id);return reply.type(audio.mime).header("Cache-Control","private, no-store").header("Content-Disposition","attachment").send(audio.bytes);
  });
+ app.post("/api/v1/map-assets",{bodyLimit:8*1024*1024,config:{rateLimit:{max:8,timeWindow:"1 minute"}}},async(req,reply)=>{
+  const campaign=gmOnly(req.headers.authorization),{store,assets}=campaign;
+  if(!assets)throw new DomainError(503,"Map asset storage unavailable");
+  const pack=mapAssetPackSchema.parse(req.body),entries=pack.assets;
+  if(new Set(entries.map(e=>e.asset.assetId)).size!==entries.length)throw new DomainError(400,"Duplicate map asset key");
+  const validated=entries.map(e=>({entry:e,bytes:mapAssetBytes(e)}));
+  const before=await store.snapshot({id:"gm",role:"gm"}),existing=before.mapAssets??[];
+  if(existing.length+entries.length>256||existing.reduce((n,a)=>n+a.bytes,0)+validated.reduce((n,e)=>n+e.bytes.length,0)>64*1024*1024)throw new DomainError(409,"Map asset quota");
+  const storedIds=assets.putProps(validated.map(({entry,bytes})=>({bytes,mime:entry.asset.mime})));
+  const imported=validated.map(({entry},i)=>({...entry.asset,assetId:storedIds[i]!}));
+  // Retain inaccessible files if a durable commit outcome is uncertain; metadata is atomic.
+  const receipt=await store.command({id:"gm",role:"gm"},{type:"mapAsset.register",id:randomUUID(),assets:imported});notify(campaign);
+  return reply.code(201).send({receipt,ids:Object.fromEntries(entries.map((e,i)=>[e.asset.assetId,imported[i]!.assetId]))});
+ });
+ app.get("/api/v1/map-assets/:id",async(req,reply)=>{
+  const session=campaigns.authenticate(bearer(req.headers.authorization));if(!session)return reply.code(401).send({error:"Unauthorized"});
+  const {campaign,p}=session,{store,assets}=campaign,{id}=z.object({id:z.string().uuid()}).parse(req.params);
+  const view=await store.snapshot(p);
+  const allowed=p.role==="gm"?view.mapAssets?.some(a=>a.assetId===id):(view.objects.some(o=>o.assetId===id)||view.scene.terrainArt?.atlases.some(a=>a.assetId===id));
+  if(!allowed||!assets)throw new DomainError(404,"Map asset not found");
+  const image=assets.getProp(id);return reply.type(image.mime).header("Cache-Control","private, no-store").header("Content-Disposition","attachment").send(image.bytes);
+ });
  app.post("/api/v1/map-background",{bodyLimit:MAX_IMAGE_BYTES},async(req,reply)=>{
   const session=campaigns.authenticate(bearer(req.headers.authorization));
   if(!session)return reply.code(401).send({error:"Unauthorized"});
@@ -268,7 +298,8 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
  // fabricated or previously deleted files. UUIDs are allocated by AssetStore.
  const clientCommand=async(campaign:CampaignContext,p:Principal,raw:unknown)=>{
   const type=raw&&typeof raw==="object"&&"type" in raw?raw.type:undefined;
-  if(type==="media.add")throw new DomainError(403,"Use the authenticated media upload endpoint");
+  if(type==="mapAsset.register")throw new DomainError(403,"Use the authenticated map asset upload endpoint");
+   if(type==="media.add")throw new DomainError(403,"Use the authenticated media upload endpoint");
   if(type==="map.background.tiles"||(type==="map.background"&&raw&&typeof raw==="object"&&"backgroundId" in raw&&raw.backgroundId!==null))throw new DomainError(403,"Use the authenticated map upload endpoint");
   const receipt=await campaign.store.command(p,raw);
   // Never delete bytes before the durable metadata commit. A retry of the

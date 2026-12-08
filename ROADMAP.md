@@ -165,3 +165,23 @@ Two independent browsers join the same room; player moves only owned token; both
 
 - [x] Server-managed timed combat conditions counted by round transitions, separate from manual conditions, expiry and scene/combat cleanup, authoritative incapacity checks.
 - [ ] Source/target turn timing, concentration-linked effects and recurring save triggers.
+
+## Map Studio object workflow candidate
+- [ ] Verify CI: searchable built-in marker palette, repeatable click placement, three decorative layers and within-layer order/opacity, move and duplicate, atomic prefab stamps with undo/redo, map/archive metadata and role/fog regression tests.
+- [ ] Campaign asset library with separately authorized raster bytes, provenance and quotas; licensed ZIP pack import, graphical drag/drop and multi-selection, autotiling and scatter.
+
+- [ ] Verify CI: campaign-scoped PNG/JPEG/WebP assets, license/provenance metadata, checksummed JSON pack import/export, authorized raster retrieval, board transforms, portable map and campaign archive remapping. ZIP/Dungeondraft adapters, graphical layers and bulk editing remain open.
+
+- [ ] Verify CI: visual layer list, local layer visibility, board multi-selection, atomic GM-only batch transform, duplicate, delete and style operations.
+
+- [ ] Verify CI: bounded manifest-based ZIP import (stored/deflate, safe paths, CRC and size validation), repeatable seeded scatter stamps. Native Dungeondraft pack adapter and terrain autotile remain open.
+
+- [ ] Verify CI: GM-only campaign prefab capture from selection, cross-scene placement, independent copies, library delete and archive remapping.
+
+- [ ] Verify CI: optional textured terrain, 16 cardinal-neighbor atlas variants, authorized projected material/atlas access, GM-only art changes, undo/redo and portable archive remapping. No diagonal/Wang tiles yet.
+
+- [ ] Verify CI: curated CC0 source catalog and bounded multi-file import with shared explicit provenance; terrain atlas access and archive tests. Third-party binaries are not bundled; native Dungeondraft adapter remains open.
+
+- [ ] Verify CI: incremental projection-bound asset URL pool, cancellation on visibility/credential changes and bounded concurrency; regression tests cover late responses and failed requests.
+
+- [ ] Verify CI: map-prop batch preflight, exclusive synchronized writes, cleanup before metadata publication on synchronous errors. Crash/unknown database outcome orphan maintenance remains open.

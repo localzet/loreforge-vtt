@@ -1,6 +1,7 @@
 import {randomUUID,randomInt,createHash} from "node:crypto";
 import {validateRule,executeRule} from "./rule-engine.js";
 import {generateDungeon} from "./dungeon.js";
+import {transformObjects} from "./object-batch.js";
 import {applyCharacterRule,resolveAttack} from "./character-rules.js";
 import {effectiveConditions,preparationActionSchema,draftBundleInput,defaultVitals,entityInput,draftTargetSchema,parseDiceFormula,evaluateDiceFormula} from "@loreforge/contracts";
 import {key,inBounds,findPath,movementCost,visibleCells,knownWall,illuminatedCells,darkVisibleCells,areaCells} from "@loreforge/geometry";
@@ -11,7 +12,7 @@ const initialScene:SceneMeta={id:"00000000-0000-4000-8000-000000000001",name:"П
 const fresh=(scene:SceneMeta):SceneData=>({scene,combat:null,tokens:[],tiles:[],walls:[],lights:[],objects:[],explored:[],individualExplored:[]});
 type MapHistory=Pick<SceneData,"scene"|"tiles"|"walls"|"lights"|"objects"|"explored"|"individualExplored">;
 export type RoomState=Omit<Snapshot,"scenes"|"visible"|"illuminated"|"areaCells">&Pick<SceneData,"individualExplored">&{archives:SceneData[];history:MapHistory[];redo:MapHistory[]};
-export const empty=():RoomState=>({sequence:0,...fresh({...initialScene}),characters:[],rolls:[],macros:[],rules:[],templates:[],chat:[],entities:[],relations:[],drafts:[],bundles:[],preparations:[],archives:[],history:[],redo:[]});
+export const empty=():RoomState=>({sequence:0,mapPrefabs:[],mapAssets:[],...fresh({...initialScene}),characters:[],rolls:[],macros:[],rules:[],templates:[],chat:[],entities:[],relations:[],drafts:[],bundles:[],preparations:[],archives:[],history:[],redo:[]});
 export function normalizeState(raw:unknown):RoomState{
  const s=raw as Partial<RoomState>;return {...empty(),...s,scene:s.scene??{...initialScene},characters:s.characters??[],entities:(s.entities??[]).map(e=>({...e,revision:e.revision??0})),walls:s.walls??[],lights:s.lights??[],objects:s.objects??[],explored:s.explored??[],individualExplored:s.individualExplored??[],combat:s.combat??null,bundles:s.bundles??[],preparations:s.preparations??[],chat:s.chat??[],macros:s.macros??[],rules:s.rules??[],templates:s.templates??[],archives:(s.archives??[]).map(a=>({...a,combat:a.combat??null,objects:a.objects??[],individualExplored:a.individualExplored??[]})),history:(s.history??[]).map(h=>({...h,objects:h.objects??[],individualExplored:h.individualExplored??[]})),redo:(s.redo??[]).map(h=>({...h,objects:h.objects??[],individualExplored:h.individualExplored??[]}))};
 }
@@ -77,10 +78,13 @@ export function project(s:RoomState,p:Principal):Snapshot{
  const tokens=s.tokens.filter(t=>!t.hidden&&(!s.scene.fog||visibleKeys.has(key(t)))).map(t=>{const {actorId,...safe}=t;return actorId&&ownActors.has(actorId)?{...safe,actorId}:safe});
  const tokenIds=new Set(tokens.map(t=>t.id));
  const combat=s.combat?{...s.combat,turnTokenId:s.combat.turnTokenId&&tokenIds.has(s.combat.turnTokenId)?s.combat.turnTokenId:null,combatants:s.combat.combatants.filter(a=>tokenIds.has(a.tokenId)).map(a=>{if(p.role==="player"&&s.tokens.some(t=>t.id===a.tokenId&&t.owner===p.id))return a;const {movementBase:_base,movementRemaining:_remaining,economy:_economy,economyRevision:_revision,...safe}=a;return safe})}:null;
- const {areas:_secretAreas,...safeScene}=s.scene;
- const scene=s.scene.fog?{...safeScene,backgroundId:undefined}:safeScene;
+ const {areas:_secretAreas,terrainArt,...safeScene}=s.scene;
+ const projectedTiles=s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles;
+ const knownTerrain=new Set(projectedTiles.map(t=>t.terrain));
+ const publicArt=terrainArt?{style:terrainArt.style,atlases:terrainArt.style==="textured"?terrainArt.atlases.filter(a=>knownTerrain.has(a.terrain)):[]}:undefined;
+ const scene={...safeScene,...(publicArt?{terrainArt:publicArt}:{}),...(s.scene.fog?{backgroundId:undefined}:{})};
  const areaViews=areas.filter(a=>!a.hidden).map(({hidden,cells,...a})=>({...a,cells:s.scene.fog?cells.filter(c=>visibleKeys.has(key(c))):cells})).filter(a=>a.cells.length);
- return {...view,extensions:[],audioTracks:s.audioPlayback?(s.audioTracks??[]).filter(t=>t.assetId===s.audioPlayback?.assetId):[],scene,combat,scenes:[scene],explored,visible,illuminated:s.scene.fog?light.filter(c=>visibleKeys.has(key(c))):light,areaCells:areaViews,characters,tokens,tiles:s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>visibleKeys.has(key(l))):s.lights,objects:s.objects.filter(o=>!o.hidden&&(!s.scene.fog||Array.from({length:o.width*o.height},(_,i)=>({x:o.x+i%o.width,y:o.y+Math.floor(i/o.width)})).every(c=>exploredKeys.has(key(c))))),rolls:s.rolls.filter(r=>!r.private||r.by===p.id),macros:s.macros.filter(m=>p.role==="player"&&m.owner===p.id),rules:[],templates:s.templates.filter(t=>characters.some(c=>c.templateId===t.id)),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[],preparations:[]};
+ return {...view,mapPrefabs:[],mapAssets:[],extensions:[],audioTracks:s.audioPlayback?(s.audioTracks??[]).filter(t=>t.assetId===s.audioPlayback?.assetId):[],scene,combat,scenes:[scene],explored,visible,illuminated:s.scene.fog?light.filter(c=>visibleKeys.has(key(c))):light,areaCells:areaViews,characters,tokens,tiles:projectedTiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>visibleKeys.has(key(l))):s.lights,objects:s.objects.filter(o=>!o.hidden&&(!s.scene.fog||Array.from({length:o.width*o.height},(_,i)=>({x:o.x+i%o.width,y:o.y+Math.floor(i/o.width)})).every(c=>exploredKeys.has(key(c))))),rolls:s.rolls.filter(r=>!r.private||r.by===p.id),macros:s.macros.filter(m=>p.role==="player"&&m.owner===p.id),rules:[],templates:s.templates.filter(t=>characters.some(c=>c.templateId===t.id)),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[],preparations:[]};
 }
 /** A saved cost is charged only if its source participates in the active combat.
  * The explicitly selected token disambiguates multiple tokens linked to an actor. */
@@ -117,6 +121,9 @@ function movementEntry(s:RoomState,p:Principal,ref:CombatCostRef){
  if((entry.economyRevision??0)!==ref.economyRevision)throw new DomainError(409,"Action economy changed");
  if(movementSpeed(s,entry)<=0)throw new DomainError(409,"Movement unavailable");
  return entry;
+}
+function assertObjectAssets(s:RoomState,objects:{assetId?:string}[]){
+ const ids=new Set((s.mapAssets??[]).map(a=>a.assetId));if(objects.some(o=>o.assetId&&!ids.has(o.assetId)))throw new DomainError(400,"Unknown map asset");
 }
 export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined{
  if(p.role==="display")throw new DomainError(403,"Display is read only");
@@ -168,6 +175,8 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
     }
     case "map.movementMode":
      assertGM(p);if(s.combat?.phase==="active")throw new DomainError(409,"End combat before changing movement mode");remember(s);s.scene={...s.scene,movementMode:c.mode};break;
+    case "map.terrainArt":
+     assertGM(p);assertObjectAssets(s,c.art.atlases);remember(s);s.scene={...s.scene,terrainArt:c.art};break;
     case "map.lighting":
      assertGM(p);remember(s);s.scene={...s.scene,lighting:c.lighting};break;
     case "area.create":
@@ -225,21 +234,65 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      }
      resourceId=executeRule(rule,s.characters,p,c,s.rolls,undefined,active?.id);s.rolls=s.rolls.slice(-200);break;
     }
+    case "prefab.capture":{
+     assertGM(p);const existing=s.mapPrefabs??[];
+     if(existing.length>=64)throw new DomainError(409,"Prefab library limit");
+     const ids=new Set(c.objectIds);
+     if(ids.size!==c.objectIds.length)throw new DomainError(400,"Duplicate object ID");
+     const selected=s.objects.filter(o=>ids.has(o.id));
+     if(selected.length!==ids.size)throw new DomainError(404,"Object unavailable");
+     const left=Math.min(...selected.map(o=>o.x)),top=Math.min(...selected.map(o=>o.y));
+     const objects=selected.map(({id,...o})=>({...o,x:o.x-left,y:o.y-top}));
+     assertObjectAssets(s,objects);resourceId=randomUUID();s.mapPrefabs=[...existing,{id:resourceId,name:c.name,objects}];break;
+    }
+    case "prefab.delete":{
+     assertGM(p);if(!s.mapPrefabs?.some(p=>p.id===c.prefabId))throw new DomainError(404,"Prefab unavailable");
+     s.mapPrefabs=s.mapPrefabs.filter(p=>p.id!==c.prefabId);break;
+    }
+    case "mapAsset.register":{
+     assertGM(p);const existing=s.mapAssets??[];const ids=new Set([...existing,...c.assets].map(a=>a.assetId));
+     if(ids.size!==existing.length+c.assets.length||ids.size>256)throw new DomainError(409,"Duplicate map asset or library limit");
+     if([...existing,...c.assets].reduce((n,a)=>n+a.bytes,0)>64*1024*1024)throw new DomainError(409,"Map asset quota");
+     s.mapAssets=[...existing,...c.assets];resourceId=c.assets[0]!.assetId;break;
+    }
     case "scene.import":{
      assertGM(p);if(s.archives.length>=30)throw new DomainError(409,"Scene limit");
-     const m=c.map;resourceId=randomUUID();
-     const scene=fresh({id:resourceId,name:m.name,width:m.width,height:m.height,cellFeet:m.cellFeet,movementMode:m.movementMode,fog:true,visionRadius:m.visionRadius,visionMode:m.visionMode,lighting:m.lighting,areas:m.areas?.map(a=>({...a,id:randomUUID()}))});
+     const m=c.map;assertObjectAssets(s,[...m.objects,...(m.terrainArt?.atlases??[])]);resourceId=randomUUID();
+     const scene=fresh({id:resourceId,name:m.name,width:m.width,height:m.height,cellFeet:m.cellFeet,movementMode:m.movementMode,fog:true,visionRadius:m.visionRadius,visionMode:m.visionMode,lighting:m.lighting,terrainArt:m.terrainArt,areas:m.areas?.map(a=>({...a,id:randomUUID()}))});
      scene.tiles=m.tiles;scene.walls=m.walls.map(w=>({...w,id:randomUUID()}));scene.lights=m.lights.map(l=>({...l,id:randomUUID()}));scene.objects=m.objects.map(o=>({...o,id:randomUUID()}));
      activate(s,scene);break;
     }
+    case "object.batch":{
+     assertGM(p);
+     const ids=new Set(c.objectIds);
+     if(ids.size!==c.objectIds.length)throw new DomainError(400,"Duplicate object ID");
+     const selected=s.objects.filter(o=>ids.has(o.id));
+     if(selected.length!==ids.size)throw new DomainError(404,"Object unavailable");
+     const op=c.operation;
+     if(op.kind==="delete"){remember(s);s.objects=s.objects.filter(o=>!ids.has(o.id));break}
+     const next=transformObjects(selected,op);
+     if(next.some(o=>o.x<0||o.y<0||o.x+o.width>s.scene.width||o.y+o.height>s.scene.height))throw new DomainError(400,"Object outside scene");
+     if(op.kind==="duplicate"){
+      if(s.objects.length+next.length>300)throw new DomainError(409,"Object limit");
+      remember(s);const added=next.map(o=>({...o,id:randomUUID()}));s.objects.push(...added);resourceId=added[0]!.id;break;
+     }
+     remember(s);const changes=new Map(next.map(o=>[o.id,o]));s.objects=s.objects.map(o=>changes.get(o.id)??o);break;
+    }
+    case "object.stamp":{
+     assertGM(p);
+     assertObjectAssets(s,c.objects);
+     if(s.objects.length+c.objects.length>300)throw new DomainError(409,"Object limit");
+     if(c.objects.some(o=>o.x+o.width>s.scene.width||o.y+o.height>s.scene.height))throw new DomainError(400,"Object outside scene");
+     remember(s);const added=c.objects.map(o=>({...o,id:randomUUID()}));s.objects.push(...added);resourceId=added[0]!.id;break;
+    }
     case "object.create":
     case "object.update":{
-     assertGM(p);const o=c.object;
+     assertGM(p);const o=c.object;assertObjectAssets(s,[o]);
      if(o.x+o.width>s.scene.width||o.y+o.height>s.scene.height)throw new DomainError(400,"Object outside scene");
      const old=c.type==="object.update"?s.objects.find(o=>o.id===c.objectId):undefined;
      if(c.type==="object.update"&&!old)throw new DomainError(404,"Object unavailable");
      if(!old&&s.objects.length>=300)throw new DomainError(409,"Object limit");
-     remember(s);if(old){Object.assign(old,o);resourceId=old.id}else{resourceId=randomUUID();s.objects.push({...o,id:resourceId})}break;
+     remember(s);if(old){s.objects=s.objects.map(entry=>entry.id===old.id?{...o,id:old.id}:entry);resourceId=old.id}else{resourceId=randomUUID();s.objects.push({...o,id:resourceId})}break;
     }
     case "object.delete":
      assertGM(p);if(!s.objects.some(o=>o.id===c.objectId))throw new DomainError(404,"Object unavailable");remember(s);s.objects=s.objects.filter(o=>o.id!==c.objectId);break;
