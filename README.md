@@ -14,7 +14,7 @@ curl -fsS http://localhost:3000/health
 Open http://localhost:3000 in two independent browser sessions; use GM_TOKEN and PLAYER_TOKEN from the private .env. Use DISPLAY_TOKEN for a screen. Never share GM/MCP credentials with players.
 
 ## Implemented
-- Multi-scene PixiJS table, token movement and ownership, terrain, walls and doors, server-filtered party or individual fog and image cells, difficult terrain and optional diagonal movement, dungeon generation, undo/redo, object layer, portable map and UVTT 0.2/0.3 subset, cell-based lights and darkvision, shared area templates.
+- Multi-scene PixiJS table, token movement and ownership, terrain, walls and doors, server-filtered party or individual fog and image cells, difficult terrain and optional diagonal movement, dungeon generation, undo/redo, layered raster assets and checked JSON/ZIP packs, multi-selection, group transforms, reusable prefabs, scatter, 16-mask terrain atlases, portable map and UVTT 0.2/0.3 subset, cell-based lights and darkvision, shared area templates.
 - D&D 2014/2024 sheets, skills, saves, point buy, attack profiles, damage and resistances, concentration, rests, mixed hit dice pools, resources, initiative, class/multiclass recommendations, spell slots, custom templates and declarative rules; optional combat action/movement budgets, Dash and round-based timed conditions.
 - Server-authoritative mixed polyhedral dice (including bounded `kh`, `kl`, `dh`, `dl` selection, single reroll `rN` and capped explosion `!N`), private rolls, macros and physical rolls; Babylon.js/Rapier visual presentation.
 - World graph, editable lore and journals, quests and date labels; SQLite and SurrealDB native edge traversal.
@@ -26,7 +26,7 @@ Open http://localhost:3000 in two independent browser sessions; use GM_TOKEN and
 - Docker, Traefik, backups/restoration, frozen dependencies, automated browser tests, 16-player scale and reconnect matrix on both backends, dependency and exact-image audits.
 
 ## Limits
-Not stable v1.0 or a feature-complete Foundry replacement. Full class/spell automation, advanced continuous shadows, alternative grids, drag-and-drop studios, full RU/EN content, OAuth/MFA, offline synchronization, executable sandboxed plugins and large streamed archives remain incomplete. Strict production image scans gate publication. Independent security review, realistic soak tests and target-host acceptance are outstanding. The graph adapter retains a campaign aggregate. See [stable acceptance](docs/release/V1_ACCEPTANCE.md) and [roadmap](ROADMAP.md).
+Not stable v1.0 or a feature-complete Foundry replacement. Full class/spell automation, advanced continuous shadows, alternative grids, drag-and-drop studios, full RU/EN content, OAuth/MFA, offline synchronization, executable sandboxed plugins and large streamed archives remain incomplete. Strict production image scans gate publication. Independent security review, realistic soak tests and target-host acceptance are outstanding. The graph adapter retains a campaign aggregate. See [stable acceptance](docs/release/V1_ACCEPTANCE.md), [target-host protocol](docs/release/TARGET_HOST_ACCEPTANCE.md) and [roadmap](ROADMAP.md).
 
 ## Guides
 - [Versioned container releases](docs/deployment/RELEASES.md)
