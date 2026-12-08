@@ -1,10 +1,10 @@
 import {z} from "zod";
 import {createHash,randomUUID} from "node:crypto";
-import {id,mapFileSchema,tokenInput,sheetInput,entityInput,relationInput,ruleInput,ownerSchema,parseDiceFormula,sheetTemplateInput,audioTrackInput,installedExtensionSchema} from "@loreforge/contracts";
+import {id,mapFileSchema,tokenInput,sheetInput,entityInput,relationInput,ruleInput,ownerSchema,parseDiceFormula,sheetTemplateInput,audioTrackInput,installedExtensionSchema,mapAssetEntrySchema} from "@loreforge/contracts";
 import type {SceneData,Principal} from "@loreforge/contracts";
 import {DomainError,empty,validateSheetTemplate} from "./domain.js";
 import type {RoomState,Storage} from "./domain.js";
-import {imageType,MAX_IMAGE_BYTES,audioType,MAX_AUDIO_BYTES} from "./assets.js";
+import {imageType,MAX_IMAGE_BYTES,audioType,MAX_AUDIO_BYTES,mapAssetBytes} from "./assets.js";
 import type {AssetStore,TileImage} from "./assets.js";
 import {validateRule} from "./rule-engine.js";
 
@@ -24,7 +24,7 @@ export const campaignArchiveSchema=z.object({
  rules:z.array(z.object({id,revision,rule:ruleInput}).strict()).max(200),
  templates:z.array(z.object({id,revision,template:sheetTemplateInput}).strict()).max(50).default([]),
  macros:z.array(z.object({id,owner:ownerSchema,name:z.string().trim().min(1).max(80),formula:z.string().min(1).max(160),private:z.boolean()}).strict()).max(3030),
- images:z.array(image).max(31),audio:z.array(audioArchive).max(32).default([]),extensions:z.array(installedExtensionSchema).max(50).default([])
+ images:z.array(image).max(31),mapAssets:z.array(mapAssetEntrySchema).max(256).default([]),audio:z.array(audioArchive).max(32).default([]),extensions:z.array(installedExtensionSchema).max(50).default([])
 }).strict();
 export type CampaignArchive=z.infer<typeof campaignArchiveSchema>;
 const assertGM=(p:Principal)=>{if(p.role!=="gm")throw new DomainError(403,"GM only")};
@@ -54,8 +54,10 @@ export function validateArchive(raw:unknown){
  unique(a.templates,"template");const templates=a.templates.map(t=>({...t.template,id:t.id,revision:t.revision}));for(const c of a.characters)validateSheetTemplate(c.sheet,templates);
  const macroCounts=new Map<string,number>();
  for(const m of a.macros){try{parseDiceFormula(m.formula)}catch{throw new DomainError(400,"Invalid macro formula")}const n=(macroCounts.get(m.owner)??0)+1;if(n>30)throw new DomainError(400,"Macro limit");macroCounts.set(m.owner,n)}
- const used=new Set<string>(),tokens=new Set<string>();
+ const used=new Set<string>(),tokens=new Set<string>(),mapAssetIds=new Set(a.mapAssets.map(e=>e.asset.assetId));
+ if(mapAssetIds.size!==a.mapAssets.length)throw new DomainError(400,"Duplicate map asset");
  for(const s of a.scenes){
+  if(s.map.objects.some(o=>o.assetId&&!mapAssetIds.has(o.assetId)))throw new DomainError(400,"Missing map asset");
   for(const t of s.tokens){
    if(tokens.has(t.id))throw new DomainError(400,"Duplicate token");tokens.add(t.id);
    if(t.token.x>=s.map.width||t.token.y>=s.map.height||s.map.tiles.some(x=>x.x===t.token.x&&x.y===t.token.y&&x.terrain==="wall"))throw new DomainError(400,"Invalid token cell");
@@ -81,6 +83,7 @@ export function validateArchive(raw:unknown){
  }
  if(new Set(a.audio.map(e=>e.track.assetId)).size!==a.audio.length)throw new DomainError(400,"Duplicate audio asset");
  for(const entry of a.audio){total+=audioBytes(entry).length;if(total>30*1024*1024)throw new DomainError(413,"Archive assets exceed portable archive limit")}
+ for(const entry of a.mapAssets){total+=mapAssetBytes(entry).length;if(total>30*1024*1024)throw new DomainError(413,"Archive assets exceed portable archive limit")}
  if(Buffer.byteLength(JSON.stringify(a))>MAX_ARCHIVE_BYTES)throw new DomainError(413,"Archive exceeds portable archive limit");
  return a;
 }
@@ -112,25 +115,29 @@ export async function exportCampaign(store:Storage,assets:AssetStore|null,p:Prin
   if(assetBytes>30*1024*1024)throw new DomainError(413,"Archive assets exceed portable limit; use cold backup");
   audio.push({track,base64:f.bytes.toString("base64"),sha256:sha(f.bytes)});
  }
- return validateArchive({format:"loreforge-campaign",version:1,name,createdAt:new Date().toISOString(),activeScene:s.scene.id,scenes,characters:s.characters.map(({id,revision,timedConditions:_timed,...sheet})=>({id,revision,sheet})),entities:s.entities.map(({id,revision,...entity})=>({id,revision,entity})),relations:s.relations.map(({id,...relation})=>({id,relation})),rules:s.rules.map(({id,revision,...rule})=>({id,revision,rule})),templates:s.templates.map(({id,revision,...template})=>({id,revision,template})),macros:s.macros,images:[...images.values()],audio,extensions:s.extensions??[]});
+ const mapAssets:CampaignArchive["mapAssets"]=[];
+ for(const asset of s.mapAssets??[]){if(!assets)throw new DomainError(409,"Map asset storage unavailable");const f=assets.getProp(asset.assetId);assetBytes+=f.bytes.length;if(assetBytes>30*1024*1024)throw new DomainError(413,"Archive assets exceed portable limit; use cold backup");mapAssets.push({asset,base64:f.bytes.toString("base64"),sha256:sha(f.bytes)})}
+ return validateArchive({format:"loreforge-campaign",version:1,name,createdAt:new Date().toISOString(),activeScene:s.scene.id,scenes,characters:s.characters.map(({id,revision,timedConditions:_timed,...sheet})=>({id,revision,sheet})),entities:s.entities.map(({id,revision,...entity})=>({id,revision,entity})),relations:s.relations.map(({id,...relation})=>({id,relation})),rules:s.rules.map(({id,revision,...rule})=>({id,revision,rule})),templates:s.templates.map(({id,revision,...template})=>({id,revision,template})),macros:s.macros,images:[...images.values()],mapAssets,audio,extensions:s.extensions??[]});
 }
 export async function importCampaign(store:Storage,assets:AssetStore|null,p:Principal,raw:unknown){
  assertGM(p);
  const a=validateArchive(raw);
  if((await store.exportState(p)).sequence!==0)throw new DomainError(409,"Destination campaign must be empty");
- if((a.images.length||a.audio.length)&&!assets)throw new DomainError(409,"Image storage unavailable");
+ if((a.images.length||a.audio.length||a.mapAssets.length)&&!assets)throw new DomainError(409,"Image storage unavailable");
  const imported=new Map<string,string>();
  for(const image of a.images){
   const id=assets!.put(bytes(image.base64,image.mime),image.mime);imported.set(image.id,id);
   if(image.tilePack)assets!.putTiles(id,image.tilePack.width,image.tilePack.height,image.tilePack.tiles);
  }
  const audioTracks=a.audio.map(entry=>({...entry.track,assetId:assets!.putAudio(audioBytes(entry),entry.track.mime)}));
+ const propIds=new Map<string,string>();
+ const mapAssets=a.mapAssets.map(e=>{const assetId=assets!.putProp(mapAssetBytes(e),e.asset.mime);propIds.set(e.asset.assetId,assetId);return {...e.asset,assetId}});
  const scenes:SceneData[]=a.scenes.map(s=>{
   const m=s.map,backgroundId=s.background?imported.get(s.background.id):undefined;
-  return {scene:{id:s.id,name:m.name,width:m.width,height:m.height,visionRadius:m.visionRadius,movementMode:m.movementMode,visionMode:m.visionMode,lighting:m.lighting,areas:m.areas?.map(a=>({...a,id:randomUUID()})),cellFeet:m.cellFeet,fog:true,...(backgroundId?{backgroundId,...(s.background?.tiles?{backgroundTilesId:backgroundId}:{})}:{})},tokens:s.tokens.map(t=>({...t.token,id:t.id,revision:t.revision})),tiles:m.tiles,walls:m.walls.map(w=>({...w,id:randomUUID()})),lights:m.lights.map(l=>({...l,id:randomUUID()})),objects:m.objects.map(o=>({...o,id:randomUUID()})),explored:[],individualExplored:[],combat:null};
+  return {scene:{id:s.id,name:m.name,width:m.width,height:m.height,visionRadius:m.visionRadius,movementMode:m.movementMode,visionMode:m.visionMode,lighting:m.lighting,areas:m.areas?.map(a=>({...a,id:randomUUID()})),cellFeet:m.cellFeet,fog:true,...(backgroundId?{backgroundId,...(s.background?.tiles?{backgroundTilesId:backgroundId}:{})}:{})},tokens:s.tokens.map(t=>({...t.token,id:t.id,revision:t.revision})),tiles:m.tiles,walls:m.walls.map(w=>({...w,id:randomUUID()})),lights:m.lights.map(l=>({...l,id:randomUUID()})),objects:m.objects.map(o=>({...o,...(o.assetId?{assetId:propIds.get(o.assetId)!}:{}),id:randomUUID()})),explored:[],individualExplored:[],combat:null};
  });
  const current=scenes.find(s=>s.scene.id===a.activeScene)!;
- const state:RoomState={...empty(),...current,archives:scenes.filter(s=>s!==current),characters:a.characters.map(c=>({...c.sheet,id:c.id,revision:c.revision})),entities:a.entities.map(e=>({...e.entity,id:e.id,revision:e.revision})),relations:a.relations.map(r=>({...r.relation,id:r.id})),rules:a.rules.map(r=>({...r.rule,id:r.id,revision:r.revision})),templates:a.templates.map(t=>({...t.template,id:t.id,revision:t.revision})),macros:a.macros,audioTracks,audioPlayback:null,extensions:a.extensions};
+ const state:RoomState={...empty(),...current,archives:scenes.filter(s=>s!==current),characters:a.characters.map(c=>({...c.sheet,id:c.id,revision:c.revision})),entities:a.entities.map(e=>({...e.entity,id:e.id,revision:e.revision})),relations:a.relations.map(r=>({...r.relation,id:r.id})),rules:a.rules.map(r=>({...r.rule,id:r.id,revision:r.revision})),templates:a.templates.map(t=>({...t.template,id:t.id,revision:t.revision})),macros:a.macros,mapAssets,audioTracks,audioPlayback:null,extensions:a.extensions};
  // State and native graph are committed together; if commit status is uncertain, never
  // delete newly written images that may already be referenced. A failed import can
  // leave inaccessible orphan assets, removable by the operator during maintenance.
