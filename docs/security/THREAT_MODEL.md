@@ -18,3 +18,5 @@ Static UI GET/HEAD requests use a separate bounded 600/minute IP budget; authent
 Map-prop/atlas images additionally undergo bounded PNG chunk, JPEG frame and WebP canvas/frame header checks (static images up to 4096×4096 and 512 KiB). APNG/WebP animation headers are rejected. This is not a full decoder, checksum of every image chunk or malware audit; background image rules are unchanged.
 
 The board asset URL pool is credential-bound and projection-bound, with four active downloads, abort on removal, stale completion guards and revocation when references disappear or credentials change. Authorization remains server-side; previously downloaded bytes cannot be recalled. No persistent browser cache is introduced.
+
+Map asset batch storage preflights every static image and total count/bytes, then exclusively creates and syncs files. Synchronous write failure before metadata publication triggers best-effort cleanup of only newly created paths. Do not remove files after uncertain database commits; crash recovery and operator orphan review remain necessary. Background/audio import is not made transactional by this change.

@@ -133,7 +133,8 @@ export async function importCampaign(store:Storage,assets:AssetStore|null,p:Prin
  }
  const audioTracks=a.audio.map(entry=>({...entry.track,assetId:assets!.putAudio(audioBytes(entry),entry.track.mime)}));
  const propIds=new Map<string,string>();
- const mapAssets=a.mapAssets.map(e=>{const assetId=assets!.putProp(mapAssetBytes(e),e.asset.mime);propIds.set(e.asset.assetId,assetId);return {...e.asset,assetId}});
+ const storedProps=a.mapAssets.length?assets!.putProps(a.mapAssets.map(e=>({bytes:mapAssetBytes(e),mime:e.asset.mime}))):[];
+ const mapAssets=a.mapAssets.map((e,i)=>{const assetId=storedProps[i]!;propIds.set(e.asset.assetId,assetId);return {...e.asset,assetId}});
  const scenes:SceneData[]=a.scenes.map(s=>{
   const m=s.map,backgroundId=s.background?imported.get(s.background.id):undefined;
   return {scene:{id:s.id,name:m.name,width:m.width,height:m.height,visionRadius:m.visionRadius,movementMode:m.movementMode,visionMode:m.visionMode,lighting:m.lighting,terrainArt:m.terrainArt?{...m.terrainArt,atlases:m.terrainArt.atlases.map(a=>({...a,assetId:propIds.get(a.assetId)!}))}:undefined,areas:m.areas?.map(a=>({...a,id:randomUUID()})),cellFeet:m.cellFeet,fog:true,...(backgroundId?{backgroundId,...(s.background?.tiles?{backgroundTilesId:backgroundId}:{})}:{})},tokens:s.tokens.map(t=>({...t.token,id:t.id,revision:t.revision})),tiles:m.tiles,walls:m.walls.map(w=>({...w,id:randomUUID()})),lights:m.lights.map(l=>({...l,id:randomUUID()})),objects:m.objects.map(o=>({...o,...(o.assetId?{assetId:propIds.get(o.assetId)!}:{}),id:randomUUID()})),explored:[],individualExplored:[],combat:null};

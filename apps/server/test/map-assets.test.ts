@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash,randomUUID} from "node:crypto";
-import {mkdtempSync,rmSync} from "node:fs";
+import {mkdtempSync,rmSync,readdirSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {makeApp} from "../src/app.js";
@@ -58,4 +58,22 @@ test("campaign archive includes asset provenance and bytes and remaps restored o
  await importCampaign(dest,target,gm,archive);const restored=dest.snapshot(gm),newId=restored.mapAssets![0]!.assetId;
  assert.notEqual(newId,assetId);assert.equal(restored.objects[0]!.assetId,newId);assert.deepEqual(target.getProp(newId).bytes,png);assert.equal(restored.mapPrefabs![0]!.objects[0]!.assetId,newId);assert.equal(restored.scene.terrainArt?.atlases[0]?.assetId,newId);assert.equal(restored.mapPrefabs![0]!.objects[0]!.hidden,true);assert.equal(dest.snapshot({id:"player",role:"player"}).mapPrefabs?.length,0);
  }finally{source.close();dest.close();rmSync(root,{recursive:true,force:true})}
+});
+
+test("batch storage validates all images and reserves count before writing",()=>{
+ const root=mkdtempSync(join(tmpdir(),"lf-prop-batch-")),files=new AssetStore(root);
+ try{
+  const valid={bytes:png,mime:"image/png"};
+  assert.throws(()=>files.putProps([valid,{bytes:Buffer.from("bad"),mime:"image/png"}]),/Invalid/);
+  assert.deepEqual(readdirSync(root),[]);
+  assert.throws(()=>files.putProps([valid,{bytes:Buffer.alloc(512*1024+1),mime:"image/png"}]),/512 KiB/);
+  assert.deepEqual(readdirSync(root),[]);
+  assert.deepEqual(files.putProps([]),[]);
+  const ids=files.putProps([valid,valid]);assert.equal(ids.length,2);assert.notEqual(ids[0],ids[1]);assert.deepEqual(files.getProp(ids[0]!).bytes,png);
+  for(let i=0;i<253;i++)writeFileSync(join(root,"quota-fixture-"+i+".prop"),Buffer.alloc(0));
+  const before=readdirSync(root).sort();
+  assert.throws(()=>files.putProps([valid,valid]),/quota/);
+  assert.deepEqual(readdirSync(root).sort(),before);
+  const last=files.putProp(png,"image/png");assert.deepEqual(files.getProp(last).bytes,png);assert.equal(readdirSync(root).length,256);
+ }finally{rmSync(root,{recursive:true,force:true})}
 });

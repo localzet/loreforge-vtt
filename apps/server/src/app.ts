@@ -230,7 +230,8 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
   const validated=entries.map(e=>({entry:e,bytes:mapAssetBytes(e)}));
   const before=await store.snapshot({id:"gm",role:"gm"}),existing=before.mapAssets??[];
   if(existing.length+entries.length>256||existing.reduce((n,a)=>n+a.bytes,0)+validated.reduce((n,e)=>n+e.bytes.length,0)>64*1024*1024)throw new DomainError(409,"Map asset quota");
-  const imported=validated.map(({entry,bytes})=>({...entry.asset,assetId:assets.putProp(bytes,entry.asset.mime)}));
+  const storedIds=assets.putProps(validated.map(({entry,bytes})=>({bytes,mime:entry.asset.mime})));
+  const imported=validated.map(({entry},i)=>({...entry.asset,assetId:storedIds[i]!}));
   // Retain inaccessible files if a durable commit outcome is uncertain; metadata is atomic.
   const receipt=await store.command({id:"gm",role:"gm"},{type:"mapAsset.register",id:randomUUID(),assets:imported});notify(campaign);
   return reply.code(201).send({receipt,ids:Object.fromEntries(entries.map((e,i)=>[e.asset.assetId,imported[i]!.assetId]))});

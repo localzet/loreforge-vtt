@@ -183,3 +183,5 @@ Two independent browsers join the same room; player moves only owned token; both
 - [ ] Verify CI: curated CC0 source catalog and bounded multi-file import with shared explicit provenance; terrain atlas access and archive tests. Third-party binaries are not bundled; native Dungeondraft adapter remains open.
 
 - [ ] Verify CI: incremental projection-bound asset URL pool, cancellation on visibility/credential changes and bounded concurrency; regression tests cover late responses and failed requests.
+
+- [ ] Verify CI: map-prop batch preflight, exclusive synchronized writes, cleanup before metadata publication on synchronous errors. Crash/unknown database outcome orphan maintenance remains open.

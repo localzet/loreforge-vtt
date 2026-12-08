@@ -1,4 +1,4 @@
-import {mkdirSync,readdirSync,statSync,readFileSync,writeFileSync,unlinkSync,renameSync} from "node:fs";
+import {mkdirSync,readdirSync,statSync,readFileSync,writeFileSync,unlinkSync,renameSync,openSync,closeSync,fsyncSync} from "node:fs";
 import {join} from "node:path";
 import {randomUUID,createHash} from "node:crypto";
 import {MAX_MAP_ASSET_BYTES} from "@loreforge/contracts";
@@ -44,12 +44,31 @@ export class AssetStore{
  }
  get(id:string){try{const bytes=readFileSync(this.path(id)),mime=imageType(bytes);if(!mime||bytes.length>MAX_IMAGE_BYTES)throw Error("Invalid image");return {bytes,mime}}catch{throw new DomainError(404,"Image not found")}}
  private propPath(id:string){if(!isId(id))throw new DomainError(404,"Map asset not found");return join(this.root,id+".prop")}
- putProp(bytes:Buffer,mime:string){
-  if(bytes.length>MAX_MAP_ASSET_BYTES)throw new DomainError(413,"Map asset exceeds 512 KiB");
-  if(propImageInfo(bytes)?.mime!==mime)throw new DomainError(400,"Invalid or oversized static map asset image");
+ putProp(bytes:Buffer,mime:string){return this.putProps([{bytes,mime}])[0]!}
+ /** Validate and reserve the entire batch before writing. Roll back only paths
+  * exclusively created by this invocation, before publishing any metadata. */
+ putProps(entries:readonly {bytes:Buffer;mime:string}[]){
+  if(!entries.length)return [];
+  if(entries.length>256)throw new DomainError(409,"Map asset storage quota reached");
+  for(const {bytes,mime} of entries){
+   if(bytes.length>MAX_MAP_ASSET_BYTES)throw new DomainError(413,"Map asset exceeds 512 KiB");
+   if(propImageInfo(bytes)?.mime!==mime)throw new DomainError(400,"Invalid or oversized static map asset image");
+  }
   const files=readdirSync(this.root).filter(n=>n.endsWith(".prop"));
-  if(files.length>=256||files.reduce((sum,n)=>sum+statSync(join(this.root,n)).size,0)+bytes.length>64*1024*1024)throw new DomainError(409,"Map asset storage quota reached");
-  const id=randomUUID();writeFileSync(this.propPath(id),bytes,{flag:"wx",mode:0o600});return id;
+  if(files.length+entries.length>256||files.reduce((sum,n)=>sum+statSync(join(this.root,n)).size,0)+entries.reduce((sum,e)=>sum+e.bytes.length,0)>64*1024*1024)throw new DomainError(409,"Map asset storage quota reached");
+  const created:{id:string;path:string}[]=[];
+  try{
+   for(const {bytes} of entries){
+    const id=randomUUID(),path=this.propPath(id),fd=openSync(path,"wx",0o600);
+    created.push({id,path});
+    try{writeFileSync(fd,bytes);fsyncSync(fd)}finally{closeSync(fd)}
+   }
+   return created.map(e=>e.id);
+  }catch(error){
+   // No metadata write has begun. Never unlink a path that we did not create.
+   for(const {path} of created)try{unlinkSync(path)}catch{/* operator may need to remove inaccessible orphan */}
+   throw error;
+  }
  }
  getProp(id:string){try{const bytes=readFileSync(this.propPath(id)),mime=propImageInfo(bytes)?.mime;if(!mime||bytes.length>MAX_MAP_ASSET_BYTES)throw Error("Invalid image");return {bytes,mime}}catch{throw new DomainError(404,"Map asset not found")}}
  private audioPath(id:string){if(!isId(id))throw new DomainError(404,"Audio not found");return join(this.root,id+".audio")}
