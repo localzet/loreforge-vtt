@@ -1,8 +1,10 @@
+import {oggOpusDurationMs} from "./ogg-opus-duration.js";
 /**
  * Консервативная длительность RIFF/WAVE PCM. Не декодируем и не доверяем
  * клиентским метаданным. Неизвестный формат остаётся доступен вручную.
  */
 export function audioDurationMs(bytes:Buffer,mime:string):number|undefined{
+ if(mime==="audio/ogg")return oggOpusDurationMs(bytes);
  if(mime!=="audio/wav"||bytes.length<44||bytes.toString("ascii",0,4)!=="RIFF"||bytes.toString("ascii",8,12)!=="WAVE"||bytes.readUInt32LE(4)+8!==bytes.length)return undefined;
  let format=false,dataSize:number|undefined,rate=0,align=0,offset=12,chunks=0;
  while(offset+8<=bytes.length){
