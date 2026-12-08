@@ -10,7 +10,7 @@ test("Ogg Opus duration accounts for pre-skip and final trimming",()=>{
 test("Ogg duration rejects corruption, truncation, chaining and unsupported streams",()=>{
  assert.equal(audioDurationMs(opus.subarray(0,-1),"audio/ogg"),undefined);
  assert.equal(audioDurationMs(Buffer.concat([opus,opus]),"audio/ogg"),undefined);
- const changed=Buffer.from(opus);changed[changed.length-1]^=1;assert.equal(audioDurationMs(changed,"audio/ogg"),undefined);
+ const changed=Buffer.from(opus);changed[changed.length-1]=changed[changed.length-1]!^1;assert.equal(audioDurationMs(changed,"audio/ogg"),undefined);
  const header=Buffer.from(opus);header[28]=0;assert.equal(audioDurationMs(header,"audio/ogg"),undefined);
  const last=opus.lastIndexOf(Buffer.from("OggS")),forged=Buffer.from(opus);forged.writeBigInt64LE(480000n,last+6);
  // Пересчитываем CRC, чтобы проверка не ограничивалась только контрольной суммой.
