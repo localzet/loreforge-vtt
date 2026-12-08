@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import type {CSSProperties} from "react";
 import {Application,Graphics} from "pixi.js";
 import type {Snapshot,Token,Cell} from "@loreforge/contracts";
+import {orderedObjects} from "./mapObjectsModel";
 const S=36;
 const terrain={stone:0x77716b,grass:0x34563b,water:0x2c5374,difficult:0x84633c,wall:0x43332a};
 export function Board({snapshot,selected,gm,canMove,onCell,onToken,onMove,zoom=100,backgroundUrl,backgroundTiles={},measurement,readOnly=false}:{snapshot:Snapshot;selected:string|null;gm:boolean;canMove:(t:Token)=>boolean;onCell:(x:number,y:number)=>void;onToken:(token:Token)=>void;onMove:(t:Token,x:number,y:number)=>void;zoom?:number;backgroundUrl?:string;backgroundTiles?:Record<string,string>;measurement?:{from:Cell;to:Cell;kind:"ruler"|"circle"|"square"};readOnly?:boolean}){
@@ -31,14 +32,14 @@ export function Board({snapshot,selected,gm,canMove,onCell,onToken,onMove,zoom=1
   for(let x=0;x<=W;x++)g.moveTo(x*S,0).lineTo(x*S,H*S);
   for(let y=0;y<=H;y++)g.moveTo(0,y*S).lineTo(W*S,y*S);
   g.stroke({color:0x9ca3af,alpha:.35,width:1});
-  for(const w of snapshot.walls)g.moveTo(w.ax*S,w.ay*S).lineTo(w.bx*S,w.by*S).stroke({color:w.door?(w.open?0x70b79c:0xc9a069):0x201c1a,width:w.open?2:5,alpha:w.open?.65:1});
-  for(const o of snapshot.objects??[]){
-   const x=o.x*S+3,y=o.y*S+3,w=o.width*S-6,h=o.height*S-6,alpha=o.hidden?.35:1;
+  for(const o of orderedObjects(snapshot.objects??[])){
+   const x=o.x*S+3,y=o.y*S+3,w=o.width*S-6,h=o.height*S-6,alpha=(o.opacity??1)*(o.hidden?.35:1);
    const palette={table:0x9a704a,chair:0xb28958,crate:0x996c3b,tree:0x406d42,rock:0x737681,stairs:0x8c8170,marker:0xc2a15b};
    if(o.kind==="tree"||o.kind==="rock")g.ellipse(x+w/2,y+h/2,w/2,h/2).fill({color:palette[o.kind],alpha}).stroke({color:0x1b1b1b,alpha,width:2});
    else g.rect(x,y,w,h).fill({color:palette[o.kind],alpha}).stroke({color:0x1b1b1b,alpha,width:2});
    if(o.kind==="stairs")for(let i=1;i<5;i++)g.moveTo(x,y+h*i/5).lineTo(x+w,y+h*i/5).stroke({color:0x262626,alpha,width:2});
   }
+  for(const w of snapshot.walls)g.moveTo(w.ax*S,w.ay*S).lineTo(w.bx*S,w.by*S).stroke({color:w.door?(w.open?0x70b79c:0xc9a069):0x201c1a,width:w.open?2:5,alpha:w.open?.65:1});
   renderer.current?.render();
  },[ready,snapshot.tiles,snapshot.walls,snapshot.lights,snapshot.objects,snapshot.illuminated,snapshot.scene.lighting,gm,W,H]);
  return <div className="board-scroll"><div ref={board} className="board" style={{aspectRatio:W+"/"+H,"--board-ratio":W/H,width:zoom+"%",maxWidth:zoom<=100?`calc(var(--map-fit-height, 64dvh) * ${W/H} * ${zoom/100})`:undefined} as CSSProperties}>{backgroundUrl&&<img className="map-background" alt="" aria-hidden="true" src={backgroundUrl}/>}{Object.entries(backgroundTiles).map(([k,url])=>{const [x,y]=k.split(",").map(Number);return <img key={k} className="map-tile" alt="" aria-hidden="true" src={url} style={{left:x!/W*100+"%",top:y!/H*100+"%",width:100/W+"%",height:100/H+"%"}}/>})}<div ref={host} className="canvas" aria-hidden="true"/><div className="cells" style={{gridTemplateColumns:`repeat(${W},1fr)`,gridTemplateRows:`repeat(${H},1fr)`}} role="group" aria-label="Игровая карта">

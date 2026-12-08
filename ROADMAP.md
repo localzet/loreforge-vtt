@@ -165,3 +165,7 @@ Two independent browsers join the same room; player moves only owned token; both
 
 - [x] Server-managed timed combat conditions counted by round transitions, separate from manual conditions, expiry and scene/combat cleanup, authoritative incapacity checks.
 - [ ] Source/target turn timing, concentration-linked effects and recurring save triggers.
+
+## Map Studio object workflow candidate
+- [ ] Verify CI: searchable built-in marker palette, repeatable click placement, three decorative layers and within-layer order/opacity, move and duplicate, atomic prefab stamps with undo/redo, map/archive metadata and role/fog regression tests.
+- [ ] Campaign asset library with separately authorized raster bytes, provenance and quotas; licensed ZIP pack import, graphical drag/drop and multi-selection, autotiling and scatter.

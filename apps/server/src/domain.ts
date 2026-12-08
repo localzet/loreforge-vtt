@@ -232,6 +232,12 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      scene.tiles=m.tiles;scene.walls=m.walls.map(w=>({...w,id:randomUUID()}));scene.lights=m.lights.map(l=>({...l,id:randomUUID()}));scene.objects=m.objects.map(o=>({...o,id:randomUUID()}));
      activate(s,scene);break;
     }
+    case "object.stamp":{
+     assertGM(p);
+     if(s.objects.length+c.objects.length>300)throw new DomainError(409,"Object limit");
+     if(c.objects.some(o=>o.x+o.width>s.scene.width||o.y+o.height>s.scene.height))throw new DomainError(400,"Object outside scene");
+     remember(s);const added=c.objects.map(o=>({...o,id:randomUUID()}));s.objects.push(...added);resourceId=added[0]!.id;break;
+    }
     case "object.create":
     case "object.update":{
      assertGM(p);const o=c.object;
@@ -239,7 +245,7 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      const old=c.type==="object.update"?s.objects.find(o=>o.id===c.objectId):undefined;
      if(c.type==="object.update"&&!old)throw new DomainError(404,"Object unavailable");
      if(!old&&s.objects.length>=300)throw new DomainError(409,"Object limit");
-     remember(s);if(old){Object.assign(old,o);resourceId=old.id}else{resourceId=randomUUID();s.objects.push({...o,id:resourceId})}break;
+     remember(s);if(old){s.objects=s.objects.map(entry=>entry.id===old.id?{...o,id:old.id}:entry);resourceId=old.id}else{resourceId=randomUUID();s.objects.push({...o,id:resourceId})}break;
     }
     case "object.delete":
      assertGM(p);if(!s.objects.some(o=>o.id===c.objectId))throw new DomainError(404,"Object unavailable");remember(s);s.objects=s.objects.filter(o=>o.id!==c.objectId);break;

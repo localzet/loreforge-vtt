@@ -80,3 +80,5 @@ h1,h2,h3{line-height:1.25}h2{font-size:1.1rem;margin:0 0 .85rem}h3{font-size:.95
  .table-heading h2{font-size:1.1rem}.scene-meta{padding:.15rem .4rem}
  .measurement-toolbar{gap:.25rem}.map-stage{padding:.25rem}
 }
+
+.object-palette{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:.45rem;margin:.5rem 0}.object-palette button{display:flex;align-items:center;gap:.45rem;text-align:left;font-size:.82rem}.object-swatch{display:block;width:24px;height:24px;flex:none;border:1px solid #d5cbb64d;border-radius:4px;background:#996c3b}.object-swatch.tree{border-radius:50%;background:#406d42}.object-swatch.rock{border-radius:50%;background:#737681}.object-swatch.table{background:#9a704a}.object-swatch.chair{background:#b28958}.object-swatch.stairs{background:repeating-linear-gradient(#8c8170 0 4px,#262626 4px 5px)}.object-swatch.marker{background:#c2a15b}.stamp-status{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;font-size:.85rem;border:1px solid #806742;background:#352c20;padding:.4rem .6rem;border-radius:8px}
