@@ -94,15 +94,15 @@ function App(){
    await connectCredential(credential);
   }catch(e){setError((e as Error).message)}finally{setLoginBusy(false)}
  }
- function send(intent:Intent){
-  if(!socket?.connected){setError("Нет соединения");return}
+ function send(intent:Intent,onResult?:(receipt:Receipt|null)=>void){
+  if(!socket?.connected){setError("Нет соединения");onResult?.(null);return}
   setError("");
   const command={...intent,id:crypto.randomUUID()};
   const attempt=(remaining:number)=>{
-   if(!socket.connected){setError("Соединение потеряно; проверьте состояние перед повтором");return}
+   if(!socket.connected){setError("Соединение потеряно; проверьте состояние перед повтором");onResult?.(null);return}
    socket.timeout(5000).emit("command",command,(err:Error|null,receipt:Receipt|Failure)=>{
-    if(err){if(remaining&&socket.connected)attempt(remaining-1);else setError("Нет подтверждения; проверьте состояние перед повтором")}
-    else if(!receipt.ok)setError(receipt.error);
+    if(err){if(remaining&&socket.connected)attempt(remaining-1);else{setError("Нет подтверждения; проверьте состояние перед повтором");onResult?.(null)}}
+    else if(!receipt?.ok){setError(receipt?.error??"Некорректное подтверждение");onResult?.(null)}else onResult?.(receipt);
    });
   };
   attempt(1);
@@ -150,7 +150,7 @@ function App(){
  {gm&&<PlayerAccess access={access} onChanged={setPlayerIds}/>}
  {gm&&<AccessStudio access={access}/>}{gm&&<CampaignArchivePanel snapshot={snapshot} access={access}/>}
  {gm&&<ExtensionStudio key={access} snapshot={snapshot} access={access} send={send}/>}</div>
- <div className="workspace-slot" data-workspace="character">{!display&&<Characters snapshot={snapshot} characters={snapshot.characters} principal={principal} playerIds={playerIds} templates={snapshot.templates??[]} send={send}/>}
+ <div className="workspace-slot" data-workspace="character">{!display&&<Characters key={access} snapshot={snapshot} characters={snapshot.characters} principal={principal} playerIds={playerIds} templates={snapshot.templates??[]} send={send}/>}
  {!display&&<Compendium access={access} characters={snapshot.characters} principal={principal} send={send}/>}
  {gm&&<SheetTemplateStudio templates={snapshot.templates??[]} characters={snapshot.characters} send={send}/>}{gm&&<GMToolkit/>}{gm&&<RulesStudio snapshot={snapshot} send={send}/>}</div>
  {!display&&<section className="panel world" data-workspace="world"><h2>Мир и связи</h2>{gm&&<form onSubmit={e=>{e.preventDefault();send({type:"world.create",entity});setEntity({...entity,name:"",description:""})}}><div className="toolbar"><select value={entity.kind} onChange={e=>setEntity({...entity,kind:e.target.value as EntityInput["kind"]})}>{kinds.map(k=><option key={k}>{k}</option>)}</select><input placeholder="Название" required maxLength={120} value={entity.name} onChange={e=>setEntity({...entity,name:e.target.value})}/><select value={entity.visibility} onChange={e=>setEntity({...entity,visibility:e.target.value as EntityInput["visibility"]})}><option value="gm">Тайна GM</option><option value="public">Публичное</option></select><button>Создать</button></div><textarea placeholder="Описание" maxLength={12000} value={entity.description} onChange={e=>setEntity({...entity,description:e.target.value})}/></form>}

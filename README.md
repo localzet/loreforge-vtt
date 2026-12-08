@@ -32,7 +32,7 @@ Not stable v1.0 or a feature-complete Foundry replacement. Full class/spell auto
 - [Versioned container releases](docs/deployment/RELEASES.md)
 - [Docker + Traefik](docs/deployment/TRAEFIK.md)
 - [Accounts](docs/guides/ACCOUNTS.md) · [Campaigns](docs/guides/CAMPAIGNS.md) · [Portable archives](docs/guides/CAMPAIGN_ARCHIVE.md)
-- [Map Studio](docs/guides/MAP_STUDIO.md) · [Characters](docs/guides/CHARACTER_RULES.md) · [Rules Studio](docs/guides/RULES_STUDIO.md)
+- [Map Studio](docs/guides/MAP_STUDIO.md) · [Characters](docs/guides/CHARACTER_RULES.md) · [Character editing](docs/guides/CHARACTER_EDITING.md) · [Rules Studio](docs/guides/RULES_STUDIO.md)
 - [Codex + MCP](docs/guides/CODEX_SETUP.md) · [Compendium](docs/guides/COMPENDIUM.md) · [Session setup](docs/guides/SESSION_SETUP.md)
 - [Media](docs/guides/MEDIA.md) · [Extensions](docs/guides/EXTENSIONS.md) · [Workspaces](docs/guides/WORKSPACES.md)
 - [Architecture](docs/architecture/OVERVIEW.md) · [Threat model](docs/security/THREAT_MODEL.md)

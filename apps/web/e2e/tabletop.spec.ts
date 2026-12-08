@@ -7,7 +7,7 @@ test("two browsers: login, permission-filtered tokens, move, dice",async({browse
   for(const [page,token] of [[gm,gmToken],[player,playerToken]] as const){await page.goto("/");await page.getByLabel("Токен доступа").fill(token);await page.getByRole("button",{name:"Войти",exact:true}).click();await expect(page.locator("header")).toContainText("Онлайн")}
   await gm.getByLabel("Имя токена").fill("E2E hero");await gm.getByRole("button",{name:"Добавить токен"}).click();
   await expect(player.getByRole("button",{name:"E2E hero",exact:true})).toBeVisible();
-  await gm.getByLabel("Имя токена").fill("E2E secret");await gm.getByLabel("Владелец").selectOption("gm");await gm.locator(".tabletop").getByLabel("Скрытый",{exact:true}).check();await gm.getByRole("button",{name:"Добавить токен"}).click();
+  await gm.getByLabel("Имя токена").fill("E2E secret");await gm.locator(".tabletop").getByLabel("Владелец",{exact:true}).selectOption("gm");await gm.locator(".tabletop").getByLabel("Скрытый",{exact:true}).check();await gm.getByRole("button",{name:"Добавить токен"}).click();
   await expect(gm.getByRole("button",{name:"E2E secret",exact:true})).toBeVisible();
   await expect(player.getByRole("button",{name:"E2E secret",exact:true})).toHaveCount(0);
   await player.getByRole("button",{name:"E2E hero",exact:true}).click();await player.getByRole("button",{name:"Клетка 3, 3",exact:true}).click();
