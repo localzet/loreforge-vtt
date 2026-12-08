@@ -1,8 +1,8 @@
 import {useEffect,useRef,useState} from "react";
 import {AudioPlaylists} from "./AudioPlaylists";
-import type {Command,Snapshot} from "@loreforge/contracts";
+import type {Command,Receipt,Snapshot} from "@loreforge/contracts";
 type WithoutId<T>=T extends unknown?Omit<T,"id">:never;
-export function MediaStudio({snapshot,gm,access,send}:{snapshot:Snapshot;gm:boolean;access:string;send:(c:WithoutId<Command>)=>void}){
+export function MediaStudio({snapshot,gm,access,send}:{snapshot:Snapshot;gm:boolean;access:string;send:(c:WithoutId<Command>,onResult?:(receipt:Receipt|null)=>void)=>void}){
  const playback=snapshot.audioPlayback,track=snapshot.audioTracks?.find(t=>t.assetId===playback?.assetId),assetId=track?.assetId;
  const audio=useRef<HTMLAudioElement>(null),[src,setSrc]=useState(""),[enabled,setEnabled]=useState(false),[volume,setVolume]=useState(.6),[error,setError]=useState(""),[busy,setBusy]=useState(false),[loop,setLoop]=useState(true),[editing,setEditing]=useState<string|null>(null),[trackName,setTrackName]=useState("");
  const current=useRef(playback);current.current=playback;
