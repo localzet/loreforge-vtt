@@ -1,0 +1,70 @@
+name: Disposable soak launcher
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/soak.sh'
+      - 'apps/server/test/load-smoke.ts'
+      - '.github/workflows/soak-launcher.yml'
+permissions:
+  contents: read
+jobs:
+  launcher:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [sqlite, surreal]
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          ref: refs/heads/${{ github.head_ref || github.ref_name }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pin candidate
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git checkout --detach "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Build disposable image and preload auxiliary images
+        run: |
+          docker build -t loreforge-launcher-ci .
+          docker pull alpine:3.22
+          docker pull surrealdb/surrealdb:v3.3.5
+      - name: Exercise actual operator launcher with isolated volumes
+        env:
+          BACKEND: ${{ matrix.backend }}
+        run: |
+          set -euo pipefail
+          if bash scripts/soak.sh loreforge-launcher-ci "$BACKEND" 30; then
+            echo "Missing explicit opt-in was accepted" >&2
+            exit 1
+          fi
+          LOREFORGE_DISPOSABLE_SOAK=yes LOREFORGE_SOAK_INTERVAL_SECONDS=10 bash scripts/soak.sh loreforge-launcher-ci "$BACKEND" 30 | tee soak-result.log
+          grep -q '"mode":"soak-summary"' soak-result.log
+          grep -q 'resource_sample_utc=' soak-result.log
+          grep -q 'Disposable soak completed successfully' soak-result.log
+      - name: Verify launcher removed its own resources
+        if: always()
+        run: |
+          set -euo pipefail
+          test -z "$(docker ps -aq --filter label=org.loreforge.disposable-soak)"
+          test -z "$(docker volume ls -q --filter label=org.loreforge.disposable-soak)"
+          test -z "$(docker network ls -q --filter label=org.loreforge.disposable-soak)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: disposable-soak-${{ matrix.backend }}
+          path: soak-result.log
+          if-no-files-found: warn
+          retention-days: 14
