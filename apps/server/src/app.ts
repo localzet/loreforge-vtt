@@ -239,7 +239,7 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
   const session=campaigns.authenticate(bearer(req.headers.authorization));if(!session)return reply.code(401).send({error:"Unauthorized"});
   const {campaign,p}=session,{store,assets}=campaign,{id}=z.object({id:z.string().uuid()}).parse(req.params);
   const view=await store.snapshot(p);
-  const allowed=p.role==="gm"?view.mapAssets?.some(a=>a.assetId===id):view.objects.some(o=>o.assetId===id);
+  const allowed=p.role==="gm"?view.mapAssets?.some(a=>a.assetId===id):(view.objects.some(o=>o.assetId===id)||view.scene.terrainArt?.atlases.some(a=>a.assetId===id));
   if(!allowed||!assets)throw new DomainError(404,"Map asset not found");
   const image=assets.getProp(id);return reply.type(image.mime).header("Cache-Control","private, no-store").header("Content-Disposition","attachment").send(image.bytes);
  });

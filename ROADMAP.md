@@ -177,3 +177,5 @@ Two independent browsers join the same room; player moves only owned token; both
 - [ ] Verify CI: bounded manifest-based ZIP import (stored/deflate, safe paths, CRC and size validation), repeatable seeded scatter stamps. Native Dungeondraft pack adapter and terrain autotile remain open.
 
 - [ ] Verify CI: GM-only campaign prefab capture from selection, cross-scene placement, independent copies, library delete and archive remapping.
+
+- [ ] Verify CI: optional textured terrain, 16 cardinal-neighbor atlas variants, authorized projected material/atlas access, GM-only art changes, undo/redo and portable archive remapping. No diagonal/Wang tiles yet.
