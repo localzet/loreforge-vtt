@@ -1,5 +1,6 @@
 import {CustomSheetFields} from "./SheetTemplates";
 import {CharacterListEditor} from "./CharacterListEditor";
+import "./character-editor.css";
 import {cleanSheetList,skillLabels} from "./characterFields";
 import {ClassBuilder} from "./ClassBuilder";
 import {AttackProfiles,AttackResolver} from "./AttackStudio";
