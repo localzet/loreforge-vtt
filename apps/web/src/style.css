@@ -58,7 +58,7 @@ h1,h2,h3{line-height:1.25}h2{font-size:1.1rem;margin:0 0 .85rem}h3{font-size:.95
 /* Default zoom fits the entire board; deliberate zoom above 100% can scroll. */
 .board-scroll{--map-fit-height:min(64dvh,800px)}
 .board-scroll:fullscreen{--map-fit-height:96dvh}
-.board-scroll:fullscreen .board{max-width:100%!important;width:auto!important;height:100%;max-height:100%}
+.board-scroll:fullscreen .board{max-width:100%!important;width:min(100%,calc(96dvh * var(--board-ratio,1.4)))!important;height:auto;max-height:100%}
 .map-inspector{border:1px solid var(--line);border-radius:9px;padding:.75rem .9rem;margin:0;background:#171c24}.map-inspector>summary{font-size:.92rem}.map-inspector[open]>summary{margin-bottom:1rem}
 .inspector-content{display:grid;gap:.45rem;min-width:0}.inspector-content>details{border:1px solid var(--line);border-radius:8px;padding:.65rem .8rem;margin:.25rem 0}.inspector-content>.toolbar{margin:.25rem 0}.inspector-content>label{flex-wrap:wrap}
 .session-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;border:1px solid var(--line);border-radius:9px;padding:.3rem;background:var(--surface)}.session-tabs button{font-size:.85rem;padding:.5rem .3rem;background:transparent;border-color:transparent}.session-tabs button[aria-pressed=true]{background:#352c20;border-color:#806742;color:#f1d29a}.session-pane[hidden]{display:none}.session-pane{min-width:0}
