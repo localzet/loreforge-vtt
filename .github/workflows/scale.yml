@@ -57,4 +57,4 @@ jobs:
           docker run -d --name lf-scale-app --network lf-scale -p 127.0.0.1:3195:3000 -e "GM_TOKEN=$gm" -e "PLAYER_TOKEN=$player" -e "DISPLAY_TOKEN=$display" -e "LOREFORGE_MCP_TOKEN=$mcp" -e VTT_PUBLIC_URL=http://127.0.0.1:3195 "${graph[@]}" loreforge-scale
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:3195/health >/dev/null 2>&1 && break; sleep 1; done
           curl -fsS http://127.0.0.1:3195/health
-          LOREFORGE_DISPOSABLE_LOAD_TEST=yes LOREFORGE_LOAD_SCALE=yes LOREFORGE_LOAD_URL=http://127.0.0.1:3195 LOREFORGE_LOAD_GM_TOKEN="$gm" pnpm --filter @loreforge/server exec tsx test/load-smoke.ts
+          LOREFORGE_DISPOSABLE_LOAD_TEST=yes LOREFORGE_LOAD_SCALE=yes LOREFORGE_SOAK_SECONDS=30 LOREFORGE_SOAK_INTERVAL_SECONDS=10 LOREFORGE_LOAD_URL=http://127.0.0.1:3195 LOREFORGE_LOAD_GM_TOKEN="$gm" pnpm --filter @loreforge/server exec tsx test/load-smoke.ts
