@@ -97,6 +97,10 @@ export const mapAssetPackSchema=z.object({format:z.literal("loreforge-map-assets
 export type MapAssetPack=z.infer<typeof mapAssetPackSchema>;
 export const mapObjectInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),width:z.number().int().min(1).max(20),height:z.number().int().min(1).max(20),kind:z.enum(["table","chair","crate","tree","rock","stairs","marker"]),hidden:z.boolean(),layer:z.enum(["ground","prop","overlay"]).optional(),order:z.number().int().min(-100).max(100).optional(),opacity:z.number().finite().min(0.1).max(1).optional(),assetId:id.optional(),rotation:z.union([z.literal(0),z.literal(90),z.literal(180),z.literal(270)]).optional(),flipX:z.boolean().optional(),flipY:z.boolean().optional()}).strict();
 export type MapObject=z.infer<typeof mapObjectInput>&{id:string};
+export const mapPrefabSchema=z.object({id,name:z.string().trim().min(1).max(80),objects:z.array(mapObjectInput).min(1).max(32)}).strict().superRefine((p,ctx)=>{
+ if(Math.min(...p.objects.map(o=>o.x))!==0||Math.min(...p.objects.map(o=>o.y))!==0||p.objects.some(o=>o.x+o.width>60||o.y+o.height>60))ctx.addIssue({code:"custom",message:"Prefab must have normalized bounds"});
+});
+export type MapPrefab=z.infer<typeof mapPrefabSchema>;
 export const objectBatchOperation=z.discriminatedUnion("kind",[
  z.object({kind:z.literal("move"),dx:z.number().int().min(-59).max(59),dy:z.number().int().min(-59).max(59)}).strict(),
  z.object({kind:z.literal("duplicate"),dx:z.number().int().min(-59).max(59),dy:z.number().int().min(-59).max(59)}).strict(),
@@ -189,6 +193,8 @@ export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("rule.execute"),id,ruleId:id,ruleRevision:z.number().int().nonnegative(),actorId:id,revision:z.number().int().nonnegative(),targets:z.array(z.object({actorId:id,revision:z.number().int().nonnegative(),mode:rollMode}).strict()).min(1).max(20),combatCost:combatCostRefSchema.optional()}).strict(),
  z.object({type:z.literal("scene.import"),id,map:mapFileSchema}).strict(),
  z.object({type:z.literal("mapAsset.register"),id,assets:z.array(mapAssetInput).min(1).max(32)}).strict(),
+ z.object({type:z.literal("prefab.capture"),id,sceneId:id,name:z.string().trim().min(1).max(80),objectIds:z.array(id).min(1).max(32)}).strict(),
+ z.object({type:z.literal("prefab.delete"),id,prefabId:id}).strict(),
  z.object({type:z.literal("object.create"),id,sceneId:id,object:mapObjectInput}).strict(),
  z.object({type:z.literal("object.batch"),id,sceneId:id,objectIds:z.array(id).min(1).max(100),operation:objectBatchOperation}).strict(),
  z.object({type:z.literal("object.stamp"),id,sceneId:id,objects:z.array(mapObjectInput).min(1).max(32)}).strict(),
@@ -271,7 +277,7 @@ export type Combat={enforceMovement?:boolean;id:string;phase:"setup"|"active";ro
 // Internal compact exploration memory; never included in the public Snapshot type.
 export type VisionMemory={owner:string;bits:string};
 export type SceneData={individualExplored?:VisionMemory[];combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[]};
-export type Snapshot={mapAssets?:MapAsset[];extensions?:InstalledExtension[];audioTracks?:AudioTrack[];audioPlayback?:AudioPlayback|null;illuminated?:Cell[];areaCells?:{id:string;name:string;color:MapArea["color"];cells:Cell[]}[];sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];templates:SheetTemplate[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[];preparations:PreparationDraft[]};
+export type Snapshot={mapPrefabs?:MapPrefab[];mapAssets?:MapAsset[];extensions?:InstalledExtension[];audioTracks?:AudioTrack[];audioPlayback?:AudioPlayback|null;illuminated?:Cell[];areaCells?:{id:string;name:string;color:MapArea["color"];cells:Cell[]}[];sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];templates:SheetTemplate[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[];preparations:PreparationDraft[]};
 export type Receipt={ok:true;sequence:number;resourceId?:string};
 
 export const contentKinds=["spell","creature","item","class","species","background","feat","condition","rule"] as const;

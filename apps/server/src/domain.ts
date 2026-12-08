@@ -12,7 +12,7 @@ const initialScene:SceneMeta={id:"00000000-0000-4000-8000-000000000001",name:"П
 const fresh=(scene:SceneMeta):SceneData=>({scene,combat:null,tokens:[],tiles:[],walls:[],lights:[],objects:[],explored:[],individualExplored:[]});
 type MapHistory=Pick<SceneData,"scene"|"tiles"|"walls"|"lights"|"objects"|"explored"|"individualExplored">;
 export type RoomState=Omit<Snapshot,"scenes"|"visible"|"illuminated"|"areaCells">&Pick<SceneData,"individualExplored">&{archives:SceneData[];history:MapHistory[];redo:MapHistory[]};
-export const empty=():RoomState=>({sequence:0,mapAssets:[],...fresh({...initialScene}),characters:[],rolls:[],macros:[],rules:[],templates:[],chat:[],entities:[],relations:[],drafts:[],bundles:[],preparations:[],archives:[],history:[],redo:[]});
+export const empty=():RoomState=>({sequence:0,mapPrefabs:[],mapAssets:[],...fresh({...initialScene}),characters:[],rolls:[],macros:[],rules:[],templates:[],chat:[],entities:[],relations:[],drafts:[],bundles:[],preparations:[],archives:[],history:[],redo:[]});
 export function normalizeState(raw:unknown):RoomState{
  const s=raw as Partial<RoomState>;return {...empty(),...s,scene:s.scene??{...initialScene},characters:s.characters??[],entities:(s.entities??[]).map(e=>({...e,revision:e.revision??0})),walls:s.walls??[],lights:s.lights??[],objects:s.objects??[],explored:s.explored??[],individualExplored:s.individualExplored??[],combat:s.combat??null,bundles:s.bundles??[],preparations:s.preparations??[],chat:s.chat??[],macros:s.macros??[],rules:s.rules??[],templates:s.templates??[],archives:(s.archives??[]).map(a=>({...a,combat:a.combat??null,objects:a.objects??[],individualExplored:a.individualExplored??[]})),history:(s.history??[]).map(h=>({...h,objects:h.objects??[],individualExplored:h.individualExplored??[]})),redo:(s.redo??[]).map(h=>({...h,objects:h.objects??[],individualExplored:h.individualExplored??[]}))};
 }
@@ -81,7 +81,7 @@ export function project(s:RoomState,p:Principal):Snapshot{
  const {areas:_secretAreas,...safeScene}=s.scene;
  const scene=s.scene.fog?{...safeScene,backgroundId:undefined}:safeScene;
  const areaViews=areas.filter(a=>!a.hidden).map(({hidden,cells,...a})=>({...a,cells:s.scene.fog?cells.filter(c=>visibleKeys.has(key(c))):cells})).filter(a=>a.cells.length);
- return {...view,mapAssets:[],extensions:[],audioTracks:s.audioPlayback?(s.audioTracks??[]).filter(t=>t.assetId===s.audioPlayback?.assetId):[],scene,combat,scenes:[scene],explored,visible,illuminated:s.scene.fog?light.filter(c=>visibleKeys.has(key(c))):light,areaCells:areaViews,characters,tokens,tiles:s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>visibleKeys.has(key(l))):s.lights,objects:s.objects.filter(o=>!o.hidden&&(!s.scene.fog||Array.from({length:o.width*o.height},(_,i)=>({x:o.x+i%o.width,y:o.y+Math.floor(i/o.width)})).every(c=>exploredKeys.has(key(c))))),rolls:s.rolls.filter(r=>!r.private||r.by===p.id),macros:s.macros.filter(m=>p.role==="player"&&m.owner===p.id),rules:[],templates:s.templates.filter(t=>characters.some(c=>c.templateId===t.id)),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[],preparations:[]};
+ return {...view,mapPrefabs:[],mapAssets:[],extensions:[],audioTracks:s.audioPlayback?(s.audioTracks??[]).filter(t=>t.assetId===s.audioPlayback?.assetId):[],scene,combat,scenes:[scene],explored,visible,illuminated:s.scene.fog?light.filter(c=>visibleKeys.has(key(c))):light,areaCells:areaViews,characters,tokens,tiles:s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>visibleKeys.has(key(l))):s.lights,objects:s.objects.filter(o=>!o.hidden&&(!s.scene.fog||Array.from({length:o.width*o.height},(_,i)=>({x:o.x+i%o.width,y:o.y+Math.floor(i/o.width)})).every(c=>exploredKeys.has(key(c))))),rolls:s.rolls.filter(r=>!r.private||r.by===p.id),macros:s.macros.filter(m=>p.role==="player"&&m.owner===p.id),rules:[],templates:s.templates.filter(t=>characters.some(c=>c.templateId===t.id)),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[],preparations:[]};
 }
 /** A saved cost is charged only if its source participates in the active combat.
  * The explicitly selected token disambiguates multiple tokens linked to an actor. */
@@ -228,6 +228,21 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
       if(c.targets.some(t=>!participants.has(t.actorId)))throw new DomainError(409,"Timed condition target is not a combatant");
      }
      resourceId=executeRule(rule,s.characters,p,c,s.rolls,undefined,active?.id);s.rolls=s.rolls.slice(-200);break;
+    }
+    case "prefab.capture":{
+     assertGM(p);const existing=s.mapPrefabs??[];
+     if(existing.length>=64)throw new DomainError(409,"Prefab library limit");
+     const ids=new Set(c.objectIds);
+     if(ids.size!==c.objectIds.length)throw new DomainError(400,"Duplicate object ID");
+     const selected=s.objects.filter(o=>ids.has(o.id));
+     if(selected.length!==ids.size)throw new DomainError(404,"Object unavailable");
+     const left=Math.min(...selected.map(o=>o.x)),top=Math.min(...selected.map(o=>o.y));
+     const objects=selected.map(({id,...o})=>({...o,x:o.x-left,y:o.y-top}));
+     assertObjectAssets(s,objects);resourceId=randomUUID();s.mapPrefabs=[...existing,{id:resourceId,name:c.name,objects}];break;
+    }
+    case "prefab.delete":{
+     assertGM(p);if(!s.mapPrefabs?.some(p=>p.id===c.prefabId))throw new DomainError(404,"Prefab unavailable");
+     s.mapPrefabs=s.mapPrefabs.filter(p=>p.id!==c.prefabId);break;
     }
     case "mapAsset.register":{
      assertGM(p);const existing=s.mapAssets??[];const ids=new Set([...existing,...c.assets].map(a=>a.assetId));

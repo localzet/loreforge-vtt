@@ -175,3 +175,5 @@ Two independent browsers join the same room; player moves only owned token; both
 - [ ] Verify CI: visual layer list, local layer visibility, board multi-selection, atomic GM-only batch transform, duplicate, delete and style operations.
 
 - [ ] Verify CI: bounded manifest-based ZIP import (stored/deflate, safe paths, CRC and size validation), repeatable seeded scatter stamps. Native Dungeondraft pack adapter and terrain autotile remain open.
+
+- [ ] Verify CI: GM-only campaign prefab capture from selection, cross-scene placement, independent copies, library delete and archive remapping.
