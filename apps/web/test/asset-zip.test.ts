@@ -23,3 +23,10 @@ test("ZIP rejects traversal, duplicate paths, bad CRC, oversized inflation and a
  const b=Buffer.from("abc");for(const rows of [[{name:"../bad.png",bytes:b}],[{name:"a.png",bytes:b},{name:"A.png",bytes:b}],[{name:"a.png",bytes:b,crc:0}],[{name:"a.png",bytes:Buffer.alloc(10000),deflate:true,declaredSize:1}],[{name:"a.png",bytes:Buffer.alloc(524289)}]])await assert.rejects(()=>readAssetZip(zip(rows)));
  await assert.rejects(()=>parseAssetZip(new Blob([zip([{name:"a.png",bytes:b}])])),/manifest/);
 });
+
+test("manifest-free ZIP requires explicit provenance, uses image filenames and rejects unrelated files",async()=>{
+ const png=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf5sAAAAASUVORK5CYII=","base64"),defaults={name:"Imported",author:"Author",license:"CC0-1.0",category:"Props",tags:[],width:1,height:1};
+ const pack=await parseAssetZip(new Blob([zip([{name:"assets/rug.png",bytes:png}])]),defaults);assert.equal(pack.assets[0]!.asset.name,"rug");assert.equal(pack.assets[0]!.asset.license,"CC0-1.0");
+ await assert.rejects(()=>parseAssetZip(new Blob([zip([{name:"assets/rug.png",bytes:png},{name:"readme.txt",bytes:Buffer.from("readme")}])]),defaults));
+ await assert.rejects(()=>parseAssetZip(new Blob([zip([{name:"assets/rug.png",bytes:png}])]),{...defaults,license:""}));
+});

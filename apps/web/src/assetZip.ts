@@ -63,9 +63,15 @@ export async function readAssetZip(input:ArrayBuffer):Promise<Map<string,Uint8Ar
 }
 const manifest=z.object({format:z.literal("loreforge-map-assets-zip"),version:z.literal(1),assets:z.array(mapAssetMetadata.extend({file:z.string().min(1).max(240),sha256:z.string().regex(/^[0-9a-f]{64}$/).optional()}).strict()).min(1).max(32)}).strict();
 function mimeOf(name:string){if(/\.png$/i.test(name))return "image/png";if(/\.jpe?g$/i.test(name))return "image/jpeg";if(/\.webp$/i.test(name))return "image/webp";return bad("поддерживаются только PNG, JPEG, WebP")}
-export async function parseAssetZip(file:Blob):Promise<MapAssetPack>{
+export async function parseAssetZip(file:Blob,defaults?:z.infer<typeof mapAssetMetadata>):Promise<MapAssetPack>{
  if(file.size>MAX_ZIP)bad("архив превышает 8 МиБ");
- const entries=await readAssetZip(await file.arrayBuffer()),raw=entries.get("manifest.json");if(!raw)throw Error("ZIP: необходим manifest.json в корне");
+ const entries=await readAssetZip(await file.arrayBuffer()),raw=entries.get("manifest.json");
+ if(!raw){
+  if(!defaults)throw Error("ZIP: необходим manifest.json в корне или явно заданные автор и лицензия");
+  const metadata=mapAssetMetadata.parse(defaults),assets:MapAssetPack["assets"]=[];
+  for(const [name,bytes] of entries){const mime=mimeOf(name);assets.push(await makeAssetEntry(new Blob([bytes],{type:mime}),{...metadata,name:name.split("/").at(-1)!.replace(/\.[^.]+$/,"").slice(0,120),assetId:crypto.randomUUID()}))}
+  return mapAssetPackSchema.parse({format:"loreforge-map-assets",version:1,assets});
+ }
  const parsed=manifest.parse(JSON.parse(utf8.decode(raw))),used=new Set(["manifest.json"]),assets:MapAssetPack["assets"]=[];
  for(const item of parsed.assets){
   const {file:name,sha256,...metadata}=item;safePath(name);const bytes=entries.get(name);
