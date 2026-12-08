@@ -12,6 +12,7 @@ case "$version" in
  v0.2.0-beta.4) digest=05d4d2669af496d554400e55a7bed8bd5d2ca126cdaec2a914471bfbd9aee847 ;;
  v0.2.0-beta.5) digest=1c07416f8918870ec778866eea4ec425ef8903fdb3b41635c14228585f10addd ;;
  v1.0.0-rc.1) digest=6f3bd4a6363972078db4da71596f7664a1f3483e3f7aae11891640f28488dff4 ;;
+ v1.0.0-rc.2) digest=5a254da9e0eabbc234c962bff1f64b1377597c08bf8fd5fd41342298c84ec75b ;;
  *) exit 2 ;;
 esac
 [[ "$backend" == sqlite || "$backend" == surreal ]] || exit 2
@@ -36,7 +37,7 @@ docker volume create "$vol" >/dev/null
 graph=()
 if [[ "$backend" == surreal ]]; then
  graphVersion=v3.2.6
- if [[ "$version" == v0.2.0-beta.4 || "$version" == v0.2.0-beta.5 || "$version" == v1.0.0-rc.1 ]]; then graphVersion=v3.3.5; fi
+ if [[ "$version" == v0.2.0-beta.4 || "$version" == v0.2.0-beta.5 || "$version" == v1.0.0-rc.1 || "$version" == v1.0.0-rc.2 ]]; then graphVersion=v3.3.5; fi
  docker run -d --name "$db" --network "$network" -e SURREAL_USER=root -e SURREAL_PASS="$pass" surrealdb/surrealdb:"$graphVersion" start --bind 0.0.0.0:8000 memory >/dev/null
  graph=(-e STORE=surreal -e "SURREAL_URL=http://$db:8000" -e SURREAL_USER=root -e "SURREAL_PASS=$pass")
  # Allow DB startup; app startup is verified separately.
@@ -68,7 +69,7 @@ base64 -d > "$tmp/map.png" <<'PNG'
 iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=
 PNG
 asset=$(request "$gm" /api/v1/map-background -H "X-Scene-Id: $scene" -H 'Content-Type: image/png' --data-binary @"$tmp/map.png" | jq -er .assetId)
-if [[ "$version" == v0.2.0-beta.2 || "$version" == v0.2.0-beta.3 || "$version" == v0.2.0-beta.4 || "$version" == v0.2.0-beta.5 || "$version" == v1.0.0-rc.1 ]]; then
+if [[ "$version" == v0.2.0-beta.2 || "$version" == v0.2.0-beta.3 || "$version" == v0.2.0-beta.4 || "$version" == v0.2.0-beta.5 || "$version" == v1.0.0-rc.1 || "$version" == v1.0.0-rc.2 ]]; then
  accountPass=$(openssl rand -hex 24)
  accountToken=$(post "$managedToken" /api/v1/accounts/register "$(jq -nc --arg password "$accountPass" '{username:"upgradehero",password:$password}')" | jq -er .token)
  post "$accountToken" /api/v1/accounts/select '{"campaignId":"main"}' >/dev/null
@@ -91,7 +92,7 @@ snapshot "$managedToken" | jq -e --arg actor "$actor" --arg b "$b" --arg edge "$
 snapshot "$player" | jq -e --arg actor "$actor" --arg roll "$roll" 'all(.characters[];.id!=$actor) and all(.rolls[];.id!=$roll)' >/dev/null
 request "$gm" "/api/v1/map-background/$asset" > "$tmp/restored.png"
 cmp "$tmp/map.png" "$tmp/restored.png"
-if [[ "$version" == v0.2.0-beta.2 || "$version" == v0.2.0-beta.3 || "$version" == v0.2.0-beta.4 || "$version" == v0.2.0-beta.5 || "$version" == v1.0.0-rc.1 ]]; then
+if [[ "$version" == v0.2.0-beta.2 || "$version" == v0.2.0-beta.3 || "$version" == v0.2.0-beta.4 || "$version" == v0.2.0-beta.5 || "$version" == v1.0.0-rc.1 || "$version" == v1.0.0-rc.2 ]]; then
  login=$(post "$managedToken" /api/v1/accounts/login "$(jq -nc --arg password "$accountPass" '{username:"upgradehero",password:$password}')")
  accountToken=$(jq -er .token <<<"$login")
  request "$accountToken" /api/v1/accounts/me | jq -e '.username=="upgradehero" and any(.memberships[];.campaignId=="main")' >/dev/null
