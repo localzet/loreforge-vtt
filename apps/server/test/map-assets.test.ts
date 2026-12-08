@@ -36,6 +36,13 @@ test("map assets authorize bytes by projected objects, reject forgery and isolat
  await cmd(a.gm,{type:"fog.reveal",sceneId,cells:[{x:2,y:1}]});assert.equal((await read(a.player)).statusCode,200);
  assert.equal((await read(b.player)).statusCode,404);
  await cmd(a.gm,{type:"object.update",sceneId,objectId:created.json().resourceId,object:{...object,hidden:true}});assert.equal((await read(a.player)).statusCode,404);
+ assert.equal((await cmd(a.gm,{type:"map.terrainArt",sceneId,art:{style:"textured",atlases:[{terrain:"grass",assetId}]}})).statusCode,200);
+ assert.equal((await cmd(a.gm,{type:"tile.paint",sceneId,x:4,y:4,terrain:"grass"})).statusCode,200);
+ assert.equal((await read(a.player)).statusCode,404);
+ assert.equal((await cmd(a.gm,{type:"fog.reveal",sceneId,cells:[{x:4,y:4}]})).statusCode,200);
+ assert.equal((await read(a.player)).statusCode,200);assert.equal((await read(b.player)).statusCode,404);
+ assert.equal((await cmd(a.gm,{type:"map.terrainArt",sceneId,art:{style:"flat",atlases:[{terrain:"grass",assetId}]}})).statusCode,200);
+ assert.equal((await read(a.player)).statusCode,404);
  }finally{await app.close();rmSync(root,{recursive:true,force:true})}
 });
 test("campaign archive includes asset provenance and bytes and remaps restored object references",async()=>{
@@ -44,10 +51,11 @@ test("campaign archive includes asset provenance and bytes and remaps restored o
  const assetId=files.putProp(png,"image/png");source.command(gm,{type:"mapAsset.register",id:randomUUID(),assets:[{...asset,assetId}]});
  const sceneId=source.snapshot(gm).scene.id,objectId=source.command(gm,{type:"object.create",id:randomUUID(),sceneId,object:{name:"Rug",kind:"marker",x:1,y:1,width:2,height:1,hidden:true,assetId}}).resourceId!;
  const prefabId=source.command(gm,{type:"prefab.capture",id:randomUUID(),sceneId,name:"Rug set",objectIds:[objectId]}).resourceId!;
+ source.command(gm,{type:"map.terrainArt",id:randomUUID(),sceneId,art:{style:"textured",atlases:[{terrain:"grass",assetId}]}});
  const archive=await exportCampaign(source,files,gm,"Props");
  assert.equal(archive.mapAssets[0]!.asset.license,"CC0-1.0");assert.equal(archive.mapPrefabs[0]!.id,prefabId);assert.equal(archive.mapPrefabs[0]!.objects[0]!.x,0);assert.equal(archive.mapPrefabs[0]!.objects[0]!.hidden,true);
  const missing=structuredClone(archive);missing.mapAssets=[];assert.throws(()=>validateArchive(missing),/Missing (map|prefab) asset/);
  await importCampaign(dest,target,gm,archive);const restored=dest.snapshot(gm),newId=restored.mapAssets![0]!.assetId;
- assert.notEqual(newId,assetId);assert.equal(restored.objects[0]!.assetId,newId);assert.deepEqual(target.getProp(newId).bytes,png);assert.equal(restored.mapPrefabs![0]!.objects[0]!.assetId,newId);assert.equal(restored.mapPrefabs![0]!.objects[0]!.hidden,true);assert.equal(dest.snapshot({id:"player",role:"player"}).mapPrefabs?.length,0);
+ assert.notEqual(newId,assetId);assert.equal(restored.objects[0]!.assetId,newId);assert.deepEqual(target.getProp(newId).bytes,png);assert.equal(restored.mapPrefabs![0]!.objects[0]!.assetId,newId);assert.equal(restored.scene.terrainArt?.atlases[0]?.assetId,newId);assert.equal(restored.mapPrefabs![0]!.objects[0]!.hidden,true);assert.equal(dest.snapshot({id:"player",role:"player"}).mapPrefabs?.length,0);
  }finally{source.close();dest.close();rmSync(root,{recursive:true,force:true})}
 });

@@ -179,3 +179,5 @@ Two independent browsers join the same room; player moves only owned token; both
 - [ ] Verify CI: GM-only campaign prefab capture from selection, cross-scene placement, independent copies, library delete and archive remapping.
 
 - [ ] Verify CI: optional textured terrain, 16 cardinal-neighbor atlas variants, authorized projected material/atlas access, GM-only art changes, undo/redo and portable archive remapping. No diagonal/Wang tiles yet.
+
+- [ ] Verify CI: curated CC0 source catalog and bounded multi-file import with shared explicit provenance; terrain atlas access and archive tests. Third-party binaries are not bundled; native Dungeondraft adapter remains open.

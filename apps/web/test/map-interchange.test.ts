@@ -13,3 +13,9 @@ test("UVTT rejects geometry outside bounds, malformed images and unsupported for
  assert.throws(()=>parseMapFile({...uvtt,image:"not an image"},"Bad"));
  assert.throws(()=>parseMapFile({...uvtt,format:2},"Bad"));
 });
+
+test("portable map rejects unresolved terrain atlas references",()=>{
+ const raw={map:{format:"loreforge-map",version:1,name:"Test",width:5,height:5,cellFeet:5,visionRadius:1,tiles:[],walls:[],lights:[],objects:[],terrainArt:{style:"textured",atlases:[{terrain:"grass",assetId:"00000000-0000-4000-8000-000000000022"}]}}};
+ assert.throws(()=>parseMapFile(raw,"test"));
+ assert.equal(parseMapFile({...raw,map:{...raw.map,terrainArt:{style:"textured",atlases:[]}}},"test").file.map.terrainArt?.style,"textured");
+});
