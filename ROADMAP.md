@@ -173,3 +173,5 @@ Two independent browsers join the same room; player moves only owned token; both
 - [ ] Verify CI: campaign-scoped PNG/JPEG/WebP assets, license/provenance metadata, checksummed JSON pack import/export, authorized raster retrieval, board transforms, portable map and campaign archive remapping. ZIP/Dungeondraft adapters, graphical layers and bulk editing remain open.
 
 - [ ] Verify CI: visual layer list, local layer visibility, board multi-selection, atomic GM-only batch transform, duplicate, delete and style operations.
+
+- [ ] Verify CI: bounded manifest-based ZIP import (stored/deflate, safe paths, CRC and size validation), repeatable seeded scatter stamps. Native Dungeondraft pack adapter and terrain autotile remain open.
