@@ -302,7 +302,7 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
  const clientCommand=async(campaign:CampaignContext,p:Principal,raw:unknown)=>{
   const type=raw&&typeof raw==="object"&&"type" in raw?raw.type:undefined;
   if(type==="mapAsset.register")throw new DomainError(403,"Use the authenticated map asset upload endpoint");
-  if(type==="media.playlist.advance")throw new DomainError(403,"Internal automatic playback command");
+  if(type==="media.playlist.advance"||type==="media.layer.expire")throw new DomainError(403,"Internal automatic playback command");
    if(type==="media.add")throw new DomainError(403,"Use the authenticated media upload endpoint");
   if(type==="map.background.tiles"||(type==="map.background"&&raw&&typeof raw==="object"&&"backgroundId" in raw&&raw.backgroundId!==null))throw new DomainError(403,"Use the authenticated map upload endpoint");
   const receipt=await campaign.store.command(p,raw);

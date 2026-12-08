@@ -43,7 +43,7 @@ test("GM playlist editor confirms saves and shares only active audio",async({pag
   expect((await session(playerToken)).audioPlaylists).toEqual([]);
   expect((await session(playerToken)).audioPlayback.playlist).toBeUndefined();
   expect((await request.get("/api/v1/media/"+assets[1],{headers:headers(playerToken)})).status()).toBe(404);
-  const audio=playerPanel.locator("audio");
+  const audio=playerPanel.locator('audio[data-audio-channel="music"]');
   await expect.poll(()=>audio.evaluate((el:HTMLAudioElement)=>el.readyState)).toBeGreaterThan(0);
   const firstSrc=await audio.getAttribute("src");expect(firstSrc).toMatch(/^blob:/);
   await playerPanel.getByRole("button",{name:"Включить звук",exact:true}).click();
