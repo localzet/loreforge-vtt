@@ -53,7 +53,8 @@ export const classLevelSchema=z.object({key:z.enum(classKeys),level:z.number().i
 export type ClassLevel=z.infer<typeof classLevelSchema>;
 const customKey=z.string().regex(/^[a-z][a-z0-9_]{0,39}$/).refine(k=>!["constructor","prototype"].includes(k));
 const customNumber=z.number().finite().min(-1000000).max(1000000);
-const customFieldBase={key:customKey,label:z.string().trim().min(1).max(80)};
+// Optional presentation metadata only; no executable markup or changes to value semantics.
+const customFieldBase={key:customKey,label:z.string().trim().min(1).max(80),section:z.string().trim().min(1).max(60).optional(),span:z.enum(["half","full"]).optional()};
 export const customFieldSchema=z.discriminatedUnion("kind",[
  z.object({...customFieldBase,kind:z.literal("text")}).strict(),
  z.object({...customFieldBase,kind:z.literal("number")}).strict(),
