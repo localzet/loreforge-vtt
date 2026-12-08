@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {performance} from "node:perf_hooks";
+import {setTimeout as delay} from "node:timers/promises";
 import {io} from "socket.io-client";
 import type {Socket} from "socket.io-client";
 import type {Snapshot,Receipt} from "@loreforge/contracts";
 const url=process.env.LOREFORGE_LOAD_URL??"",gm=process.env.LOREFORGE_LOAD_GM_TOKEN??"",scale=process.env.LOREFORGE_LOAD_SCALE==="yes";
 if(!url||!gm||process.env.LOREFORGE_DISPOSABLE_LOAD_TEST!=="yes")throw Error("Run only against a disposable test instance");
+const soakSeconds=Number(process.env.LOREFORGE_SOAK_SECONDS??"0"),soakInterval=Number(process.env.LOREFORGE_SOAK_INTERVAL_SECONDS??"30");
+if(!Number.isSafeInteger(soakSeconds)||soakSeconds<0||soakSeconds>86400||soakSeconds>0&&(!scale||soakSeconds<10)||!Number.isSafeInteger(soakInterval)||soakInterval<10||soakInterval>300)throw Error("Invalid soak configuration: scale mode, 10–86400 seconds, 10–300 second interval");
 const origin=new URL(url);if(origin.protocol!=="http:"||!["127.0.0.1","localhost","[::1]"].includes(origin.hostname)||origin.pathname!=="/"||origin.username||origin.password||origin.search||origin.hash)throw Error("Load test requires a bare HTTP loopback origin");
 const request=async(path:string,token:string,body?:object)=>{
  const r=await fetch(url+path,{headers:{Authorization:"Bearer "+token,...(body?{"Content-Type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)});
@@ -89,4 +92,50 @@ try{
  const ordered=latencies.sort((x,y)=>x-y),p95=ordered[Math.ceil(ordered.length*.95)-1]!;
  console.log(JSON.stringify({mode:scale?"scale":"smoke",clients:n,commands:n*commands,acknowledgements:latencies.length,wallMs:Math.round(wallMs),p95Ms:Math.round(p95),maxMs:Math.round(ordered.at(-1)!),...(scale?{reconnectMs:Math.round(reconnectMs),map:"60x60",lore:33,relations:16}:{})},null,2));
  assert.ok(p95<(scale?5000:2500),"disposable local acknowledgement p95 within configured bound");
+ if(soakSeconds){
+  // Reuse exactly the seeded campaign and credentials. Per-round arrays are
+  // bounded; roll history is capped by the server, so check only the current
+  // round's receipt IDs instead of relying on unbounded retained history.
+  const begin=performance.now(),deadline=begin+soakSeconds*1000;
+  let rounds=0,acks=0,reconnects=0,worstP95=0,worstReconnect=0,maxAck=0;
+  do{
+   const roundStart=performance.now(),label=prefix+" soak "+rounds,roundLatencies:number[]=[];
+   const receipts=await Promise.all(clients.map(async c=>{
+    assert.ok(c.socket.connected,"Soak socket unexpectedly disconnected");
+    const cmd={id:randomUUID(),type:"dice.roll",sides:20,count:1,modifier:0,private:true,label};
+    const emit=()=>new Promise<Receipt>((resolve,reject)=>{
+     const at=performance.now();c.socket.timeout(5000).emit("command",cmd,(err:Error|null,receipt:Receipt|{ok:false;error:string})=>{
+      if(err||!receipt?.ok)return reject(Error("Soak acknowledgement failed"));
+      roundLatencies.push(performance.now()-at);resolve(receipt);
+     });
+    });
+    const first=await emit();assert.ok(first.resourceId,"Soak receipt missing resource");
+    assert.deepEqual(await emit(),first,"Soak retry must return original receipt");
+    return first.resourceId;
+   }));
+   const gmView=(await request("/api/v1/session",gm)).snapshot as Snapshot,rolled=gmView.rolls.filter(r=>r.label===label);
+   assert.equal(rolled.length,n,"One durable roll per client per round");
+   assert.equal(new Set(receipts).size,n,"Distinct receipt resources");
+   assert.ok(receipts.every(id=>rolled.some(r=>r.id===id)));
+   if(rounds%5===0){
+    for(const c of clients){c.socket.disconnect();c.last=undefined}
+    const at=performance.now();await Promise.all(clients.map(connect));
+    const elapsed=performance.now()-at;worstReconnect=Math.max(worstReconnect,elapsed);reconnects++;
+    assert.ok(elapsed<15000,"Soak reconnect exceeded 15 seconds");
+   }
+   await Promise.all(clients.map(async(c,i)=>{
+    const view=(await request("/api/v1/session",c.token)).snapshot as Snapshot;
+    checkPrivate(c,view);const own=view.rolls.filter(r=>r.label===label);
+    assert.equal(own.length,1,"Soak private roll count");assert.equal(own[0]!.id,receipts[i]);assert.equal(own[0]!.by,c.id);
+    if(rounds%5===0){const fresh=c.last!;checkPrivate(c,fresh);assert.ok(fresh.rolls.some(r=>r.id===receipts[i]),"Reconnect missed durable private roll");assert.ok(fresh.rolls.filter(r=>r.label===label).every(r=>r.by===c.id))}
+   }));
+   roundLatencies.sort((a,b)=>a-b);const roundP95=roundLatencies[Math.ceil(roundLatencies.length*.95)-1]!;
+   worstP95=Math.max(worstP95,roundP95);maxAck=Math.max(maxAck,roundLatencies.at(-1)!);acks+=roundLatencies.length;rounds++;
+   console.log(JSON.stringify({mode:"soak-round",round:rounds,elapsedSeconds:Math.round((performance.now()-begin)/1000),acknowledgements:roundLatencies.length,p95Ms:Math.round(roundP95),maxMs:Math.round(roundLatencies.at(-1)!),reconnects}));
+   assert.ok(roundP95<5000,"Soak round acknowledgement p95 exceeded 5 seconds");
+   const wait=Math.min(deadline-performance.now(),Math.max(0,roundStart+soakInterval*1000-performance.now()));
+   if(wait>0)await delay(wait);
+  }while(performance.now()<deadline);
+  console.log(JSON.stringify({mode:"soak-summary",clients:n,configuredSeconds:soakSeconds,elapsedSeconds:Math.round((performance.now()-begin)/1000),rounds,acknowledgements:acks,reconnects,worstRoundP95Ms:Math.round(worstP95),maxAckMs:Math.round(maxAck),worstReconnectMs:Math.round(worstReconnect)}));
+ }
 }finally{for(const c of clients)c.socket.disconnect()}

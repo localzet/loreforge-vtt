@@ -189,3 +189,5 @@ Two independent browsers join the same room; player moves only owned token; both
 ### Map Studio verified checkpoint
 - [x] PR #44 candidate passed Foundation CI 48037533245, dependency audit 48037533234, both scale backends 48037533443 and twelve historical upgrade jobs 48037533255. Merged at 8c79996dc4618c6c8c14eec0a0e8f127e3445393c5802d5a5b5cf76cff3a3ad2. Prior Map Studio CI verification checklist items refer to this verified candidate; not to a production deployment.
 - [ ] Publish RC.3 through the verified release workflow, including fourteen upgrade jobs (new RC.2 archive), exact image scan, and target host acceptance. Stable gates remain open.
+
+- [ ] Verify short repeated soak loop in scale CI; run 24-hour disposable soak on target hardware and inspect resource growth. Operator evidence remains required.
