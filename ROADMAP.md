@@ -171,3 +171,5 @@ Two independent browsers join the same room; player moves only owned token; both
 - [ ] Campaign asset library with separately authorized raster bytes, provenance and quotas; licensed ZIP pack import, graphical drag/drop and multi-selection, autotiling and scatter.
 
 - [ ] Verify CI: campaign-scoped PNG/JPEG/WebP assets, license/provenance metadata, checksummed JSON pack import/export, authorized raster retrieval, board transforms, portable map and campaign archive remapping. ZIP/Dungeondraft adapters, graphical layers and bulk editing remain open.
+
+- [ ] Verify CI: visual layer list, local layer visibility, board multi-selection, atomic GM-only batch transform, duplicate, delete and style operations.

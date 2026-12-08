@@ -1,6 +1,7 @@
 import {randomUUID,randomInt,createHash} from "node:crypto";
 import {validateRule,executeRule} from "./rule-engine.js";
 import {generateDungeon} from "./dungeon.js";
+import {transformObjects} from "./object-batch.js";
 import {applyCharacterRule,resolveAttack} from "./character-rules.js";
 import {effectiveConditions,preparationActionSchema,draftBundleInput,defaultVitals,entityInput,draftTargetSchema,parseDiceFormula,evaluateDiceFormula} from "@loreforge/contracts";
 import {key,inBounds,findPath,movementCost,visibleCells,knownWall,illuminatedCells,darkVisibleCells,areaCells} from "@loreforge/geometry";
@@ -240,6 +241,22 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      const scene=fresh({id:resourceId,name:m.name,width:m.width,height:m.height,cellFeet:m.cellFeet,movementMode:m.movementMode,fog:true,visionRadius:m.visionRadius,visionMode:m.visionMode,lighting:m.lighting,areas:m.areas?.map(a=>({...a,id:randomUUID()}))});
      scene.tiles=m.tiles;scene.walls=m.walls.map(w=>({...w,id:randomUUID()}));scene.lights=m.lights.map(l=>({...l,id:randomUUID()}));scene.objects=m.objects.map(o=>({...o,id:randomUUID()}));
      activate(s,scene);break;
+    }
+    case "object.batch":{
+     assertGM(p);
+     const ids=new Set(c.objectIds);
+     if(ids.size!==c.objectIds.length)throw new DomainError(400,"Duplicate object ID");
+     const selected=s.objects.filter(o=>ids.has(o.id));
+     if(selected.length!==ids.size)throw new DomainError(404,"Object unavailable");
+     const op=c.operation;
+     if(op.kind==="delete"){remember(s);s.objects=s.objects.filter(o=>!ids.has(o.id));break}
+     const next=transformObjects(selected,op);
+     if(next.some(o=>o.x<0||o.y<0||o.x+o.width>s.scene.width||o.y+o.height>s.scene.height))throw new DomainError(400,"Object outside scene");
+     if(op.kind==="duplicate"){
+      if(s.objects.length+next.length>300)throw new DomainError(409,"Object limit");
+      remember(s);const added=next.map(o=>({...o,id:randomUUID()}));s.objects.push(...added);resourceId=added[0]!.id;break;
+     }
+     remember(s);const changes=new Map(next.map(o=>[o.id,o]));s.objects=s.objects.map(o=>changes.get(o.id)??o);break;
     }
     case "object.stamp":{
      assertGM(p);

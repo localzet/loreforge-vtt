@@ -97,6 +97,18 @@ export const mapAssetPackSchema=z.object({format:z.literal("loreforge-map-assets
 export type MapAssetPack=z.infer<typeof mapAssetPackSchema>;
 export const mapObjectInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),width:z.number().int().min(1).max(20),height:z.number().int().min(1).max(20),kind:z.enum(["table","chair","crate","tree","rock","stairs","marker"]),hidden:z.boolean(),layer:z.enum(["ground","prop","overlay"]).optional(),order:z.number().int().min(-100).max(100).optional(),opacity:z.number().finite().min(0.1).max(1).optional(),assetId:id.optional(),rotation:z.union([z.literal(0),z.literal(90),z.literal(180),z.literal(270)]).optional(),flipX:z.boolean().optional(),flipY:z.boolean().optional()}).strict();
 export type MapObject=z.infer<typeof mapObjectInput>&{id:string};
+export const objectBatchOperation=z.discriminatedUnion("kind",[
+ z.object({kind:z.literal("move"),dx:z.number().int().min(-59).max(59),dy:z.number().int().min(-59).max(59)}).strict(),
+ z.object({kind:z.literal("duplicate"),dx:z.number().int().min(-59).max(59),dy:z.number().int().min(-59).max(59)}).strict(),
+ z.object({kind:z.literal("rotate")}).strict(),
+ z.object({kind:z.literal("mirror"),axis:z.enum(["x","y"])}).strict(),
+ z.object({kind:z.literal("layer"),layer:z.enum(["ground","prop","overlay"])}).strict(),
+ z.object({kind:z.literal("order"),order:z.number().int().min(-100).max(100)}).strict(),
+ z.object({kind:z.literal("opacity"),opacity:z.number().finite().min(.1).max(1)}).strict(),
+ z.object({kind:z.literal("visibility"),hidden:z.boolean()}).strict(),
+ z.object({kind:z.literal("delete")}).strict()
+]);
+export type ObjectBatchOperation=z.infer<typeof objectBatchOperation>;
 export const mapFileSchema=z.object({
  format:z.literal("loreforge-map"),version:z.literal(1),name:z.string().trim().min(1).max(120),
  width:z.number().int().min(5).max(60),height:z.number().int().min(5).max(60),cellFeet:z.number().finite().min(1).max(100),
@@ -178,6 +190,7 @@ export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("scene.import"),id,map:mapFileSchema}).strict(),
  z.object({type:z.literal("mapAsset.register"),id,assets:z.array(mapAssetInput).min(1).max(32)}).strict(),
  z.object({type:z.literal("object.create"),id,sceneId:id,object:mapObjectInput}).strict(),
+ z.object({type:z.literal("object.batch"),id,sceneId:id,objectIds:z.array(id).min(1).max(100),operation:objectBatchOperation}).strict(),
  z.object({type:z.literal("object.stamp"),id,sceneId:id,objects:z.array(mapObjectInput).min(1).max(32)}).strict(),
  z.object({type:z.literal("object.update"),id,sceneId:id,objectId:id,object:mapObjectInput}).strict(),
  z.object({type:z.literal("object.delete"),id,sceneId:id,objectId:id}).strict(),
