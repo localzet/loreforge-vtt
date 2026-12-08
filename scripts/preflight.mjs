@@ -1,5 +1,6 @@
 // Read-only target-host checks. No token, response body or campaign data is printed.
 import assert from "node:assert/strict";
+import {checkMapAssets} from "./preflight-map.mjs";
 const url=new URL(process.env.VTT_PREFLIGHT_URL??"https://vtt.localzet.com");
 if(url.username||url.password||url.search||url.hash||url.pathname!=="/")throw Error("Use a bare origin without credentials");
 const local=process.env.VTT_PREFLIGHT_LOCAL==="yes"&&url.protocol==="http:"&&["localhost","127.0.0.1","[::1]"].includes(url.hostname);
@@ -44,11 +45,14 @@ try{
  await request("/api/v1/session",undefined,401);
  await request("/api/v1/session",mcp,401);
  await request("/api/v1/session",gm,403,undefined,{Origin:"https://preflight-invalid.example"});
- await view(gm,"gm");
- privacy(await view(player,"player"));privacy(await view(display,"display"));
+ const gmView=await view(gm,"gm"),playerView=await view(player,"player"),displayView=await view(display,"display");
+ privacy(playerView);privacy(displayView);
  await request("/api/v1/players",player,403);
  await request("/api/v1/players",display,403);
  console.log("PASS role separation, campaign binding and snapshot privacy");
+ const samples=await checkMapAssets(request,{token:gm,snapshot:gmView.snapshot},[{token:player,snapshot:playerView.snapshot},{token:display,snapshot:displayView.snapshot}]);
+ console.log("PASS map asset projection and unknown-ID denial; catalog samples: "+samples.allowed+" allowed, "+samples.denied+" denied");
+ if(!samples.allowed||!samples.denied)console.log("NOTE: empty sample class; repeat in disposable populated campaign for actual asset visibility evidence.");
  const rpc=(method,params={})=>({jsonrpc:"2.0",id:1,method,params});
  await request("/mcp",player,401,rpc("tools/list"));
  await request("/mcp",undefined,401,rpc("tools/list"));

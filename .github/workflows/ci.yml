@@ -76,6 +76,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm audit --prod --audit-level high
       - run: for script in scripts/*.sh; do bash -n "$script"; done
+      - run: node --test scripts/preflight-map.test.mjs
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
