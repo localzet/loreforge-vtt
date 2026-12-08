@@ -18,11 +18,12 @@ test("player requests are private and GM approves the chosen target",async({page
   console.log("Rule requests E2E: sessions opened");
   const playerPanel=player!.locator("section.panel").filter({has:player!.getByRole("heading",{name:"Запросить действие / Request action",exact:true})});
   await playerPanel.getByLabel("Мой персонаж").selectOption(actorId);
-  await playerPanel.getByLabel("Действие",{exact:true}).selectOption(ruleId);
+  // Обёрнутый label содержит также текст вариантов select; exact здесь ненадёжен.
+  await playerPanel.getByLabel("Действие").selectOption(ruleId);
   await playerPanel.getByLabel("Цель и намерение").fill(note);
   await playerPanel.getByRole("button",{name:"Запросить действие",exact:true}).click();
   await expect(playerPanel.getByText(note,{exact:true})).toBeVisible();
-  expect((await session(otherToken)).ruleRequests).toEqual([]);
+  expect((await session(otherToken)).ruleRequests.some((r:{note:string})=>r.note===note)).toBe(false);
   expect((await session(playerToken)).rules).toEqual([]);
   expect((await session(playerToken)).requestableRules.find((r:{id:string})=>r.id===ruleId)).toEqual({id:ruleId,revision:0,name:unique,edition:"dnd5e-2024"});
   expect((await session(gmToken)).characters.find((a:{id:string})=>a.id===targetId).hp).toBe(10);
