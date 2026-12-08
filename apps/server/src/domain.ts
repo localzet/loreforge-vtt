@@ -12,7 +12,7 @@ const initialScene:SceneMeta={id:"00000000-0000-4000-8000-000000000001",name:"П
 const fresh=(scene:SceneMeta):SceneData=>({scene,combat:null,tokens:[],tiles:[],walls:[],lights:[],objects:[],explored:[],individualExplored:[]});
 type MapHistory=Pick<SceneData,"scene"|"tiles"|"walls"|"lights"|"objects"|"explored"|"individualExplored">;
 export type RoomState=Omit<Snapshot,"scenes"|"visible"|"illuminated"|"areaCells"|"requestableRules">&Pick<SceneData,"individualExplored">&{archives:SceneData[];history:MapHistory[];redo:MapHistory[]};
-export const empty=():RoomState=>({sequence:0,ruleRequests:[],mapPrefabs:[],mapAssets:[],...fresh({...initialScene}),characters:[],rolls:[],macros:[],rules:[],templates:[],chat:[],entities:[],relations:[],drafts:[],bundles:[],preparations:[],archives:[],history:[],redo:[]});
+export const empty=():RoomState=>({sequence:0,audioPlaylists:[],ruleRequests:[],mapPrefabs:[],mapAssets:[],...fresh({...initialScene}),characters:[],rolls:[],macros:[],rules:[],templates:[],chat:[],entities:[],relations:[],drafts:[],bundles:[],preparations:[],archives:[],history:[],redo:[]});
 export function normalizeState(raw:unknown):RoomState{
  const s=raw as Partial<RoomState>;return {...empty(),...s,scene:s.scene??{...initialScene},characters:s.characters??[],entities:(s.entities??[]).map(e=>({...e,revision:e.revision??0})),walls:s.walls??[],lights:s.lights??[],objects:s.objects??[],explored:s.explored??[],individualExplored:s.individualExplored??[],combat:s.combat??null,bundles:s.bundles??[],preparations:s.preparations??[],chat:s.chat??[],macros:s.macros??[],rules:s.rules??[],templates:s.templates??[],archives:(s.archives??[]).map(a=>({...a,combat:a.combat??null,objects:a.objects??[],individualExplored:a.individualExplored??[]})),history:(s.history??[]).map(h=>({...h,objects:h.objects??[],individualExplored:h.individualExplored??[]})),redo:(s.redo??[]).map(h=>({...h,objects:h.objects??[],individualExplored:h.individualExplored??[]}))};
 }
@@ -84,7 +84,8 @@ export function project(s:RoomState,p:Principal):Snapshot{
  const publicArt=terrainArt?{style:terrainArt.style,atlases:terrainArt.style==="textured"?terrainArt.atlases.filter(a=>knownTerrain.has(a.terrain)):[]}:undefined;
  const scene={...safeScene,...(publicArt?{terrainArt:publicArt}:{}),...(s.scene.fog?{backgroundId:undefined}:{})};
  const areaViews=areas.filter(a=>!a.hidden).map(({hidden,cells,...a})=>({...a,cells:s.scene.fog?cells.filter(c=>visibleKeys.has(key(c))):cells})).filter(a=>a.cells.length);
- return {...view,requestableRules:p.role==="player"?s.rules.filter(r=>r.playerRequestable&&characters.some(c=>c.ruleset===r.edition)).map(({id,revision,name,edition})=>({id,revision,name,edition})):[],ruleRequests:p.role==="player"?(s.ruleRequests??[]).filter(r=>r.by===p.id&&ownActors.has(r.actorId)):[],mapPrefabs:[],mapAssets:[],extensions:[],audioTracks:s.audioPlayback?(s.audioTracks??[]).filter(t=>t.assetId===s.audioPlayback?.assetId):[],scene,combat,scenes:[scene],explored,visible,illuminated:s.scene.fog?light.filter(c=>visibleKeys.has(key(c))):light,areaCells:areaViews,characters,tokens,tiles:projectedTiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>visibleKeys.has(key(l))):s.lights,objects:s.objects.filter(o=>!o.hidden&&(!s.scene.fog||Array.from({length:o.width*o.height},(_,i)=>({x:o.x+i%o.width,y:o.y+Math.floor(i/o.width)})).every(c=>exploredKeys.has(key(c))))),rolls:s.rolls.filter(r=>!r.private||r.by===p.id),macros:s.macros.filter(m=>p.role==="player"&&m.owner===p.id),rules:[],templates:s.templates.filter(t=>characters.some(c=>c.templateId===t.id)),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[],preparations:[]};
+ const playback=s.audioPlayback?(({playlist:_playlist,...safe})=>safe)(s.audioPlayback):s.audioPlayback;
+ return {...view,audioPlaylists:[],audioPlayback:playback,requestableRules:p.role==="player"?s.rules.filter(r=>r.playerRequestable&&characters.some(c=>c.ruleset===r.edition)).map(({id,revision,name,edition})=>({id,revision,name,edition})):[],ruleRequests:p.role==="player"?(s.ruleRequests??[]).filter(r=>r.by===p.id&&ownActors.has(r.actorId)):[],mapPrefabs:[],mapAssets:[],extensions:[],audioTracks:s.audioPlayback?(s.audioTracks??[]).filter(t=>t.assetId===s.audioPlayback?.assetId):[],scene,combat,scenes:[scene],explored,visible,illuminated:s.scene.fog?light.filter(c=>visibleKeys.has(key(c))):light,areaCells:areaViews,characters,tokens,tiles:projectedTiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>visibleKeys.has(key(l))):s.lights,objects:s.objects.filter(o=>!o.hidden&&(!s.scene.fog||Array.from({length:o.width*o.height},(_,i)=>({x:o.x+i%o.width,y:o.y+Math.floor(i/o.width)})).every(c=>exploredKeys.has(key(c))))),rolls:s.rolls.filter(r=>!r.private||r.by===p.id),macros:s.macros.filter(m=>p.role==="player"&&m.owner===p.id),rules:[],templates:s.templates.filter(t=>characters.some(c=>c.templateId===t.id)),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[],preparations:[]};
 }
 /** A saved cost is charged only if its source participates in the active combat.
  * The explicitly selected token disambiguates multiple tokens linked to an actor. */
@@ -159,7 +160,44 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      // Stop the active generation in the same transaction as removing the track.
      if(s.audioPlayback?.assetId===c.assetId)s.audioPlayback=null;
      s.audioTracks=s.audioTracks!.filter(t=>t.assetId!==c.assetId);
+     // Не оставляем ссылки на удалённые файлы. Изменённый плейлист
+     // отсоединяется от текущего воспроизведения, но другой трек не останавливаем.
+     s.audioPlaylists=(s.audioPlaylists??[]).flatMap(list=>{
+      if(!list.trackIds.includes(c.assetId))return [list];
+      if(s.audioPlayback?.playlist?.id===list.id)delete s.audioPlayback.playlist;
+      const trackIds=list.trackIds.filter(id=>id!==c.assetId);
+      return trackIds.length?[{...list,trackIds,revision:list.revision+1}]:[];
+     });
      resourceId=c.assetId;break;
+    }
+    case "media.playlist.save":{
+     assertGM(p);
+     const lists=s.audioPlaylists??(s.audioPlaylists=[]),old=c.playlistId?lists.find(l=>l.id===c.playlistId):undefined;
+     if(c.playlistId&&(!old||old.revision!==c.revision))throw new DomainError(409,"Stale playlist revision");
+     if(!old&&lists.length>=32)throw new DomainError(409,"Playlist limit");
+     if(c.playlist.trackIds.some(id=>!s.audioTracks?.some(t=>t.assetId===id)))throw new DomainError(400,"Unknown playlist track");
+     resourceId=old?.id??randomUUID();
+     const saved={...c.playlist,id:resourceId,revision:old?old.revision+1:0};
+     if(old){lists[lists.indexOf(old)]=saved;if(s.audioPlayback?.playlist?.id===old.id)delete s.audioPlayback.playlist}else lists.push(saved);
+     break;
+    }
+    case "media.playlist.delete":{
+     assertGM(p);const list=s.audioPlaylists?.find(l=>l.id===c.playlistId&&l.revision===c.revision);
+     if(!list)throw new DomainError(409,"Stale playlist revision");
+     if(s.audioPlayback?.playlist?.id===list.id)delete s.audioPlayback.playlist;
+     s.audioPlaylists=s.audioPlaylists!.filter(l=>l.id!==list.id);break;
+    }
+    case "media.playlist.start":{
+     assertGM(p);const list=s.audioPlaylists?.find(l=>l.id===c.playlistId&&l.revision===c.revision),assetId=list?.trackIds[c.index];
+     if(!list||!assetId||!s.audioTracks?.some(t=>t.assetId===assetId))throw new DomainError(409,"Playlist changed");
+     resourceId=randomUUID();s.audioPlayback={assetId,startedAt:Date.now(),positionMs:0,paused:false,loop:false,generation:resourceId,playlist:{id:list.id,revision:list.revision,index:c.index}};break;
+    }
+    case "media.playlist.step":{
+     assertGM(p);const playback=s.audioPlayback,ref=playback?.playlist;
+     if(!playback||!ref||playback.generation!==c.generation)throw new DomainError(409,"Playback changed");
+     const list=s.audioPlaylists?.find(l=>l.id===ref.id&&l.revision===ref.revision),index=ref.index+c.direction,assetId=list?.trackIds[index];
+     if(!list||!assetId||!s.audioTracks?.some(t=>t.assetId===assetId))throw new DomainError(409,"Playlist boundary or changed");
+     resourceId=randomUUID();s.audioPlayback={assetId,startedAt:Date.now(),positionMs:0,paused:false,loop:false,generation:resourceId,playlist:{id:list.id,revision:list.revision,index}};break;
     }
     case "media.play":
      assertGM(p);if(!s.audioTracks?.some(t=>t.assetId===c.assetId))throw new DomainError(404,"Track unavailable");
