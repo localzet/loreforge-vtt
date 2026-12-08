@@ -1,0 +1,3 @@
+export function CharacterListEditor({title,item,values,change}:{title:string;item:string;values:string[];change:(values:string[])=>void}){
+ return <fieldset className="character-list-editor"><legend>{title} ({values.length}/200)</legend>{values.map((value,i)=><div className="character-list-row" key={i}><label>{item} {i+1}<input maxLength={200} value={value} onChange={e=>change(values.map((v,j)=>j===i?e.target.value:v))}/></label><button type="button" aria-label={"Удалить "+item.toLowerCase()+" "+(i+1)} onClick={()=>change(values.filter((_,j)=>j!==i))}>Удалить</button></div>)}<button type="button" disabled={values.length>=200} onClick={()=>change([...values,""])}>Добавить {item.toLowerCase()}</button></fieldset>
+}
