@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.0.0-rc.2 — tabletop and login usability repair
+
+- Default to the tabletop workspace instead of a wall of editor panels.
+- Fit the board to the available viewport at 100% zoom. Separate compact map tools from collapsible scene settings.
+- Give session dice, chat, combat and audio a dedicated rail, with secondary tools switched rather than stretched.
+- Rebuild login with visible field labels, consistent spacing, two distinct access paths and responsive sizing.
+- Add desktop and mobile layout regression tests and screenshot artifacts for manual visual review.
+- Exercise upgrades from the published RC.1 on both storage backends, in addition to the ten historical beta migrations.
+
+No intentional game data schema change. This remains a release candidate: functional CI and screenshot generation are not manual design approval or an independent security audit.
+
 ## v1.0.0-rc.1 — first stable-series release candidate
 
 - Includes the complete beta.5 baseline: individual fog, map editing and diagonal movement, private dice, campaign audio, scoped MCP and GM approval, accounts and portable archives.
