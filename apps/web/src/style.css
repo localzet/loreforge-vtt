@@ -65,3 +65,18 @@ h1,h2,h3{line-height:1.25}h2{font-size:1.1rem;margin:0 0 .85rem}h3{font-size:.95
 .chat-log:empty:before{content:"Пока нет сообщений";display:block;color:var(--muted);font-size:.85rem;padding:.6rem 0 1rem}.session-pane textarea{min-height:84px;resize:vertical}.session-pane form>.toolbar{justify-content:space-between}
 @media(max-width:850px){.board-scroll{--map-fit-height:65dvh}}
 @media(max-width:600px){.board-scroll{--map-fit-height:56dvh}}
+
+/* Short desktop viewports: keep the actual map above the fold rather than wrapping controls. */
+@media(min-width:851px) and (max-height:800px){
+ .app-header{min-height:48px;padding:.35rem 1rem;gap:.75rem}
+ .workspace-nav{padding:.25rem 1rem;flex-wrap:nowrap;overflow-x:auto}
+ .workspace-nav button{min-height:32px;padding:.25rem .55rem;white-space:nowrap}
+ .layout{padding:.5rem 1rem;gap:.75rem}
+ .tabletop{padding:.65rem;gap:.4rem}
+ .map-toolbar{padding:.35rem;gap:.35rem}
+ .map-toolbar button,.map-toolbar select,.measurement-toolbar button,.measurement-toolbar select{min-height:30px;padding:.2rem .4rem;font-size:.8rem}
+ .map-toolbar label{gap:.3rem}.map-toolbar select{max-width:145px}
+ .map-tools{gap:.25rem}.zoom-control input{width:65px}
+ .table-heading h2{font-size:1.1rem}.scene-meta{padding:.15rem .4rem}
+ .measurement-toolbar{gap:.25rem}.map-stage{padding:.25rem}
+}
