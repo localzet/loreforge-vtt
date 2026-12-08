@@ -169,3 +169,5 @@ Two independent browsers join the same room; player moves only owned token; both
 ## Map Studio object workflow candidate
 - [ ] Verify CI: searchable built-in marker palette, repeatable click placement, three decorative layers and within-layer order/opacity, move and duplicate, atomic prefab stamps with undo/redo, map/archive metadata and role/fog regression tests.
 - [ ] Campaign asset library with separately authorized raster bytes, provenance and quotas; licensed ZIP pack import, graphical drag/drop and multi-selection, autotiling and scatter.
+
+- [ ] Verify CI: campaign-scoped PNG/JPEG/WebP assets, license/provenance metadata, checksummed JSON pack import/export, authorized raster retrieval, board transforms, portable map and campaign archive remapping. ZIP/Dungeondraft adapters, graphical layers and bulk editing remain open.

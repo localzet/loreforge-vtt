@@ -1,8 +1,8 @@
-import {mapFileSchema} from "@loreforge/contracts";
+import {mapFileSchema,mapAssetPackSchema} from "@loreforge/contracts";
 import type {MapFile,Snapshot} from "@loreforge/contracts";
 import {z} from "zod";
 const image=z.object({mime:z.enum(["image/png","image/jpeg","image/webp"]),base64:z.string().min(4).max(7_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/)}).strict();
-const portable=z.object({map:mapFileSchema,background:image.optional()}).strict();
+const portable=z.object({map:mapFileSchema,background:image.optional(),assetPack:mapAssetPackSchema.optional()}).strict().superRefine((f,ctx)=>{const ids=new Set(f.assetPack?.assets.map(e=>e.asset.assetId)??[]);if(ids.size!==(f.assetPack?.assets.length??0)||f.map.objects.some(o=>o.assetId&&!ids.has(o.assetId)))ctx.addIssue({code:"custom",message:"Missing or duplicate portable map asset"})});
 const point=z.object({x:z.number().finite(),y:z.number().finite()});
 const uvtt=z.object({format:z.union([z.literal(.2),z.literal(.3)]),resolution:z.object({map_origin:point,map_size:point,pixels_per_grid:z.number().positive()}),line_of_sight:z.array(z.array(point).min(2).max(501)).max(500).default([]),objects_line_of_sight:z.array(z.array(point).min(2).max(501)).max(500).default([]),portals:z.array(z.object({bounds:z.tuple([point,point]),closed:z.boolean()})).max(500).default([]),lights:z.array(z.object({position:point,range:z.number().positive()})).max(100).default([]),image:z.string().min(4).max(7_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/)});
 export type PortableMap=z.infer<typeof portable>;

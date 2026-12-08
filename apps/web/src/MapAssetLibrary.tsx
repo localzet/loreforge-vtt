@@ -1,0 +1,37 @@
+import {useEffect,useState} from "react";
+import {mapAssetPackSchema} from "@loreforge/contracts";
+import type {MapAsset,MapAssetPack} from "@loreforge/contracts";
+import {makeAssetEntry,uploadAssetPack,fetchAsset,exportAssetPack} from "./mapAssetFiles";
+function Thumbnail({asset,access}:{asset:MapAsset;access:string}){
+ const [image,setImage]=useState<{id:string;access:string;url:string}|null>(null);
+ useEffect(()=>{const controller=new AbortController();let url:string|undefined;
+  void fetchAsset(asset.assetId,access,controller.signal).then(b=>{if(controller.signal.aborted)return;url=URL.createObjectURL(b);setImage({id:asset.assetId,access,url})}).catch(()=>{});
+  return()=>{controller.abort();if(url)URL.revokeObjectURL(url)};
+ },[asset.assetId,access]);
+ return image&&image.id===asset.assetId&&image.access===access?<img src={image.url} alt="" className="asset-thumbnail"/>:<span className="asset-thumbnail asset-placeholder" aria-hidden="true">▧</span>;
+}
+export function MapAssetLibrary({assets,access,onSelect}:{assets:MapAsset[];access:string;onSelect:(a:MapAsset)=>void}){
+ const [open,setOpen]=useState(false),[query,setQuery]=useState(""),[category,setCategory]=useState(""),[page,setPage]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState(""),[status,setStatus]=useState(""),[pending,setPending]=useState<MapAssetPack|null>(null);
+ const [author,setAuthor]=useState(""),[license,setLicense]=useState(""),[source,setSource]=useState(""),[uploadCategory,setUploadCategory]=useState("Props"),[tags,setTags]=useState(""),[width,setWidth]=useState(1),[height,setHeight]=useState(1),[file,setFile]=useState<File|null>(null);
+ const filtered=assets.filter(a=>(!category||a.category===category)&&[a.name,a.author,a.license,a.category,a.pack??"",...a.tags].join(" ").toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+ const lastPage=Math.max(0,Math.ceil(filtered.length/16)-1),index=Math.min(page,lastPage);
+ async function prepareImage(){if(!file)return;setBusy(true);setError("");setStatus("");setPending(null);try{
+  const bitmap=await createImageBitmap(file);try{if(bitmap.width>4096||bitmap.height>4096)throw Error("Максимум 4096×4096 пикселей")}finally{bitmap.close()}
+  const entry=await makeAssetEntry(file,{assetId:crypto.randomUUID(),name:file.name.replace(/\.[^.]+$/,"").slice(0,120),author,license,category:uploadCategory,tags:tags.split(",").map(t=>t.trim()).filter(Boolean),source,width,height});
+  setPending({format:"loreforge-map-assets",version:1,assets:[entry]});
+ }catch(e){setError((e as Error).message)}finally{setBusy(false)}}
+ async function preparePack(f:File){setError("");setStatus("");setPending(null);try{if(f.size>8*1024*1024)throw Error("Набор превышает 8 МиБ");setPending(mapAssetPackSchema.parse(JSON.parse(await f.text())))}catch(e){setError((e as Error).message)}}
+ async function install(){if(!pending||busy)return;setBusy(true);setError("");try{await uploadAssetPack(pending,access);setStatus("Импортировано: "+pending.assets.length);setPending(null);setFile(null)}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
+ async function download(){setBusy(true);setError("");try{const pack=await exportAssetPack(filtered,access),raw=JSON.stringify(pack);if(new Blob([raw]).size>8*1024*1024)throw Error("Набор превышает 8 МиБ; уменьшите выборку");const url=URL.createObjectURL(new Blob([raw],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download="loreforge-map-assets.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
+ const drag=(e:React.DragEvent,a:MapAsset)=>{e.dataTransfer.setData("application/x-loreforge-stamp","asset");e.dataTransfer.effectAllowed="copy";onSelect(a)};
+ return <details onToggle={e=>setOpen(e.currentTarget.open)}><summary>Библиотека изображений / Asset library ({assets.length})</summary>
+ {open&&<><div className="toolbar"><input aria-label="Поиск ассетов" placeholder="Поиск по названию, тегам, лицензии" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/><select aria-label="Категория ассетов" value={category} onChange={e=>{setCategory(e.target.value);setPage(0)}}><option value="">Все категории</option>{[...new Set(assets.map(a=>a.category))].sort().map(c=><option key={c}>{c}</option>)}</select><button disabled={busy||!filtered.length||filtered.length>32} onClick={()=>void download()}>Экспорт выборки</button></div>
+ <div className="asset-grid">{filtered.slice(index*16,index*16+16).map(a=><button type="button" className="asset-card" key={a.assetId} draggable onDragStart={e=>drag(e,a)} onClick={()=>onSelect(a)} title={a.name+" · "+a.author+" · "+a.license}><Thumbnail asset={a} access={access}/><span>{a.name}</span><small>{a.author} · {a.license}</small></button>)}</div>
+ {filtered.length>16&&<div className="toolbar"><button disabled={index===0} onClick={()=>setPage(index-1)}>←</button><small>{index+1} / {lastPage+1}</small><button disabled={index===lastPage} onClick={()=>setPage(index+1)}>→</button></div>}
+ {!filtered.length&&<p className="muted">Нет подходящих ассетов. Загрузите разрешённые изображения или набор.</p>}
+ <details><summary>Загрузить изображение</summary><form onSubmit={e=>{e.preventDefault();void prepareImage()}}><div className="toolbar"><input aria-label="Файл ассета" type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={e=>setFile(e.target.files?.[0]??null)}/><label>Автор <input required maxLength={160} value={author} onChange={e=>setAuthor(e.target.value)}/></label><label>Лицензия <input required maxLength={240} value={license} onChange={e=>setLicense(e.target.value)} placeholder="CC0-1.0 / личная лицензия"/></label><label>Источник <input maxLength={400} value={source} onChange={e=>setSource(e.target.value)}/></label><label>Категория <input required maxLength={80} value={uploadCategory} onChange={e=>setUploadCategory(e.target.value)}/></label><label>Теги <input value={tags} onChange={e=>setTags(e.target.value)}/></label><label>Ш <input type="number" min={1} max={20} value={width} onChange={e=>setWidth(Number(e.target.value))}/></label><label>В <input type="number" min={1} max={20} value={height} onChange={e=>setHeight(Number(e.target.value))}/></label><button disabled={busy||!file}>Проверить</button></div></form></details>
+ <div className="toolbar"><label>Импорт JSON-набора <input aria-label="Импорт набора ассетов" type="file" accept=".json,application/json" disabled={busy} onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void preparePack(f)}}/></label></div>
+ {pending&&<article><strong>Предпросмотр: {pending.assets.length} ассетов</strong><ul>{pending.assets.map(e=><li key={e.asset.assetId}>{e.asset.name} · {e.asset.author} · {e.asset.license}</li>)}</ul><p>Подтвердите, что лицензии разрешают загрузку на сервер и показ вашей игровой группе.</p><button disabled={busy} onClick={()=>void install()}>Импортировать набор</button><button disabled={busy} onClick={()=>setPending(null)}>Отмена</button></article>}
+ {status&&<p role="status">{status}</p>}{error&&<p role="alert">{error}</p>}<small>PNG, JPEG, WebP; до 512 КиБ на изображение, 256 ассетов и 64 МиБ на кампанию. Набор: до 32 изображений, 8 МиБ. Импорт не подтверждает права на чужие работы.</small></>}
+ </details>
+}
