@@ -212,10 +212,11 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      if(!list||!assetId||!s.audioTracks?.some(t=>t.assetId===assetId))throw new DomainError(409,"Playlist boundary or changed");
      resourceId=randomUUID();s.audioPlayback={assetId,startedAt:Date.now(),positionMs:0,paused:false,loop:false,generation:resourceId,playlist:{id:list.id,revision:list.revision,index,...(ref.auto?{auto:true}:{})}};break;
     }
-    case "media.play":
+    case "media.play":{
      assertGM(p);if(!s.audioTracks?.some(t=>t.assetId===c.assetId))throw new DomainError(404,"Track unavailable");
      resourceId=randomUUID();const started={assetId:c.assetId,startedAt:Date.now(),positionMs:0,paused:false,loop:c.loop,generation:resourceId};
      if(c.channel)(s.audioChannels??={})[c.channel]=started;else s.audioPlayback=started;break;
+    }
     case "media.pause":
     case "media.resume":
     case "media.stop":{
