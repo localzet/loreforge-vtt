@@ -45,6 +45,12 @@ jobs:
     uses: ./.github/workflows/upgrade.yml
     permissions:
       contents: read
+  release-scale:
+    needs: release-intent
+    if: needs.release-intent.outputs.publish == 'true'
+    uses: ./.github/workflows/scale.yml
+    permissions:
+      contents: read
   verify:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
@@ -127,7 +133,7 @@ jobs:
 
   publish:
     name: Publish verified release
-    needs: [verify, release-intent, release-upgrades]
+    needs: [verify, release-intent, release-upgrades, release-scale]
     if: github.ref == 'refs/heads/main' && needs.release-intent.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -198,6 +204,20 @@ jobs:
           sha256sum -c SHA256SUMS
           gzip -t "loreforge-$VERSION-linux-amd64.tar.gz"
           docker image inspect "$image:$VERSION" --format '{{.Id}}' > image-id.txt
+      - name: Smoke test exact publication image
+        if: steps.release.outputs.publish == 'true'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION"
+          test "$(docker image inspect "$image" --format '{{.Id}}')" = "$(cat image-id.txt)"
+          export GM_TOKEN=$(openssl rand -hex 32) PLAYER_TOKEN=$(openssl rand -hex 32) DISPLAY_TOKEN=$(openssl rand -hex 32) LOREFORGE_MCP_TOKEN=$(openssl rand -hex 32)
+          docker run -d --name loreforge-release-smoke -p 127.0.0.1:3196:3000 -e GM_TOKEN -e PLAYER_TOKEN -e DISPLAY_TOKEN -e LOREFORGE_MCP_TOKEN -e VTT_PUBLIC_URL=http://127.0.0.1:3196 "$image"
+          trap 'docker rm -fv loreforge-release-smoke >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:3196/health >/dev/null 2>&1 && break; sleep 1; done
+          curl -fsS http://127.0.0.1:3196/health
+          VTT_PREFLIGHT_LOCAL=yes VTT_PREFLIGHT_URL=http://127.0.0.1:3196 node scripts/preflight.mjs
       - name: Audit exact publication artifact
         if: steps.release.outputs.publish == 'true'
         env:

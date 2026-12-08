@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.0.0-rc.1 — first stable-series release candidate
+
+- Includes the complete beta.5 baseline: individual fog, map editing and diagonal movement, private dice, campaign audio, scoped MCP and GM approval, accounts and portable archives.
+- Separate hit dice pools for multiclass characters with edition-aware rest recovery.
+- Password-confirmed one-time account recovery codes and session revocation.
+- Archive import preserves individual vision and movement modes; asset registration is restricted to authenticated upload routes.
+- 16-player scale and reconnect matrix on both storage backends, now mandatory for publication.
+- Ten historical app migration combinations, including the actual published beta.5 on both backends.
+- Exact distribution image smoke test and strict HIGH/CRITICAL CVE scan before publishing.
+
+This is a release candidate, not stable v1.0. Independent security review, full original product scope (including RU/EN localization), target-host soak and live remote-player/Codex acceptance remain open. SQLite is recommended for new trusted-group deployments. Back up before upgrade; never downgrade modified data in place.
+
 ## v0.2.0-beta.5 — map and session checkpoint
 
 - Read-only HTTPS, authorization and MCP target-host preflight with loopback CI coverage.
