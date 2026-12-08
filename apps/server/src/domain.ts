@@ -64,7 +64,7 @@ function advanceTimedConditions(s:RoomState,combatId:string,end=false){
   actor.revision++;
  }
 }
-function activate(s:RoomState,target:SceneData){if(s.combat)advanceTimedConditions(s,s.combat.id,true);s.archives=s.archives.filter(a=>a.scene.id!==target.scene.id);s.archives.push(current(s));Object.assign(s,target,{individualExplored:target.individualExplored??[],history:[],redo:[]})}
+function activate(s:RoomState,target:SceneData){s.ruleRequests=[];if(s.combat)advanceTimedConditions(s,s.combat.id,true);s.archives=s.archives.filter(a=>a.scene.id!==target.scene.id);s.archives.push(current(s));Object.assign(s,target,{individualExplored:target.individualExplored??[],history:[],redo:[]})}
 
 export const commandHash=(c:Command)=>createHash("sha256").update(JSON.stringify(c)).digest("hex");
 export function project(s:RoomState,p:Principal):Snapshot{
@@ -444,7 +444,7 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      assertGM(p);const combat=getCombat(c.combatId);
      if(combat.phase!=="setup"||combat.combatants.some(a=>a.initiative===null))throw new DomainError(409,"Initiative incomplete");
      combat.combatants.sort((a,b)=>(b.initiative??0)-(a.initiative??0));
-     combat.phase="active";combat.round=1;combat.turnTokenId=combat.combatants[0]!.tokenId;
+     s.ruleRequests=[];combat.phase="active";combat.round=1;combat.turnTokenId=combat.combatants[0]!.tokenId;
      for(const a of combat.combatants){a.economy={action:1,bonus:1,reaction:1};a.economyRevision=(a.economyRevision??0)+1;if(combat.enforceMovement)resetMovement(s,a)}break;
     }
     case "combat.next":{
@@ -452,12 +452,12 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      if(combat.phase!=="active"||combat.round!==c.round||combat.turnTokenId!==c.turnTokenId)throw new DomainError(409,"Turn changed");
      const index=combat.combatants.findIndex(a=>a.tokenId===combat.turnTokenId);
      if(index<0)throw new DomainError(409,"Invalid combat state");
-     const next=(index+1)%combat.combatants.length;if(next===0){combat.round++;advanceTimedConditions(s,combat.id)}
+     const next=(index+1)%combat.combatants.length;if(next===0){s.ruleRequests=[];combat.round++;advanceTimedConditions(s,combat.id)}
      const incoming=combat.combatants[next]!;combat.turnTokenId=incoming.tokenId;
      incoming.economy={action:1,bonus:1,reaction:1};incoming.economyRevision=(incoming.economyRevision??0)+1;if(combat.enforceMovement)resetMovement(s,incoming);break;
     }
     case "combat.end":
-     assertGM(p);getCombat(c.combatId);advanceTimedConditions(s,c.combatId,true);s.combat=null;break;
+     assertGM(p);getCombat(c.combatId);s.ruleRequests=[];advanceTimedConditions(s,c.combatId,true);s.combat=null;break;
     case "character.hp":{
      const actor=s.characters.find(a=>a.id===c.actorId);
      if(!actor||(p.role!=="gm"&&actor.owner!==p.id))throw new DomainError(403,"Character unavailable");
