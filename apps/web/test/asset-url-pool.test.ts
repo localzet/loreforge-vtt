@@ -27,6 +27,7 @@ test("at most four pending requests; failure waits for next projection and dispo
  const {pool,requests,views}=harness();pool.reconcile(["1","2","3","4","5","6"],"gm");assert.equal(requests.length,4);
  requests[0]!.reject(new Error("network"));await tick();assert.equal(requests.length,5);assert.equal(requests[4]!.id,"5");
  requests[1]!.resolve(new Blob());await tick();assert.equal(requests.length,6);assert.equal(requests[5]!.id,"6");
- pool.reconcile(["1","2","3","4","5","6"],"gm");assert.equal(requests.length,7);assert.equal(requests[6]!.id,"1");
- const count=views.length;pool.dispose();for(const r of requests.slice(2)){assert.equal(r.signal.aborted,true);r.resolve(new Blob())}await tick();assert.equal(views.length,count);
+ pool.reconcile(["1","2","3","4","5","6"],"gm");assert.equal(requests.length,6);
+ requests[2]!.resolve(new Blob());await tick();assert.equal(requests.length,7);assert.equal(requests[6]!.id,"1");
+ const count=views.length;pool.dispose();for(const r of requests.slice(3)){assert.equal(r.signal.aborted,true);r.resolve(new Blob())}await tick();assert.equal(views.length,count);
 });
