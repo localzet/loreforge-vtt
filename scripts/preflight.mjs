@@ -33,6 +33,9 @@ function privacy(data){
  assert.ok(s.chat.every(r=>!r.private||r.by===p.id),"Foreign private chat projected");
  assert.ok(s.characters.every(c=>p.role==="player"&&c.owner===p.id),"Foreign sheet projected");
  assert.ok([s.drafts,s.bundles,s.preparations].every(a=>Array.isArray(a)&&a.length===0),"Private proposals projected");
+ assert.ok((s.rules??[]).length===0,"Private rule definitions projected");
+ assert.ok((s.ruleRequests??[]).every(r=>p.role==="player"&&r.by===p.id&&s.characters.some(c=>c.id===r.actorId)),"Foreign rule requests projected");
+ assert.ok((s.requestableRules??[]).every(r=>p.role==="player"&&Object.keys(r).every(k=>["id","revision","name","edition"].includes(k))),"Private rule details projected");
 }
 try{
  assert.equal((await (await request("/health")).json()).ok,true);

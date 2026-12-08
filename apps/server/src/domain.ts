@@ -11,8 +11,8 @@ const assertGM=(p:Principal)=>{if(p.role!=="gm")throw new DomainError(403,"GM on
 const initialScene:SceneMeta={id:"00000000-0000-4000-8000-000000000001",name:"Первая сцена",width:20,height:14,fog:false,visionRadius:8};
 const fresh=(scene:SceneMeta):SceneData=>({scene,combat:null,tokens:[],tiles:[],walls:[],lights:[],objects:[],explored:[],individualExplored:[]});
 type MapHistory=Pick<SceneData,"scene"|"tiles"|"walls"|"lights"|"objects"|"explored"|"individualExplored">;
-export type RoomState=Omit<Snapshot,"scenes"|"visible"|"illuminated"|"areaCells">&Pick<SceneData,"individualExplored">&{archives:SceneData[];history:MapHistory[];redo:MapHistory[]};
-export const empty=():RoomState=>({sequence:0,mapPrefabs:[],mapAssets:[],...fresh({...initialScene}),characters:[],rolls:[],macros:[],rules:[],templates:[],chat:[],entities:[],relations:[],drafts:[],bundles:[],preparations:[],archives:[],history:[],redo:[]});
+export type RoomState=Omit<Snapshot,"scenes"|"visible"|"illuminated"|"areaCells"|"requestableRules">&Pick<SceneData,"individualExplored">&{archives:SceneData[];history:MapHistory[];redo:MapHistory[]};
+export const empty=():RoomState=>({sequence:0,ruleRequests:[],mapPrefabs:[],mapAssets:[],...fresh({...initialScene}),characters:[],rolls:[],macros:[],rules:[],templates:[],chat:[],entities:[],relations:[],drafts:[],bundles:[],preparations:[],archives:[],history:[],redo:[]});
 export function normalizeState(raw:unknown):RoomState{
  const s=raw as Partial<RoomState>;return {...empty(),...s,scene:s.scene??{...initialScene},characters:s.characters??[],entities:(s.entities??[]).map(e=>({...e,revision:e.revision??0})),walls:s.walls??[],lights:s.lights??[],objects:s.objects??[],explored:s.explored??[],individualExplored:s.individualExplored??[],combat:s.combat??null,bundles:s.bundles??[],preparations:s.preparations??[],chat:s.chat??[],macros:s.macros??[],rules:s.rules??[],templates:s.templates??[],archives:(s.archives??[]).map(a=>({...a,combat:a.combat??null,objects:a.objects??[],individualExplored:a.individualExplored??[]})),history:(s.history??[]).map(h=>({...h,objects:h.objects??[],individualExplored:h.individualExplored??[]})),redo:(s.redo??[]).map(h=>({...h,objects:h.objects??[],individualExplored:h.individualExplored??[]}))};
 }
@@ -84,7 +84,7 @@ export function project(s:RoomState,p:Principal):Snapshot{
  const publicArt=terrainArt?{style:terrainArt.style,atlases:terrainArt.style==="textured"?terrainArt.atlases.filter(a=>knownTerrain.has(a.terrain)):[]}:undefined;
  const scene={...safeScene,...(publicArt?{terrainArt:publicArt}:{}),...(s.scene.fog?{backgroundId:undefined}:{})};
  const areaViews=areas.filter(a=>!a.hidden).map(({hidden,cells,...a})=>({...a,cells:s.scene.fog?cells.filter(c=>visibleKeys.has(key(c))):cells})).filter(a=>a.cells.length);
- return {...view,mapPrefabs:[],mapAssets:[],extensions:[],audioTracks:s.audioPlayback?(s.audioTracks??[]).filter(t=>t.assetId===s.audioPlayback?.assetId):[],scene,combat,scenes:[scene],explored,visible,illuminated:s.scene.fog?light.filter(c=>visibleKeys.has(key(c))):light,areaCells:areaViews,characters,tokens,tiles:projectedTiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>visibleKeys.has(key(l))):s.lights,objects:s.objects.filter(o=>!o.hidden&&(!s.scene.fog||Array.from({length:o.width*o.height},(_,i)=>({x:o.x+i%o.width,y:o.y+Math.floor(i/o.width)})).every(c=>exploredKeys.has(key(c))))),rolls:s.rolls.filter(r=>!r.private||r.by===p.id),macros:s.macros.filter(m=>p.role==="player"&&m.owner===p.id),rules:[],templates:s.templates.filter(t=>characters.some(c=>c.templateId===t.id)),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[],preparations:[]};
+ return {...view,requestableRules:p.role==="player"?s.rules.filter(r=>r.playerRequestable&&characters.some(c=>c.ruleset===r.edition)).map(({id,revision,name,edition})=>({id,revision,name,edition})):[],ruleRequests:p.role==="player"?(s.ruleRequests??[]).filter(r=>r.by===p.id&&ownActors.has(r.actorId)):[],mapPrefabs:[],mapAssets:[],extensions:[],audioTracks:s.audioPlayback?(s.audioTracks??[]).filter(t=>t.assetId===s.audioPlayback?.assetId):[],scene,combat,scenes:[scene],explored,visible,illuminated:s.scene.fog?light.filter(c=>visibleKeys.has(key(c))):light,areaCells:areaViews,characters,tokens,tiles:projectedTiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>visibleKeys.has(key(l))):s.lights,objects:s.objects.filter(o=>!o.hidden&&(!s.scene.fog||Array.from({length:o.width*o.height},(_,i)=>({x:o.x+i%o.width,y:o.y+Math.floor(i/o.width)})).every(c=>exploredKeys.has(key(c))))),rolls:s.rolls.filter(r=>!r.private||r.by===p.id),macros:s.macros.filter(m=>p.role==="player"&&m.owner===p.id),rules:[],templates:s.templates.filter(t=>characters.some(c=>c.templateId===t.id)),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[],preparations:[]};
 }
 /** A saved cost is charged only if its source participates in the active combat.
  * The explicitly selected token disambiguates multiple tokens linked to an actor. */
@@ -222,6 +222,37 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
     case "rule.delete":
      assertGM(p);if(!s.rules.some(r=>r.id===c.ruleId&&r.revision===c.revision))throw new DomainError(409,"Stale rule revision");
      s.rules=s.rules.filter(r=>r.id!==c.ruleId);break;
+    case "rule.request":{
+     if(p.role!=="player")throw new DomainError(403,"Player only");
+     const actor=s.characters.find(a=>a.id===c.actorId&&a.owner===p.id),rule=s.rules.find(r=>r.id===c.ruleId&&r.playerRequestable);
+     // Не различаем неизвестное, чужое и закрытое правило/чарник.
+     if(!actor||!rule||actor.ruleset!==rule.edition)throw new DomainError(404,"Request unavailable");
+     if(actor.revision!==c.revision||rule.revision!==c.ruleRevision)throw new DomainError(409,"Request revision changed");
+     if(actor.hp===0||actor.vitals?.dead||effectiveConditions(actor).some(x=>["incapacitated","paralyzed","petrified","stunned","unconscious"].includes(x)))throw new DomainError(409,"Source cannot use this rule");
+     const requests=s.ruleRequests??(s.ruleRequests=[]);
+     if(requests.length>=50||requests.filter(r=>r.by===p.id).length>=5)throw new DomainError(409,"Pending request limit");
+     if(requests.some(r=>r.by===p.id&&r.actorId===actor.id&&r.ruleId===rule.id))throw new DomainError(409,"Request already pending");
+     resourceId=randomUUID();const combat=s.combat?.phase==="active"?{id:s.combat.id,round:s.combat.round}:undefined;
+     requests.push({id:resourceId,by:p.id,actorId:actor.id,revision:actor.revision,ruleId:rule.id,ruleRevision:rule.revision,sceneId:s.scene.id,combat,note:c.note});
+     break;
+    }
+    case "rule.request.cancel":{
+     const request=(s.ruleRequests??[]).find(r=>r.id===c.requestId&&(p.role==="gm"||r.by===p.id));
+     if(!request)throw new DomainError(404,"Request unavailable");
+     s.ruleRequests=(s.ruleRequests??[]).filter(r=>r.id!==request.id);break;
+    }
+    case "rule.request.approve":{
+     assertGM(p);
+     const request=(s.ruleRequests??[]).find(r=>r.id===c.requestId);
+     if(!request)throw new DomainError(404,"Request unavailable");
+     const actor=s.characters.find(a=>a.id===request.actorId&&a.owner===request.by),rule=s.rules.find(r=>r.id===request.ruleId&&r.playerRequestable);
+     const active=s.combat?.phase==="active"?s.combat:undefined;
+     if(!actor||!rule||actor.revision!==request.revision||rule.revision!==request.ruleRevision||s.scene.id!==request.sceneId||active?.id!==request.combat?.id||active?.round!==request.combat?.round)throw new DomainError(409,"Request is stale");
+     // Единственный исполнитель — существующий GM-only движок. Цели и стоимость
+     // выбирает GM по актуальному состоянию. Удаление запроса входит в ту же транзакцию.
+     resourceId=applyCommand(s,p,{type:"rule.execute",id:c.id,ruleId:rule.id,ruleRevision:rule.revision,actorId:actor.id,revision:actor.revision,targets:c.targets,combatCost:c.combatCost});
+     s.ruleRequests=(s.ruleRequests??[]).filter(r=>r.id!==request.id);break;
+    }
     case "rule.execute":{
      assertGM(p);const rule=s.rules.find(r=>r.id===c.ruleId);
      if(!rule)throw new DomainError(404,"Rule unavailable");

@@ -194,3 +194,6 @@ Two independent browsers join the same room; player moves only owned token; both
 
 ### Character Studio layout increment
 - [ ] Verify CI: optional custom-field section and half/full width, keyboard reorder, shared responsive preview/assigned rendering, unchanged value semantics and archive preservation. Full system-agnostic built-in sheet layout and rules automation remain open.
+
+### Rules Studio request increment
+- [ ] Verify CI: explicit rule-title publication, own-actor requests, bounded private queue, revision/scene/combat validation, GM-selected targets and atomic approval via existing rules engine, player cancellation, rollback and both backends. Direct execution remains GM-only.
