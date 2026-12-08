@@ -19,6 +19,7 @@ import {CampaignDirectory} from "./campaigns.js";
 import type {CampaignOptions,CampaignContext} from "./campaigns.js";
 import {MAX_IMAGE_BYTES,MAX_TILE_PACK,MAX_AUDIO_BYTES,mapAssetBytes} from "./assets.js";
 import {audioDurationMs} from "./audio-duration.js";
+import {AutomaticPlaylists} from "./automatic-playlists.js";
 import {RealtimeLimits} from "./realtime-limits.js";
 import {randomUUID} from "node:crypto";
 import {exportCampaign,importCampaign,MAX_ARCHIVE_BYTES} from "./campaign-archive.js";
@@ -52,6 +53,7 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
   const job={dirty:true};broadcasts.set(campaign.id,job);
   void (async()=>{try{while(job.dirty){job.dirty=false;await broadcast(campaign)}}catch{for(const socket of io.sockets.sockets.values())if(socket.data.campaignId===campaign.id)socket.disconnect(true)}finally{broadcasts.delete(campaign.id)}})();
  };
+ const automatic=new AutomaticPlaylists(notify);
  const error=(e:unknown)=>e instanceof DomainError?{status:e.status,message:e.message}:e instanceof ZodError?{status:400,message:"Invalid command"}:e&&typeof e==="object"&&"statusCode" in e&&typeof e.statusCode==="number"&&[400,401,403,404,413,415,429,503].includes(e.statusCode)?{status:e.statusCode,message:"Request rejected"}:{status:500,message:"Internal error"};
  await app.register(rateLimit,{max:(_req,key)=>key.startsWith("static:")?600:key.startsWith("prop:")?300:120,timeWindow:"1 minute",keyGenerator:req=>{
   // Use the matched route, not a user-controlled URL prefix. Static page loads
@@ -300,12 +302,14 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
  const clientCommand=async(campaign:CampaignContext,p:Principal,raw:unknown)=>{
   const type=raw&&typeof raw==="object"&&"type" in raw?raw.type:undefined;
   if(type==="mapAsset.register")throw new DomainError(403,"Use the authenticated map asset upload endpoint");
+  if(type==="media.playlist.advance")throw new DomainError(403,"Internal automatic playback command");
    if(type==="media.add")throw new DomainError(403,"Use the authenticated media upload endpoint");
   if(type==="map.background.tiles"||(type==="map.background"&&raw&&typeof raw==="object"&&"backgroundId" in raw&&raw.backgroundId!==null))throw new DomainError(403,"Use the authenticated map upload endpoint");
   const receipt=await campaign.store.command(p,raw);
   // Never delete bytes before the durable metadata commit. A retry of the
   // same successful command may safely retry unlinking this unique asset.
   if(type==="media.remove"&&receipt.resourceId)campaign.assets?.removeAudio(receipt.resourceId);
+  if(typeof type==="string"&&type.startsWith("media."))automatic.watch(campaign);
   return receipt;
  };
  app.post("/api/v1/commands",async(req,reply)=>{
@@ -369,7 +373,8 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
  });
  app.route({method:["GET","DELETE"],url:"/mcp",handler:async(_req,reply)=>reply.code(405).header("Allow","POST").send({error:"Stateless MCP: POST only"})});
  if(opts.webRoot)await app.register(fastifyStatic,{root:opts.webRoot,index:"index.html"});
- app.addHook("preClose",async()=>{io.disconnectSockets(true)});
+ app.addHook("onReady",async()=>{automatic.start(campaigns.all)});
+ app.addHook("preClose",async()=>{await automatic.close();io.disconnectSockets(true)});
  app.addHook("onClose",async()=>{await new Promise<void>(resolve=>io.close(()=>resolve()));await campaigns.close();accounts.close()});
  return {app,store,io};
 }
