@@ -23,6 +23,17 @@ sampler=""
 createdApp=0; createdDb=0; createdData=0; createdGraph=0; createdNetwork=0
 label="org.loreforge.disposable-soak=$prefix"
 cleanup(){
+ local result=$?
+ if ((result!=0)); then
+  # Only synthetic disposable containers. Do not dump environment/inspect JSON.
+  # Redact all generated credentials even if a component logged one.
+  for name in "$app" "$db"; do
+   if docker container inspect "$name" >/dev/null 2>&1 && [[ "$(docker container inspect --format '{{index .Config.Labels "org.loreforge.disposable-soak"}}' "$name")" == "$prefix" ]]; then
+    docker container inspect --format '{{.Name}} status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}}' "$name" >&2 || true
+    docker logs --tail 35 "$name" 2>&1 | sed -E 's/[0-9a-fA-F]{64}/[REDACTED]/g' >&2 || true
+   fi
+  done
+ fi
  if [[ -n "$sampler" ]]; then kill "$sampler" 2>/dev/null || true; wait "$sampler" 2>/dev/null || true; fi
  if ((createdApp)); then docker rm -f "$app" >/dev/null 2>&1 || true; fi
  if ((createdDb)); then docker rm -f "$db" >/dev/null 2>&1 || true; fi
@@ -49,10 +60,14 @@ graph=()
 if [[ "$backend" == surreal ]]; then
  create_volume "$graphData"
  createdGraph=1
- docker run --rm --pull never --network none -v "$graphData:/data" alpine:3.22 sh -ec 'chown 65532:65532 /data && chmod 0700 /data'
- docker run -d --pull never --name "$db" --label "$label" --label traefik.enable=false --network "$network" --user 65532:65532 -v "$graphData:/data" -e SURREAL_USER=root -e "SURREAL_PASS=$pass" surrealdb/surrealdb:v3.3.5 start --bind 0.0.0.0:8000 surrealkv:/data/loreforge.db >/dev/null
+ docker run --rm --pull never --network none --user 0:0 --mount "type=volume,source=$graphData,target=/data,volume-nocopy" alpine:3.22 sh -ec 'chown 65532:65532 /data && chmod 0700 /data && test "$(stat -c "%u:%g:%a" /data)" = "65532:65532:700"'
+ docker run -d --pull never --name "$db" --label "$label" --label traefik.enable=false --network "$network" --user 65532:65532 --mount "type=volume,source=$graphData,target=/data,volume-nocopy" -e SURREAL_USER=root -e "SURREAL_PASS=$pass" surrealdb/surrealdb:v3.3.5 start --bind 0.0.0.0:8000 surrealkv:/data/loreforge.db >/dev/null
  createdDb=1
- for i in $(seq 1 60); do docker exec "$db" /surreal is-ready --endpoint http://127.0.0.1:8000 >/dev/null 2>&1 && break; sleep 1; done
+ for i in $(seq 1 60); do
+  [[ "$(docker container inspect --format '{{.State.Running}}' "$db")" == true ]] || { echo "Disposable graph container exited before readiness" >&2; exit 1; }
+  docker exec "$db" /surreal is-ready --endpoint http://127.0.0.1:8000 >/dev/null 2>&1 && break
+  sleep 1
+ done
  docker exec "$db" /surreal is-ready --endpoint http://127.0.0.1:8000 >/dev/null
  graph=(-e STORE=surreal -e "SURREAL_URL=http://$db:8000" -e SURREAL_USER=root -e "SURREAL_PASS=$pass")
 fi
@@ -64,7 +79,11 @@ createdApp=1
 address=$(docker port "$app" 3000/tcp)
 [[ "$address" =~ ^127\.0\.0\.1:[0-9]+$ ]] || exit 1
 url="http://$address"
-for i in $(seq 1 60); do curl -fsS "$url/health" >/dev/null 2>&1 && break; sleep 1; done
+for i in $(seq 1 60); do
+ [[ "$(docker container inspect --format '{{.State.Running}}' "$app")" == true ]] || { echo "Disposable application exited before readiness" >&2; exit 1; }
+ curl -fsS --max-time 3 "$url/health" >/dev/null 2>&1 && break
+ sleep 1
+done
 curl -fsS "$url/health" >/dev/null
 containers=("$app")
 if [[ "$backend" == surreal ]]; then containers+=("$db"); fi
