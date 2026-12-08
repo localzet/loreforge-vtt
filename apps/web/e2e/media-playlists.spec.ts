@@ -2,7 +2,7 @@ import {test,expect} from "@playwright/test";
 const gmToken="gm-ci-token-000000000000000000000001",playerToken="alice-ci-token-00000000000000000001";
 // Генерируем собственную короткую PCM-дорожку, без внешних файлов.
 function wav(){
- const size=8000*2*12,b=Buffer.alloc(44+size);
+ const size=8000*2*30,b=Buffer.alloc(44+size);
  b.write("RIFF",0);b.writeUInt32LE(36+size,4);b.write("WAVEfmt ",8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(8000,24);b.writeUInt32LE(16000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write("data",36);b.writeUInt32LE(size,40);return b;
 }
 test("GM playlist editor confirms saves and shares only active audio",async({page:gm,browser,request})=>{
@@ -43,14 +43,24 @@ test("GM playlist editor confirms saves and shares only active audio",async({pag
   expect((await session(playerToken)).audioPlaylists).toEqual([]);
   expect((await session(playerToken)).audioPlayback.playlist).toBeUndefined();
   expect((await request.get("/api/v1/media/"+assets[1],{headers:headers(playerToken)})).status()).toBe(404);
-  await expect.poll(()=>playerPanel.locator("audio").evaluate((el:HTMLAudioElement)=>el.readyState)).toBeGreaterThan(0);
+  const audio=playerPanel.locator("audio");
+  await expect.poll(()=>audio.evaluate((el:HTMLAudioElement)=>el.readyState)).toBeGreaterThan(0);
+  const firstSrc=await audio.getAttribute("src");expect(firstSrc).toMatch(/^blob:/);
+  await playerPanel.getByRole("button",{name:"Включить звук",exact:true}).click();
+  await expect.poll(()=>audio.evaluate((el:HTMLAudioElement)=>el.paused)).toBe(false);
   await gmPanel.getByRole("button",{name:"Следующий",exact:true}).click();
   await expect(playerPanel.getByText(names[1]+" · воспроизведение",{exact:true})).toBeVisible();
+  await expect(audio).toHaveAttribute("src",/^blob:/);
+  await expect(audio).not.toHaveAttribute("src",firstSrc!);
+  await expect.poll(()=>audio.evaluate((el:HTMLAudioElement)=>el.paused)).toBe(false);
   expect((await request.get("/api/v1/media/"+assets[0],{headers:headers(playerToken)})).status()).toBe(404);
   await gmPanel.getByRole("button",{name:"Пауза",exact:true}).click();
   await expect(playerPanel.getByText(names[1]+" · пауза",{exact:true})).toBeVisible();
+  await expect.poll(()=>audio.evaluate((el:HTMLAudioElement)=>el.paused)).toBe(true);
   await gmPanel.getByRole("button",{name:"Стоп",exact:true}).click();
   await expect(playerPanel.getByText("Нет активного трека",{exact:true})).toBeVisible();
+  await expect(audio).not.toHaveAttribute("src",/./);
+  await expect.poll(()=>audio.evaluate((el:HTMLAudioElement)=>el.paused)).toBe(true);
  }finally{
   try{
    if(listId){const list=(await session(gmToken)).audioPlaylists.find((l:{id:string})=>l.id===listId);if(list)await command({type:"media.playlist.delete",playlistId:list.id,revision:list.revision})}
