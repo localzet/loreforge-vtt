@@ -48,7 +48,26 @@ test("authenticated media upload, active-track projection, campaign boundaries, 
  assert.equal((await session(a.gm)).audioTracks.length,0);assert.equal((await session(a.player)).audioPlayback,null);
  assert.equal((await read(a.gm)).statusCode,404);assert.equal(existsSync(join(root,"a",assetId+".audio")),false);
  assert.equal((await command(a.gm,{type:"media.play",assetId,loop:true})).statusCode,404);
- assert.equal((await upload(a.gm)).statusCode,201);
+ const firstTrack=(await upload(a.gm)).json().assetId,secondTrack=(await upload(a.gm)).json().assetId;
+ const playlist={name:"Journey",trackIds:[firstTrack,secondTrack]};
+ assert.equal((await command(a.player,{type:"media.playlist.save",playlist})).statusCode,403);
+ assert.equal((await command(a.gm,{type:"media.playlist.save",playlist:{...playlist,trackIds:[firstTrack,randomUUID()]}})).statusCode,400);
+ const savedList=await command(a.gm,{type:"media.playlist.save",playlist});assert.equal(savedList.statusCode,200);const playlistId=savedList.json().resourceId;
+ assert.deepEqual((await session(a.player)).audioPlaylists,[]);
+ assert.equal((await command(a.gm,{type:"media.playlist.start",playlistId,revision:0,index:0})).statusCode,200);
+ const current=(await session(a.gm)).audioPlayback;
+ assert.equal(current.assetId,firstTrack);assert.equal(current.loop,false);assert.equal((await session(a.player)).audioPlayback.playlist,undefined);
+ assert.equal((await read(a.player)).statusCode,404); // previously deleted asset
+ const trackRead=(assetId:string)=>app.inject({url:"/api/v1/media/"+assetId,headers:h(a.player)});
+ assert.equal((await trackRead(firstTrack)).statusCode,200);assert.equal((await trackRead(secondTrack)).statusCode,404);
+ assert.equal((await command(a.player,{type:"media.playlist.step",generation:current.generation,direction:1})).statusCode,403);
+ const step={id:randomUUID(),type:"media.playlist.step",generation:current.generation,direction:1};
+ const nextTrack=()=>app.inject({method:"POST",url:"/api/v1/commands",headers:h(a.gm),payload:step});
+ const stepped=await nextTrack();assert.equal(stepped.statusCode,200);assert.deepEqual((await nextTrack()).json(),stepped.json());
+ assert.equal((await trackRead(firstTrack)).statusCode,404);assert.equal((await trackRead(secondTrack)).statusCode,200);
+ assert.equal((await command(a.gm,{type:"media.playlist.step",generation:current.generation,direction:1})).statusCode,409);
+ assert.equal((await command(a.gm,{type:"media.remove",assetId:firstTrack})).statusCode,200);
+ const final=await session(a.gm);assert.deepEqual(final.audioPlaylists[0].trackIds,[secondTrack]);assert.equal(final.audioPlaylists[0].revision,1);assert.equal(final.audioPlayback.assetId,secondTrack);assert.equal(final.audioPlayback.playlist,undefined);
  }finally{await app.close();rmSync(root,{recursive:true,force:true})}
 });
 
@@ -60,11 +79,14 @@ test("portable audio archive validates checksum and restores without starting pl
  const assetId=assets.putAudio(wav,"audio/wav");
  source.command(gm,{id:randomUUID(),type:"media.add",track:{assetId,name:"Ambience",mime:"audio/wav",bytes:wav.length}});
  source.command(gm,{id:randomUUID(),type:"media.play",assetId,loop:true});
+ source.command(gm,{id:randomUUID(),type:"media.playlist.save",playlist:{name:"Archive playlist",trackIds:[assetId]}});
  const archive=await exportCampaign(source,assets,gm,"Audio campaign");
- assert.equal(archive.audio.length,1);
+ assert.equal(archive.audio.length,1);assert.equal(archive.audioPlaylists.length,1);
+ const missing=structuredClone(archive);missing.audioPlaylists[0]!.playlist.trackIds=[randomUUID()];assert.throws(()=>validateArchive(missing),/Missing playlist track/);
  const broken=structuredClone(archive);broken.audio[0]!.sha256="0".repeat(64);assert.throws(()=>validateArchive(broken),/checksum/);
  await importCampaign(dest,target,gm,archive);const restored=dest.snapshot(gm);
  assert.equal(restored.audioTracks?.length,1);assert.equal(restored.audioPlayback,null);assert.equal(dest.snapshot(p).audioTracks?.length,0);
  assert.deepEqual(target.getAudio(restored.audioTracks![0]!.assetId).bytes,wav);
+ assert.deepEqual(restored.audioPlaylists![0]!.trackIds,[restored.audioTracks![0]!.assetId]);assert.notEqual(restored.audioTracks![0]!.assetId,assetId);assert.deepEqual(dest.snapshot(p).audioPlaylists,[]);
  }finally{source.close();dest.close();rmSync(root,{recursive:true,force:true})}
 });

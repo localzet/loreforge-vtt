@@ -1,6 +1,6 @@
 import {z} from "zod";
 import {createHash,randomUUID} from "node:crypto";
-import {id,mapFileSchema,tokenInput,sheetInput,entityInput,relationInput,ruleInput,ownerSchema,parseDiceFormula,sheetTemplateInput,audioTrackInput,installedExtensionSchema,mapAssetEntrySchema,mapPrefabSchema} from "@loreforge/contracts";
+import {id,mapFileSchema,tokenInput,sheetInput,entityInput,relationInput,ruleInput,ownerSchema,parseDiceFormula,sheetTemplateInput,audioTrackInput,audioPlaylistInput,installedExtensionSchema,mapAssetEntrySchema,mapPrefabSchema} from "@loreforge/contracts";
 import type {SceneData,Principal} from "@loreforge/contracts";
 import {DomainError,empty,validateSheetTemplate} from "./domain.js";
 import type {RoomState,Storage} from "./domain.js";
@@ -24,7 +24,7 @@ export const campaignArchiveSchema=z.object({
  rules:z.array(z.object({id,revision,rule:ruleInput}).strict()).max(200),
  templates:z.array(z.object({id,revision,template:sheetTemplateInput}).strict()).max(50).default([]),
  macros:z.array(z.object({id,owner:ownerSchema,name:z.string().trim().min(1).max(80),formula:z.string().min(1).max(160),private:z.boolean()}).strict()).max(3030),
- images:z.array(image).max(31),mapAssets:z.array(mapAssetEntrySchema).max(256).default([]),mapPrefabs:z.array(mapPrefabSchema).max(64).default([]),audio:z.array(audioArchive).max(32).default([]),extensions:z.array(installedExtensionSchema).max(50).default([])
+ images:z.array(image).max(31),mapAssets:z.array(mapAssetEntrySchema).max(256).default([]),mapPrefabs:z.array(mapPrefabSchema).max(64).default([]),audio:z.array(audioArchive).max(32).default([]),audioPlaylists:z.array(z.object({id,revision,playlist:audioPlaylistInput}).strict()).max(32).default([]),extensions:z.array(installedExtensionSchema).max(50).default([])
 }).strict();
 export type CampaignArchive=z.infer<typeof campaignArchiveSchema>;
 const assertGM=(p:Principal)=>{if(p.role!=="gm")throw new DomainError(403,"GM only")};
@@ -83,7 +83,10 @@ export function validateArchive(raw:unknown){
   }
   if(total>30*1024*1024)throw new DomainError(413,"Archive images exceed portable archive limit");
  }
- if(new Set(a.audio.map(e=>e.track.assetId)).size!==a.audio.length)throw new DomainError(400,"Duplicate audio asset");
+ const audioIds=new Set(a.audio.map(e=>e.track.assetId));
+ if(audioIds.size!==a.audio.length)throw new DomainError(400,"Duplicate audio asset");
+ unique(a.audioPlaylists,"audio playlist");
+ if(a.audioPlaylists.some(p=>p.playlist.trackIds.some(id=>!audioIds.has(id))))throw new DomainError(400,"Missing playlist track");
  for(const entry of a.audio){total+=audioBytes(entry).length;if(total>30*1024*1024)throw new DomainError(413,"Archive assets exceed portable archive limit")}
  for(const entry of a.mapAssets){total+=mapAssetBytes(entry).length;if(total>30*1024*1024)throw new DomainError(413,"Archive assets exceed portable archive limit")}
  if(Buffer.byteLength(JSON.stringify(a))>MAX_ARCHIVE_BYTES)throw new DomainError(413,"Archive exceeds portable archive limit");
@@ -119,7 +122,7 @@ export async function exportCampaign(store:Storage,assets:AssetStore|null,p:Prin
  }
  const mapAssets:CampaignArchive["mapAssets"]=[];
  for(const asset of s.mapAssets??[]){if(!assets)throw new DomainError(409,"Map asset storage unavailable");const f=assets.getProp(asset.assetId);assetBytes+=f.bytes.length;if(assetBytes>30*1024*1024)throw new DomainError(413,"Archive assets exceed portable limit; use cold backup");mapAssets.push({asset,base64:f.bytes.toString("base64"),sha256:sha(f.bytes)})}
- return validateArchive({format:"loreforge-campaign",version:1,name,createdAt:new Date().toISOString(),activeScene:s.scene.id,scenes,characters:s.characters.map(({id,revision,timedConditions:_timed,...sheet})=>({id,revision,sheet})),entities:s.entities.map(({id,revision,...entity})=>({id,revision,entity})),relations:s.relations.map(({id,...relation})=>({id,relation})),rules:s.rules.map(({id,revision,...rule})=>({id,revision,rule})),templates:s.templates.map(({id,revision,...template})=>({id,revision,template})),macros:s.macros,images:[...images.values()],mapAssets,mapPrefabs:s.mapPrefabs??[],audio,extensions:s.extensions??[]});
+ return validateArchive({format:"loreforge-campaign",version:1,name,createdAt:new Date().toISOString(),activeScene:s.scene.id,scenes,characters:s.characters.map(({id,revision,timedConditions:_timed,...sheet})=>({id,revision,sheet})),entities:s.entities.map(({id,revision,...entity})=>({id,revision,entity})),relations:s.relations.map(({id,...relation})=>({id,relation})),rules:s.rules.map(({id,revision,...rule})=>({id,revision,rule})),templates:s.templates.map(({id,revision,...template})=>({id,revision,template})),macros:s.macros,images:[...images.values()],mapAssets,mapPrefabs:s.mapPrefabs??[],audio,audioPlaylists:(s.audioPlaylists??[]).map(({id,revision,...playlist})=>({id,revision,playlist})),extensions:s.extensions??[]});
 }
 export async function importCampaign(store:Storage,assets:AssetStore|null,p:Principal,raw:unknown){
  assertGM(p);
@@ -132,6 +135,8 @@ export async function importCampaign(store:Storage,assets:AssetStore|null,p:Prin
   if(image.tilePack)assets!.putTiles(id,image.tilePack.width,image.tilePack.height,image.tilePack.tiles);
  }
  const audioTracks=a.audio.map(entry=>({...entry.track,assetId:assets!.putAudio(audioBytes(entry),entry.track.mime)}));
+ const audioIds=new Map(a.audio.map((entry,i)=>[entry.track.assetId,audioTracks[i]!.assetId]));
+ const audioPlaylists=a.audioPlaylists.map(({id,revision,playlist})=>({...playlist,id,revision,trackIds:playlist.trackIds.map(id=>audioIds.get(id)!)}));
  const propIds=new Map<string,string>();
  const storedProps=a.mapAssets.length?assets!.putProps(a.mapAssets.map(e=>({bytes:mapAssetBytes(e),mime:e.asset.mime}))):[];
  const mapAssets=a.mapAssets.map((e,i)=>{const assetId=storedProps[i]!;propIds.set(e.asset.assetId,assetId);return {...e.asset,assetId}});
@@ -140,7 +145,7 @@ export async function importCampaign(store:Storage,assets:AssetStore|null,p:Prin
   return {scene:{id:s.id,name:m.name,width:m.width,height:m.height,visionRadius:m.visionRadius,movementMode:m.movementMode,visionMode:m.visionMode,lighting:m.lighting,terrainArt:m.terrainArt?{...m.terrainArt,atlases:m.terrainArt.atlases.map(a=>({...a,assetId:propIds.get(a.assetId)!}))}:undefined,areas:m.areas?.map(a=>({...a,id:randomUUID()})),cellFeet:m.cellFeet,fog:true,...(backgroundId?{backgroundId,...(s.background?.tiles?{backgroundTilesId:backgroundId}:{})}:{})},tokens:s.tokens.map(t=>({...t.token,id:t.id,revision:t.revision})),tiles:m.tiles,walls:m.walls.map(w=>({...w,id:randomUUID()})),lights:m.lights.map(l=>({...l,id:randomUUID()})),objects:m.objects.map(o=>({...o,...(o.assetId?{assetId:propIds.get(o.assetId)!}:{}),id:randomUUID()})),explored:[],individualExplored:[],combat:null};
  });
  const current=scenes.find(s=>s.scene.id===a.activeScene)!;
- const state:RoomState={...empty(),...current,archives:scenes.filter(s=>s!==current),characters:a.characters.map(c=>({...c.sheet,id:c.id,revision:c.revision})),entities:a.entities.map(e=>({...e.entity,id:e.id,revision:e.revision})),relations:a.relations.map(r=>({...r.relation,id:r.id})),rules:a.rules.map(r=>({...r.rule,id:r.id,revision:r.revision})),templates:a.templates.map(t=>({...t.template,id:t.id,revision:t.revision})),macros:a.macros,mapAssets,mapPrefabs:a.mapPrefabs.map(p=>({...p,objects:p.objects.map(o=>({...o,...(o.assetId?{assetId:propIds.get(o.assetId)!}:{})}))})),audioTracks,audioPlayback:null,extensions:a.extensions};
+ const state:RoomState={...empty(),...current,archives:scenes.filter(s=>s!==current),characters:a.characters.map(c=>({...c.sheet,id:c.id,revision:c.revision})),entities:a.entities.map(e=>({...e.entity,id:e.id,revision:e.revision})),relations:a.relations.map(r=>({...r.relation,id:r.id})),rules:a.rules.map(r=>({...r.rule,id:r.id,revision:r.revision})),templates:a.templates.map(t=>({...t.template,id:t.id,revision:t.revision})),macros:a.macros,mapAssets,mapPrefabs:a.mapPrefabs.map(p=>({...p,objects:p.objects.map(o=>({...o,...(o.assetId?{assetId:propIds.get(o.assetId)!}:{})}))})),audioTracks,audioPlaylists,audioPlayback:null,extensions:a.extensions};
  // State and native graph are committed together; if commit status is uncertain, never
  // delete newly written images that may already be referenced. A failed import can
  // leave inaccessible orphan assets, removable by the operator during maintenance.
