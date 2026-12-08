@@ -93,7 +93,15 @@ jobs:
           curl -fsS -H 'Authorization: Bearer gm-ci-token-000000000000000000000001' http://127.0.0.1:3100/api/v1/session | grep -q snapshot
           VTT_PREFLIGHT_LOCAL=yes VTT_PREFLIGHT_URL=http://127.0.0.1:3100 GM_TOKEN=gm-ci-token-000000000000000000000001 PLAYER_TOKEN=player-ci-token-000000000000000001 DISPLAY_TOKEN=display-ci-token-00000000000000001 LOREFORGE_MCP_TOKEN=mcp-ci-token-000000000000000000001 node scripts/preflight.mjs
           pnpm --filter @loreforge/web test:e2e
-          LOREFORGE_DISPOSABLE_LOAD_TEST=yes LOREFORGE_LOAD_URL=http://127.0.0.1:3100 LOREFORGE_LOAD_GM_TOKEN=gm-ci-token-000000000000000000000001 pnpm --filter @loreforge/server exec tsx test/load-smoke.ts
+      - name: Isolated container load smoke
+        run: |
+          set -euo pipefail
+          export GM_TOKEN=$(openssl rand -hex 32) PLAYER_TOKEN=$(openssl rand -hex 32) DISPLAY_TOKEN=$(openssl rand -hex 32) LOREFORGE_MCP_TOKEN=$(openssl rand -hex 32)
+          docker run -d --name loreforge-load-smoke -p 127.0.0.1:3100:3000 -e GM_TOKEN -e PLAYER_TOKEN -e DISPLAY_TOKEN -e LOREFORGE_MCP_TOKEN -e VTT_PUBLIC_URL=http://127.0.0.1:3100 loreforge-ci
+          trap 'docker logs loreforge-load-smoke; docker rm -fv loreforge-load-smoke' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3100/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:3100/health
+          LOREFORGE_DISPOSABLE_LOAD_TEST=yes LOREFORGE_LOAD_URL=http://127.0.0.1:3100 LOREFORGE_LOAD_GM_TOKEN="$GM_TOKEN" pnpm --filter @loreforge/server exec tsx test/load-smoke.ts
       - name: Upload visual design review screenshots
         if: always()
         uses: actions/upload-artifact@v4
