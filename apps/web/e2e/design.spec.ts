@@ -21,9 +21,16 @@ for(const viewport of [{width:1440,height:900},{width:1280,height:720},{width:39
   expect(map!.y).toBeLessThan(viewport.height*(viewport.width<600?.66:.43));
   expect(Math.min(map!.height,viewport.height-map!.y)).toBeGreaterThan(viewport.width<600?120:250);
   expect(settings!.y).toBeGreaterThan(map!.y+map!.height);
+  await expect(inspector).not.toHaveAttribute("open","");
+  expect(await board.evaluate(el=>el.scrollHeight-el.clientHeight)).toBeLessThanOrEqual(2);
+  await expect(page.getByRole("button",{name:"Чат",exact:true})).toHaveAttribute("aria-pressed","true");
   if(viewport.width>850){expect(rail!.x).toBeGreaterThan(map!.x+map!.width);expect(Math.abs(rail!.y-(await page.locator(".tabletop").boundingBox())!.y)).toBeLessThan(3)}
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width+1);
   await page.screenshot({path:info.outputPath("design-table.png")});
+  await page.getByRole("button",{name:"Бой",exact:true}).click();await expect(page.getByRole("heading",{name:"Бой",exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Чат",exact:true}).click();await expect(page.getByRole("heading",{name:"Чат сессии"})).toBeVisible();
+  await inspector.locator("summary").first().click();await expect(page.getByText("Фоновая карта (изображение)",{exact:true})).toBeVisible();
+  await inspector.locator("summary").first().click();
   await page.getByRole("button",{name:"Мир и Codex",exact:true}).click();await expect(page.locator(".world")).toBeVisible();
   await page.screenshot({path:info.outputPath("design-world.png")});
   await page.getByRole("button",{name:"Игровой стол",exact:true}).click();

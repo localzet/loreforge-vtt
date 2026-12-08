@@ -38,6 +38,7 @@ test("named players, private chat and fog-authorized map image",{timeout:90000},
    await expect(page.locator("header")).toContainText("Онлайн");
   }
   const image=await gm!.evaluate(()=>{const c=document.createElement("canvas");c.width=250;c.height=250;const ctx=c.getContext("2d")!;ctx.fillStyle="#a5a17b";ctx.fillRect(0,0,250,250);ctx.fillStyle="#224477";ctx.fillRect(50,50,100,100);return c.toDataURL("image/png").split(",")[1]!});
+  await gm!.getByText("Настройки карты и сцены",{exact:true}).click();
   await gm!.getByText("Фоновая карта (изображение)",{exact:true}).click();
   await gm!.getByLabel("Загрузить карту").setInputFiles({name:"map.png",mimeType:"image/png",buffer:Buffer.from(image,"base64")});
   await expect.poll(async()=>!!(await session(gmToken)).scene.backgroundTilesId,{timeout:20000}).toBeTruthy();
