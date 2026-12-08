@@ -176,7 +176,7 @@ export type ExtensionPack=z.infer<typeof extensionPackSchema>;
 export const installedExtensionSchema=z.object({manifest:extensionManifestSchema,installedAt:z.string().datetime(),ruleIds:z.array(id).max(20),templateIds:z.array(id).max(20)}).strict();
 export type InstalledExtension=z.infer<typeof installedExtensionSchema>;
 export const audioMime=z.enum(["audio/mpeg","audio/ogg","audio/wav"]);
-export const audioTrackInput=z.object({name:z.string().trim().min(1).max(120),assetId:id,mime:audioMime,bytes:z.number().int().min(1).max(16*1024*1024)}).strict();
+export const audioTrackInput=z.object({name:z.string().trim().min(1).max(120),assetId:id,mime:audioMime,bytes:z.number().int().min(1).max(16*1024*1024),durationMs:z.number().int().min(1).max(86400000).optional()}).strict();
 export type AudioTrack=z.infer<typeof audioTrackInput>;
 export const audioPlaylistInput=z.object({name:z.string().trim().min(1).max(100),trackIds:z.array(id).min(1).max(32)}).strict().refine(p=>new Set(p.trackIds).size===p.trackIds.length,{message:"Duplicate playlist track"});
 export type AudioPlaylistInput=z.infer<typeof audioPlaylistInput>;

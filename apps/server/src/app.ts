@@ -18,6 +18,7 @@ import {mcpScopes} from "./players.js";
 import {CampaignDirectory} from "./campaigns.js";
 import type {CampaignOptions,CampaignContext} from "./campaigns.js";
 import {MAX_IMAGE_BYTES,MAX_TILE_PACK,MAX_AUDIO_BYTES,mapAssetBytes} from "./assets.js";
+import {audioDurationMs} from "./audio-duration.js";
 import {RealtimeLimits} from "./realtime-limits.js";
 import {randomUUID} from "node:crypto";
 import {exportCampaign,importCampaign,MAX_ARCHIVE_BYTES} from "./campaign-archive.js";
@@ -210,8 +211,8 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
   const name=z.string().trim().min(1).max(120).parse(decodeURIComponent(String(req.headers["x-track-name"]??"")));
   const mime=audioMime.parse(req.headers["content-type"]);
   if(!Buffer.isBuffer(req.body))throw new DomainError(400,"Audio body required");
-  const assetId=assets.putAudio(req.body,mime);
-  try{const receipt=await store.command({id:"gm",role:"gm"},{type:"media.add",id:randomUUID(),track:{assetId,name,mime,bytes:req.body.length}});notify(campaign);return reply.code(201).send({assetId,receipt})}
+  const assetId=assets.putAudio(req.body,mime),durationMs=audioDurationMs(req.body,mime);
+  try{const receipt=await store.command({id:"gm",role:"gm"},{type:"media.add",id:randomUUID(),track:{assetId,name,mime,bytes:req.body.length,...(durationMs!==undefined?{durationMs}:{})}});notify(campaign);return reply.code(201).send({assetId,receipt})}
   catch(e){/* Retain the file if commit outcome is uncertain; a cold backup includes it. */throw e}
  });
  app.get("/api/v1/media/:id",async(req,reply)=>{

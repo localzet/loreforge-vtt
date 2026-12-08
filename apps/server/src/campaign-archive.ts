@@ -7,6 +7,7 @@ import type {RoomState,Storage} from "./domain.js";
 import {imageType,MAX_IMAGE_BYTES,audioType,MAX_AUDIO_BYTES,mapAssetBytes} from "./assets.js";
 import type {AssetStore,TileImage} from "./assets.js";
 import {validateRule} from "./rule-engine.js";
+import {audioDurationMs} from "./audio-duration.js";
 
 export const MAX_ARCHIVE_BYTES=40*1024*1024;
 const sha=(b:Buffer)=>createHash("sha256").update(b).digest("hex");
@@ -134,7 +135,11 @@ export async function importCampaign(store:Storage,assets:AssetStore|null,p:Prin
   const id=assets!.put(bytes(image.base64,image.mime),image.mime);imported.set(image.id,id);
   if(image.tilePack)assets!.putTiles(id,image.tilePack.width,image.tilePack.height,image.tilePack.tiles);
  }
- const audioTracks=a.audio.map(entry=>({...entry.track,assetId:assets!.putAudio(audioBytes(entry),entry.track.mime)}));
+ // Метаданные импортируемого архива не считаем авторитетными: длительность выводим из самих байтов.
+ const audioTracks=a.audio.map(entry=>{
+  const {durationMs:_claimed,...track}=entry.track,b=audioBytes(entry),durationMs=audioDurationMs(b,track.mime);
+  return {...track,assetId:assets!.putAudio(b,track.mime),...(durationMs!==undefined?{durationMs}:{})};
+ });
  const audioIds=new Map(a.audio.map((entry,i)=>[entry.track.assetId,audioTracks[i]!.assetId]));
  const audioPlaylists=a.audioPlaylists.map(({id,revision,playlist})=>({...playlist,id,revision,trackIds:playlist.trackIds.map(id=>audioIds.get(id)!)}));
  const propIds=new Map<string,string>();
