@@ -195,6 +195,7 @@ export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("media.playlist.delete"),id,playlistId:id,revision:z.number().int().nonnegative()}).strict(),
  z.object({type:z.literal("media.playlist.start"),id,playlistId:id,revision:z.number().int().nonnegative(),index:z.number().int().min(0).max(31),auto:z.boolean().optional()}).strict(),
  z.object({type:z.literal("media.playlist.advance"),id,generation:id}).strict(),
+ z.object({type:z.literal("media.layer.expire"),id,generation:id,channel:audioLayerSchema}).strict(),
  z.object({type:z.literal("media.playlist.step"),id,generation:id,direction:z.union([z.literal(-1),z.literal(1)])}).strict(),
  z.object({type:z.literal("media.pause"),id,generation:id,channel:audioLayerSchema.optional()}).strict(),
  z.object({type:z.literal("media.resume"),id,generation:id,channel:audioLayerSchema.optional()}).strict(),

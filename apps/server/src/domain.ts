@@ -217,6 +217,13 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      resourceId=randomUUID();const started={assetId:c.assetId,startedAt:Date.now(),positionMs:0,paused:false,loop:c.loop,generation:resourceId};
      if(c.channel)(s.audioChannels??={})[c.channel]=started;else s.audioPlayback=started;break;
     }
+    case "media.layer.expire":{
+     assertGM(p);const playback=s.audioChannels?.[c.channel];
+     if(!playback||playback.generation!==c.generation||playback.paused||playback.loop)throw new DomainError(409,"Layer playback changed");
+     const duration=s.audioTracks?.find(t=>t.assetId===playback.assetId)?.durationMs;
+     if(!duration||playback.positionMs+Math.max(0,Date.now()-playback.startedAt)<duration)throw new DomainError(409,"Layer playback not due");
+     delete s.audioChannels![c.channel];break;
+    }
     case "media.pause":
     case "media.resume":
     case "media.stop":{

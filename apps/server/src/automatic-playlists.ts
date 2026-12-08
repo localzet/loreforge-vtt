@@ -1,7 +1,8 @@
 import {randomUUID} from "node:crypto";
+import type {AudioPlayback} from "@loreforge/contracts";
 import type {CampaignContext} from "./campaigns.js";
 const gm={id:"gm",role:"gm"} as const;
-/** Single-process scheduler; all transitions are checked again inside the storage transaction. */
+/** Планировщик одного процесса; переходы повторно проверяются в транзакции хранилища. */
 export class AutomaticPlaylists{
  private watched=new Map<CampaignContext,object>();
  private timer:ReturnType<typeof setInterval>|undefined;
@@ -19,17 +20,21 @@ export class AutomaticPlaylists{
   for(const [campaign,marker] of [...this.watched]){
    if(this.closed)return;
    try{
-    const state=await campaign.store.exportState(gm),p=state.audioPlayback,ref=p?.playlist;
-    if(!p||!ref?.auto||p.paused){
-     if(this.watched.get(campaign)===marker)this.watched.delete(campaign);
-     continue;
+    const state=await campaign.store.exportState(gm),p=state.audioPlayback;
+    const duration=(playback:AudioPlayback)=>state.audioTracks?.find(t=>t.assetId===playback.assetId)?.durationMs;
+    const eligible=(playback:AudioPlayback|null|undefined):playback is AudioPlayback=>!!playback&&!playback.paused&&!playback.loop&&!!duration(playback);
+    const due=(playback:AudioPlayback)=>playback.positionMs+Math.max(0,Date.now()-playback.startedAt)>=duration(playback)!;
+    const playlist=eligible(p)&&p.playlist?.auto?p:undefined;
+    const layers=(["ambience","effects"] as const).flatMap(channel=>{const playback=state.audioChannels?.[channel];return eligible(playback)?[{channel,playback}]:[]});
+    if(!playlist&&!layers.length){if(this.watched.get(campaign)===marker)this.watched.delete(campaign);continue}
+    if(playlist&&due(playlist)){
+     try{await campaign.store.command(gm,{type:"media.playlist.advance",id:randomUUID(),generation:playlist.generation});this.notify(campaign)}catch{/* Состояние могло измениться параллельно. */}
     }
-    const duration=state.audioTracks?.find(t=>t.assetId===p.assetId)?.durationMs;
-    if(!duration){if(this.watched.get(campaign)===marker)this.watched.delete(campaign);continue}
-    if(p.positionMs+Math.max(0,Date.now()-p.startedAt)<duration)continue;
-    await campaign.store.command(gm,{type:"media.playlist.advance",id:randomUUID(),generation:p.generation});
-    this.notify(campaign);
-   }catch{/* Retry on next tick; a concurrent mutation may have invalidated this generation. */}
+    for(const {channel,playback} of layers){
+     if(this.closed)return;
+     if(due(playback))try{await campaign.store.command(gm,{type:"media.layer.expire",id:randomUUID(),generation:playback.generation,channel});this.notify(campaign)}catch{/* Не мешаем обработке других каналов. */}
+    }
+   }catch{/* Повторим чтение на следующем такте. */}
   }
  }
  async close(){this.closed=true;if(this.timer)clearInterval(this.timer);await this.running;this.watched.clear()}

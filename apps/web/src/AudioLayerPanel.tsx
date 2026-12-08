@@ -6,7 +6,7 @@ export function AudioLayerPanel({channel,title,snapshot,gm,access,send}:{channel
  const playback=snapshot.audioChannels?.[channel],tracks=snapshot.audioTracks??[],track=tracks.find(t=>t.assetId===playback?.assetId);
  const [selected,setSelected]=useState(""),[loop,setLoop]=useState(channel==="ambience");
  const {audio,src,sync,volume,setVolume,error,enable,disable}=useAudioPlayback(playback,access);
- return <details><summary>{title} · {track?.name??"Нет трека"}</summary>
+ return <details data-audio-channel={channel}><summary>{title} · {track?.name??"Нет трека"}</summary>
  {playback&&<audio key={playback.generation} ref={audio} src={src||undefined} preload="metadata" onLoadedMetadata={sync}/>}
  <p>{track?(playback?.paused?"Пауза":"Воспроизведение"):"Канал свободен"}</p>
  <div className="toolbar"><button type="button" onClick={enable}>Включить: {title}</button><button type="button" onClick={disable}>Выключить: {title}</button><label>Громкость: {title} <input aria-label={"Громкость: "+title} type="range" min={0} max={1} step={.05} value={volume} onChange={e=>setVolume(Number(e.target.value))}/></label></div>
