@@ -11,7 +11,8 @@ const expected=process.env.VTT_PREFLIGHT_CAMPAIGN??"main";
 async function request(path,token,status=200,body,extra={}){
  const headers={...(token?{Authorization:"Bearer "+token}:{}),...(body?{"Content-Type":"application/json",Accept:"application/json, text/event-stream"}:{}),...extra};
  const r=await fetch(new URL(path,url),{headers,redirect:"error",signal:AbortSignal.timeout(15000),...(body?{method:"POST",body:JSON.stringify(body)}:{})});
- assert.equal(r.status,status,path+" unexpected HTTP status");
+ const route=path.startsWith("/api/v1/map-assets/")?"/api/v1/map-assets/:id":path;
+ assert.equal(r.status,status,route+" unexpected HTTP status");
  if(path.startsWith("/api/")&&!extra.Origin)assert.match(r.headers.get("cache-control")??"",/no-store/i,"API cache policy");
  if(status!==200){await r.body?.cancel();return null}
  if(!local)assert.ok(Number((r.headers.get("strict-transport-security")??"").match(/max-age=(\d+)/i)?.[1])>=31536000||path==="/mcp","HSTS missing");

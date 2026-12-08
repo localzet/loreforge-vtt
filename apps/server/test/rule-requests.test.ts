@@ -37,6 +37,26 @@ async function check(s:Storage){
  await assert.rejects(async()=>run({...approval,requestId:pending}),/stale/);
  assert.equal((await s.snapshot(p)).requestableRules?.length,0);
  await run({type:"rule.request.cancel",requestId:pending},p);assert.equal((await s.snapshot(gm)).ruleRequests?.length,0);
+ await run({type:"rule.save",ruleId,revision:1,rule:input});
+ const nextRequest={...request,ruleRevision:2,revision:after.characters.find(c=>c.id===actorId)!.revision};
+ const scenePending=(await run(nextRequest,p)).resourceId!;
+ await run({type:"scene.create",name:"Temporary scene",width:6,height:6});
+ await run({type:"scene.activate",sceneId:view.scene.id});
+ assert.equal((await s.snapshot(gm)).ruleRequests?.length,0);
+ await assert.rejects(async()=>run({...approval,requestId:scenePending}),/unavailable/);
+ const combatPending=(await run(nextRequest,p)).resourceId!;
+ const tokenId=(await run({type:"token.create",sceneId:view.scene.id,token:{name:"Combat source",owner:p.id,actorId,x:1,y:1,hidden:false}})).resourceId!;
+ const combatId=(await run({type:"combat.setup",sceneId:view.scene.id,tokenIds:[tokenId]})).resourceId!;
+ await run({type:"combat.initiative",sceneId:view.scene.id,combatId,tokenId,value:10});
+ await run({type:"combat.begin",sceneId:view.scene.id,combatId});
+ assert.equal((await s.snapshot(gm)).ruleRequests?.length,0);
+ await run(nextRequest,p);
+ await run({type:"combat.next",sceneId:view.scene.id,combatId,round:1,turnTokenId:tokenId});
+ assert.equal((await s.snapshot(gm)).ruleRequests?.length,0);
+ await run(nextRequest,p);
+ await run({type:"combat.end",sceneId:view.scene.id,combatId});
+ assert.equal((await s.snapshot(gm)).ruleRequests?.length,0);
+ await assert.rejects(async()=>run({...approval,requestId:combatPending}),/unavailable/);
 }
 test("GM-approved action requests, privacy and rollback",async()=>{const s=new Store(":memory:");try{await check(s)}finally{s.close()}});
 test("SurrealDB GM-approved action requests",{skip:!process.env.SURREAL_TEST_URL},async()=>{const s=await SurrealStore.open({url:process.env.SURREAL_TEST_URL!,username:"root",password:process.env.SURREAL_TEST_PASS!,database:"request_"+randomUUID().replaceAll("-","").slice(0,20)});try{await check(s)}finally{await s.close()}});
