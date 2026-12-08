@@ -1,4 +1,5 @@
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
+import {AssetUrlPool,type AssetUrlView} from "./assetUrlPool";
 import type {Snapshot} from "@loreforge/contracts";
 import {orderedObjects} from "./mapObjectsModel";
 import {fetchAsset} from "./mapAssetFiles";
@@ -7,13 +8,15 @@ import type {ObjectLayer} from "./MapLayerManager";
 const colors={table:"#9a704a",chair:"#b28958",crate:"#996c3b",tree:"#406d42",rock:"#737681",stairs:"#8c8170",marker:"#c2a15b"};
 function useAssetUrls(assetIds:string[],access:string){
  const key=[...new Set(assetIds)].sort().join(",");
- const [loaded,setLoaded]=useState<{key:string;access:string;urls:Record<string,string>}|null>(null);
- useEffect(()=>{if(!key||!access)return;const controller=new AbortController(),urls:Record<string,string>={},ids=key.split(",");let next=0;
-  const worker=async()=>{while(!controller.signal.aborted&&next<ids.length){const id=ids[next++]!;try{const blob=await fetchAsset(id,access,controller.signal);if(controller.signal.aborted)return;urls[id]=URL.createObjectURL(blob);setLoaded({key,access,urls:{...urls}})}catch{}}};
-  void Promise.all(Array.from({length:Math.min(4,ids.length)},worker));
-  return()=>{controller.abort();Object.values(urls).forEach(url=>URL.revokeObjectURL(url))};
- },[key,access]);
- return loaded&&loaded.key===key&&loaded.access===access?loaded.urls:{};
+ const pool=useRef<AssetUrlPool|null>(null);
+ const [loaded,setLoaded]=useState<AssetUrlView>({access:"",urls:{}});
+ useEffect(()=>{
+  const instance=new AssetUrlPool(fetchAsset,b=>URL.createObjectURL(b),u=>URL.revokeObjectURL(u),setLoaded);pool.current=instance;
+  return()=>{instance.dispose();pool.current=null};
+ },[]);
+ useEffect(()=>{pool.current?.reconcile(key?key.split(","):[],access)},[key,access]);
+ // In the render before effect cleanup, do not expose old-credential URLs.
+ return loaded.access===access?loaded.urls:{};
 }
 const terrainColors={stone:"#77716b",grass:"#34563b",water:"#2c5374",difficult:"#84633c",wall:"#43332a"};
 export function MapDecoration({snapshot,access,fallbackTerrain=false,gm=false,selection=[],hiddenLayers=[]}:{snapshot:Snapshot;access:string;fallbackTerrain?:boolean;gm?:boolean;selection?:string[];hiddenLayers?:ObjectLayer[]}){

@@ -16,3 +16,5 @@ Optional high-entropy recovery codes require a current account session plus pass
 Static UI GET/HEAD requests use a separate bounded 600/minute IP budget; authenticated map-prop GET requests use 300/minute per campaign principal. Other API limits and authorization remain unchanged. The static route classification is based on the matched route, not a URL supplied by the caller. Proxy-level rate limiting and real deployment validation remain separate.
 
 Map-prop/atlas images additionally undergo bounded PNG chunk, JPEG frame and WebP canvas/frame header checks (static images up to 4096×4096 and 512 KiB). APNG/WebP animation headers are rejected. This is not a full decoder, checksum of every image chunk or malware audit; background image rules are unchanged.
+
+The board asset URL pool is credential-bound and projection-bound, with four active downloads, abort on removal, stale completion guards and revocation when references disappear or credentials change. Authorization remains server-side; previously downloaded bytes cannot be recalled. No persistent browser cache is introduced.
