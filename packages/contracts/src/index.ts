@@ -181,7 +181,7 @@ export type AudioTrack=z.infer<typeof audioTrackInput>;
 export const audioPlaylistInput=z.object({name:z.string().trim().min(1).max(100),trackIds:z.array(id).min(1).max(32)}).strict().refine(p=>new Set(p.trackIds).size===p.trackIds.length,{message:"Duplicate playlist track"});
 export type AudioPlaylistInput=z.infer<typeof audioPlaylistInput>;
 export type AudioPlaylist=AudioPlaylistInput&{id:string;revision:number};
-export type AudioPlayback={assetId:string;startedAt:number;positionMs:number;paused:boolean;loop:boolean;generation:string;playlist?:{id:string;revision:number;index:number}};
+export type AudioPlayback={assetId:string;startedAt:number;positionMs:number;paused:boolean;loop:boolean;generation:string;playlist?:{id:string;revision:number;index:number;auto?:boolean}};
 export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("extension.install"),id,pack:extensionPackSchema}).strict(),
  z.object({type:z.literal("extension.detach"),id,key:z.string().max(80)}).strict(),
@@ -191,7 +191,8 @@ export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("media.play"),id,assetId:id,loop:z.boolean()}).strict(),
  z.object({type:z.literal("media.playlist.save"),id,playlistId:id.optional(),revision:z.number().int().nonnegative().optional(),playlist:audioPlaylistInput}).strict(),
  z.object({type:z.literal("media.playlist.delete"),id,playlistId:id,revision:z.number().int().nonnegative()}).strict(),
- z.object({type:z.literal("media.playlist.start"),id,playlistId:id,revision:z.number().int().nonnegative(),index:z.number().int().min(0).max(31)}).strict(),
+ z.object({type:z.literal("media.playlist.start"),id,playlistId:id,revision:z.number().int().nonnegative(),index:z.number().int().min(0).max(31),auto:z.boolean().optional()}).strict(),
+ z.object({type:z.literal("media.playlist.advance"),id,generation:id}).strict(),
  z.object({type:z.literal("media.playlist.step"),id,generation:id,direction:z.union([z.literal(-1),z.literal(1)])}).strict(),
  z.object({type:z.literal("media.pause"),id,generation:id}).strict(),
  z.object({type:z.literal("media.resume"),id,generation:id}).strict(),

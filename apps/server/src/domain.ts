@@ -190,14 +190,25 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
     case "media.playlist.start":{
      assertGM(p);const list=s.audioPlaylists?.find(l=>l.id===c.playlistId&&l.revision===c.revision),assetId=list?.trackIds[c.index];
      if(!list||!assetId||!s.audioTracks?.some(t=>t.assetId===assetId))throw new DomainError(409,"Playlist changed");
-     resourceId=randomUUID();s.audioPlayback={assetId,startedAt:Date.now(),positionMs:0,paused:false,loop:false,generation:resourceId,playlist:{id:list.id,revision:list.revision,index:c.index}};break;
+     if(c.auto&&list.trackIds.some(id=>!s.audioTracks?.find(t=>t.assetId===id)?.durationMs))throw new DomainError(409,"Automatic playlist requires verified durations");
+     resourceId=randomUUID();s.audioPlayback={assetId,startedAt:Date.now(),positionMs:0,paused:false,loop:false,generation:resourceId,playlist:{id:list.id,revision:list.revision,index:c.index,...(c.auto?{auto:true}:{})}};break;
+    }
+    case "media.playlist.advance":{
+     assertGM(p);const playback=s.audioPlayback,ref=playback?.playlist;
+     if(!playback||!ref?.auto||playback.paused||playback.generation!==c.generation)throw new DomainError(409,"Automatic playback changed");
+     const list=s.audioPlaylists?.find(l=>l.id===ref.id&&l.revision===ref.revision),duration=s.audioTracks?.find(t=>t.assetId===playback.assetId)?.durationMs;
+     if(!list||list.trackIds[ref.index]!==playback.assetId||!duration||playback.positionMs+Math.max(0,Date.now()-playback.startedAt)<duration)throw new DomainError(409,"Automatic playback not due");
+     const index=ref.index+1,assetId=list.trackIds[index];
+     if(!assetId){s.audioPlayback=null;break}
+     if(!s.audioTracks?.find(t=>t.assetId===assetId)?.durationMs)throw new DomainError(409,"Next track has no verified duration");
+     resourceId=randomUUID();s.audioPlayback={assetId,startedAt:Date.now(),positionMs:0,paused:false,loop:false,generation:resourceId,playlist:{id:list.id,revision:list.revision,index,auto:true}};break;
     }
     case "media.playlist.step":{
      assertGM(p);const playback=s.audioPlayback,ref=playback?.playlist;
      if(!playback||!ref||playback.generation!==c.generation)throw new DomainError(409,"Playback changed");
      const list=s.audioPlaylists?.find(l=>l.id===ref.id&&l.revision===ref.revision),index=ref.index+c.direction,assetId=list?.trackIds[index];
      if(!list||!assetId||!s.audioTracks?.some(t=>t.assetId===assetId))throw new DomainError(409,"Playlist boundary or changed");
-     resourceId=randomUUID();s.audioPlayback={assetId,startedAt:Date.now(),positionMs:0,paused:false,loop:false,generation:resourceId,playlist:{id:list.id,revision:list.revision,index}};break;
+     resourceId=randomUUID();s.audioPlayback={assetId,startedAt:Date.now(),positionMs:0,paused:false,loop:false,generation:resourceId,playlist:{id:list.id,revision:list.revision,index,...(ref.auto?{auto:true}:{})}};break;
     }
     case "media.play":
      assertGM(p);if(!s.audioTracks?.some(t=>t.assetId===c.assetId))throw new DomainError(404,"Track unavailable");
