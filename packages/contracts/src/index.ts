@@ -154,10 +154,13 @@ export const ruleEffectSchema=z.discriminatedUnion("kind",[
  z.object({kind:z.literal("heal"),formula:z.string().min(1).max(160),when:ruleWhen}).strict(),
  z.object({kind:z.literal("condition"),condition:z.enum(conditionKeys),operation:z.enum(["add","remove"]),when:ruleWhen,durationRounds:z.number().int().min(1).max(100).optional()}).strict()
 ]);
-export const ruleInput=z.object({name:z.string().trim().min(1).max(100),description:z.string().max(2000),edition:z.enum(["dnd5e-2014","dnd5e-2024"]),save:ruleSaveSchema.optional(),cost:z.object({resource:ruleResourceSchema,amount:z.number().int().min(1).max(20)}).strict().optional(),concentration:z.boolean(),actionCost:actionCostSchema.optional(),effects:z.array(ruleEffectSchema).min(1).max(8)}).strict();
+export const ruleInput=z.object({name:z.string().trim().min(1).max(100),description:z.string().max(2000),edition:z.enum(["dnd5e-2014","dnd5e-2024"]),save:ruleSaveSchema.optional(),cost:z.object({resource:ruleResourceSchema,amount:z.number().int().min(1).max(20)}).strict().optional(),concentration:z.boolean(),playerRequestable:z.boolean().optional(),actionCost:actionCostSchema.optional(),effects:z.array(ruleEffectSchema).min(1).max(8)}).strict();
 export type RuleInput=z.infer<typeof ruleInput>;
 export type RuleEffect=z.infer<typeof ruleEffectSchema>;
 export type RuleDefinition=RuleInput&{id:string;revision:number};
+/** Только явно опубликованное название, без внутренних формул и условий. */
+export type RequestableRule=Pick<RuleDefinition,"id"|"revision"|"name"|"edition">;
+export type RuleRequest={id:string;by:string;ruleId:string;ruleRevision:number;actorId:string;revision:number;sceneId:string;combat?:{id:string;round:number};note:string};
 export const preparationActionSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("character.create"),sheet:sheetInput}).strict(),
  z.object({type:z.literal("character.update"),actorId:id,revision:z.number().int().nonnegative(),sheet:sheetInput}).strict(),
@@ -198,6 +201,9 @@ export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("rule.save"),id,ruleId:id.optional(),revision:z.number().int().nonnegative().optional(),rule:ruleInput}).strict(),
  z.object({type:z.literal("rule.delete"),id,ruleId:id,revision:z.number().int().nonnegative()}).strict(),
  z.object({type:z.literal("rule.execute"),id,ruleId:id,ruleRevision:z.number().int().nonnegative(),actorId:id,revision:z.number().int().nonnegative(),targets:z.array(z.object({actorId:id,revision:z.number().int().nonnegative(),mode:rollMode}).strict()).min(1).max(20),combatCost:combatCostRefSchema.optional()}).strict(),
+ z.object({type:z.literal("rule.request"),id,sceneId:id,ruleId:id,ruleRevision:z.number().int().nonnegative(),actorId:id,revision:z.number().int().nonnegative(),note:z.string().trim().max(300)}).strict(),
+ z.object({type:z.literal("rule.request.approve"),id,requestId:id,targets:z.array(z.object({actorId:id,revision:z.number().int().nonnegative(),mode:rollMode}).strict()).min(1).max(20),combatCost:combatCostRefSchema.optional()}).strict(),
+ z.object({type:z.literal("rule.request.cancel"),id,requestId:id}).strict(),
  z.object({type:z.literal("scene.import"),id,map:mapFileSchema}).strict(),
  z.object({type:z.literal("mapAsset.register"),id,assets:z.array(mapAssetInput).min(1).max(32)}).strict(),
  z.object({type:z.literal("prefab.capture"),id,sceneId:id,name:z.string().trim().min(1).max(80),objectIds:z.array(id).min(1).max(32)}).strict(),
@@ -284,7 +290,7 @@ export type Combat={enforceMovement?:boolean;id:string;phase:"setup"|"active";ro
 // Internal compact exploration memory; never included in the public Snapshot type.
 export type VisionMemory={owner:string;bits:string};
 export type SceneData={individualExplored?:VisionMemory[];combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[]};
-export type Snapshot={mapPrefabs?:MapPrefab[];mapAssets?:MapAsset[];extensions?:InstalledExtension[];audioTracks?:AudioTrack[];audioPlayback?:AudioPlayback|null;illuminated?:Cell[];areaCells?:{id:string;name:string;color:MapArea["color"];cells:Cell[]}[];sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];templates:SheetTemplate[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[];preparations:PreparationDraft[]};
+export type Snapshot={requestableRules?:RequestableRule[];ruleRequests?:RuleRequest[];mapPrefabs?:MapPrefab[];mapAssets?:MapAsset[];extensions?:InstalledExtension[];audioTracks?:AudioTrack[];audioPlayback?:AudioPlayback|null;illuminated?:Cell[];areaCells?:{id:string;name:string;color:MapArea["color"];cells:Cell[]}[];sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];templates:SheetTemplate[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[];preparations:PreparationDraft[]};
 export type Receipt={ok:true;sequence:number;resourceId?:string};
 
 export const contentKinds=["spell","creature","item","class","species","background","feat","condition","rule"] as const;
