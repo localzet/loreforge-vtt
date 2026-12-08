@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: [v0.1.0-beta.1, v0.2.0-beta.2, v0.2.0-beta.3, v0.2.0-beta.4, v0.2.0-beta.5, v1.0.0-rc.1, v1.0.0-rc.2]
+        version: [v0.1.0-beta.1, v0.2.0-beta.2, v0.2.0-beta.3, v0.2.0-beta.4, v0.2.0-beta.5, v1.0.0-rc.1, v1.0.0-rc.2, v1.0.0-rc.3]
         backend: [sqlite, surreal]
     steps:
       - uses: actions/checkout@v4

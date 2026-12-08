@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.0.0-rc.4 — Character Studio and operational verification
+
+- Custom sheet sections, responsive half/full-width fields, keyboard reorder and live preview with independent sample values. Old templates remain full-width and assigned templates retain their existing protections.
+- Structured inventory and spell rows, Russian skill labels and accessible controls; preserve unsaved edits until a successful command receipt, detect stale revisions and confirm discard.
+- Read-only target-host asset projection checks, live session/Codex acceptance protocol and disposable 16-client soak launcher for SQLite and persistent SurrealKV, with resource sampling and cleanup assertions.
+- Browser, schema, archive and historical upgrade regressions, including the checksum-pinned published RC.3 with actual raster props, prefabs and custom character fields.
+
+This is a release candidate, not stable v1.0. The short CI soak does not establish 24-hour stability; independent review, actual target-host and Codex session acceptance, full localization and remaining product scope are still outstanding. Preserve backups and use verified release artifacts.
+
 ## v1.0.0-rc.3 — Map Studio asset workflow
 
 - GM-only raster asset library with provenance, checksummed JSON/ZIP packs, multi-file upload and curated CC0 source links (third-party binaries not bundled).

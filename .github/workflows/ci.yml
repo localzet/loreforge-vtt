@@ -275,7 +275,9 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
           REGISTRY_AVAILABLE: ${{ steps.registry.outputs.available }}
         run: |
-          cp CHANGELOG.md release-notes.md
+          # Include only the current release section; historical limitations may be obsolete.
+          awk -v version="$VERSION" '$1=="##" {if(found) exit; if($2==version) found=1} found {print} END {if(!found) exit 1}' CHANGELOG.md > release-notes.md
+          test -s release-notes.md
           printf '\n## Verified source\nCommit: %s\n\nDocker archive (linux/amd64), SHA-256:\n' "$GITHUB_SHA" >> release-notes.md
           cat SHA256SUMS >> release-notes.md
           printf '\nImage ID:\n' >> release-notes.md
