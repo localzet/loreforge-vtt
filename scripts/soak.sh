@@ -20,22 +20,38 @@ prefix="lf-soak-$(openssl rand -hex 12)"
 app="$prefix-app"; db="$prefix-db"; network="$prefix-net"; data="$prefix-data"; graphData="$prefix-graph"
 gm=$(openssl rand -hex 32); player=$(openssl rand -hex 32); display=$(openssl rand -hex 32); mcp=$(openssl rand -hex 32); pass=$(openssl rand -hex 32)
 sampler=""
+createdApp=0; createdDb=0; createdData=0; createdGraph=0; createdNetwork=0
+label="org.loreforge.disposable-soak=$prefix"
 cleanup(){
  if [[ -n "$sampler" ]]; then kill "$sampler" 2>/dev/null || true; wait "$sampler" 2>/dev/null || true; fi
- docker rm -f "$app" "$db" >/dev/null 2>&1 || true
- docker volume rm "$data" "$graphData" >/dev/null 2>&1 || true
- docker network rm "$network" >/dev/null 2>&1 || true
+ if ((createdApp)); then docker rm -f "$app" >/dev/null 2>&1 || true; fi
+ if ((createdDb)); then docker rm -f "$db" >/dev/null 2>&1 || true; fi
+ if ((createdData)); then docker volume rm "$data" >/dev/null 2>&1 || true; fi
+ if ((createdGraph)); then docker volume rm "$graphData" >/dev/null 2>&1 || true; fi
+ if ((createdNetwork)); then docker network rm "$network" >/dev/null 2>&1 || true; fi
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-docker network create "$network" >/dev/null
-docker volume create "$data" >/dev/null
+# Docker volume create can return a pre-existing volume. Refuse collisions
+# and verify the ownership label before mounting it.
+create_volume(){
+ local name="$1"
+ if docker volume inspect "$name" >/dev/null 2>&1; then echo "Disposable volume already exists" >&2; return 1; fi
+ docker volume create --label "$label" "$name" >/dev/null
+ [[ "$(docker volume inspect --format '{{index .Labels "org.loreforge.disposable-soak"}}' "$name")" == "$prefix" ]]
+}
+docker network create --label "$label" "$network" >/dev/null
+createdNetwork=1
+create_volume "$data"
+createdData=1
 graph=()
 if [[ "$backend" == surreal ]]; then
- docker volume create "$graphData" >/dev/null
+ create_volume "$graphData"
+ createdGraph=1
  docker run --rm --pull never --network none -v "$graphData:/data" alpine:3.22 sh -ec 'chown 65532:65532 /data && chmod 0700 /data'
- docker run -d --pull never --name "$db" --label traefik.enable=false --network "$network" --user 65532:65532 -v "$graphData:/data" -e SURREAL_USER=root -e "SURREAL_PASS=$pass" surrealdb/surrealdb:v3.3.5 start --bind 0.0.0.0:8000 surrealkv:/data/loreforge.db >/dev/null
+ docker run -d --pull never --name "$db" --label "$label" --label traefik.enable=false --network "$network" --user 65532:65532 -v "$graphData:/data" -e SURREAL_USER=root -e "SURREAL_PASS=$pass" surrealdb/surrealdb:v3.3.5 start --bind 0.0.0.0:8000 surrealkv:/data/loreforge.db >/dev/null
+ createdDb=1
  for i in $(seq 1 60); do docker exec "$db" /surreal is-ready --endpoint http://127.0.0.1:8000 >/dev/null 2>&1 && break; sleep 1; done
  docker exec "$db" /surreal is-ready --endpoint http://127.0.0.1:8000 >/dev/null
  graph=(-e STORE=surreal -e "SURREAL_URL=http://$db:8000" -e SURREAL_USER=root -e "SURREAL_PASS=$pass")
@@ -43,7 +59,8 @@ fi
 # A loopback-only random host port; allow Origin via the local actual endpoint.
 # The load client uses WebSocket without an Origin header; VTT_PUBLIC_URL still
 # remains a bare local origin, never the production domain.
-docker run -d --pull never --name "$app" --label traefik.enable=false --network "$network" -p 127.0.0.1::3000 -v "$data:/data" -e VTT_PUBLIC_URL=http://127.0.0.1 -e "GM_TOKEN=$gm" -e "PLAYER_TOKEN=$player" -e "DISPLAY_TOKEN=$display" -e "LOREFORGE_MCP_TOKEN=$mcp" "${graph[@]}" "$image" >/dev/null
+docker run -d --pull never --name "$app" --label "$label" --label traefik.enable=false --network "$network" -p 127.0.0.1::3000 -v "$data:/data" -e VTT_PUBLIC_URL=http://127.0.0.1 -e "GM_TOKEN=$gm" -e "PLAYER_TOKEN=$player" -e "DISPLAY_TOKEN=$display" -e "LOREFORGE_MCP_TOKEN=$mcp" "${graph[@]}" "$image" >/dev/null
+createdApp=1
 address=$(docker port "$app" 3000/tcp)
 [[ "$address" =~ ^127\.0\.0\.1:[0-9]+$ ]] || exit 1
 url="http://$address"
@@ -56,12 +73,14 @@ docker image inspect "$image" --format 'Image ID: {{.Id}}'
 (
  while :; do
   printf 'resource_sample_utc=%s\n' "$(date -u +%FT%TZ)"
-  docker stats --no-stream --format '{{json .}}' "${containers[@]}" || exit
+  docker stats --no-stream --format '{{json .}}' "${containers[@]}" || { echo "Resource sampling failed" >&2; exit 1; }
   sleep 60
  done
 ) &
 sampler=$!
 LOREFORGE_DISPOSABLE_LOAD_TEST=yes LOREFORGE_LOAD_SCALE=yes LOREFORGE_SOAK_SECONDS="$duration" LOREFORGE_SOAK_INTERVAL_SECONDS="$interval" LOREFORGE_LOAD_URL="$url" LOREFORGE_LOAD_GM_TOKEN="$gm" pnpm --filter @loreforge/server exec tsx test/load-smoke.ts
+# Detect a failed sampler rather than reporting a complete run without metrics.
+kill -0 "$sampler" 2>/dev/null || { echo "Resource sampler terminated" >&2; exit 1; }
 # Record approximate final storage size of disposable volumes only.
 docker run --rm --pull never --network none -v "$data:/data:ro" alpine:3.22 du -sk /data
 if [[ "$backend" == surreal ]]; then docker run --rm --pull never --network none -v "$graphData:/data:ro" alpine:3.22 du -sk /data; fi
