@@ -84,8 +84,9 @@ export function project(s:RoomState,p:Principal):Snapshot{
  const publicArt=terrainArt?{style:terrainArt.style,atlases:terrainArt.style==="textured"?terrainArt.atlases.filter(a=>knownTerrain.has(a.terrain)):[]}:undefined;
  const scene={...safeScene,...(publicArt?{terrainArt:publicArt}:{}),...(s.scene.fog?{backgroundId:undefined}:{})};
  const areaViews=areas.filter(a=>!a.hidden).map(({hidden,cells,...a})=>({...a,cells:s.scene.fog?cells.filter(c=>visibleKeys.has(key(c))):cells})).filter(a=>a.cells.length);
+ const activeAudio=new Set([s.audioPlayback?.assetId,s.audioChannels?.ambience?.assetId,s.audioChannels?.effects?.assetId]);
  const playback=s.audioPlayback?(({playlist:_playlist,...safe})=>safe)(s.audioPlayback):s.audioPlayback;
- return {...view,audioPlaylists:[],audioPlayback:playback,requestableRules:p.role==="player"?s.rules.filter(r=>r.playerRequestable&&characters.some(c=>c.ruleset===r.edition)).map(({id,revision,name,edition})=>({id,revision,name,edition})):[],ruleRequests:p.role==="player"?(s.ruleRequests??[]).filter(r=>r.by===p.id&&ownActors.has(r.actorId)):[],mapPrefabs:[],mapAssets:[],extensions:[],audioTracks:s.audioPlayback?(s.audioTracks??[]).filter(t=>t.assetId===s.audioPlayback?.assetId):[],scene,combat,scenes:[scene],explored,visible,illuminated:s.scene.fog?light.filter(c=>visibleKeys.has(key(c))):light,areaCells:areaViews,characters,tokens,tiles:projectedTiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>visibleKeys.has(key(l))):s.lights,objects:s.objects.filter(o=>!o.hidden&&(!s.scene.fog||Array.from({length:o.width*o.height},(_,i)=>({x:o.x+i%o.width,y:o.y+Math.floor(i/o.width)})).every(c=>exploredKeys.has(key(c))))),rolls:s.rolls.filter(r=>!r.private||r.by===p.id),macros:s.macros.filter(m=>p.role==="player"&&m.owner===p.id),rules:[],templates:s.templates.filter(t=>characters.some(c=>c.templateId===t.id)),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[],preparations:[]};
+ return {...view,audioPlaylists:[],audioPlayback:playback,requestableRules:p.role==="player"?s.rules.filter(r=>r.playerRequestable&&characters.some(c=>c.ruleset===r.edition)).map(({id,revision,name,edition})=>({id,revision,name,edition})):[],ruleRequests:p.role==="player"?(s.ruleRequests??[]).filter(r=>r.by===p.id&&ownActors.has(r.actorId)):[],mapPrefabs:[],mapAssets:[],extensions:[],audioTracks:(s.audioTracks??[]).filter(t=>activeAudio.has(t.assetId)),scene,combat,scenes:[scene],explored,visible,illuminated:s.scene.fog?light.filter(c=>visibleKeys.has(key(c))):light,areaCells:areaViews,characters,tokens,tiles:projectedTiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>visibleKeys.has(key(l))):s.lights,objects:s.objects.filter(o=>!o.hidden&&(!s.scene.fog||Array.from({length:o.width*o.height},(_,i)=>({x:o.x+i%o.width,y:o.y+Math.floor(i/o.width)})).every(c=>exploredKeys.has(key(c))))),rolls:s.rolls.filter(r=>!r.private||r.by===p.id),macros:s.macros.filter(m=>p.role==="player"&&m.owner===p.id),rules:[],templates:s.templates.filter(t=>characters.some(c=>c.templateId===t.id)),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[],preparations:[]};
 }
 /** A saved cost is charged only if its source participates in the active combat.
  * The explicitly selected token disambiguates multiple tokens linked to an actor. */
@@ -159,6 +160,7 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      if(c.type==="media.rename"){track.name=c.name;resourceId=track.assetId;break}
      // Stop the active generation in the same transaction as removing the track.
      if(s.audioPlayback?.assetId===c.assetId)s.audioPlayback=null;
+     for(const channel of ["ambience","effects"] as const)if(s.audioChannels?.[channel]?.assetId===c.assetId)delete s.audioChannels[channel];
      s.audioTracks=s.audioTracks!.filter(t=>t.assetId!==c.assetId);
      // Не оставляем ссылки на удалённые файлы. Изменённый плейлист
      // отсоединяется от текущего воспроизведения, но другой трек не останавливаем.
@@ -210,14 +212,16 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      if(!list||!assetId||!s.audioTracks?.some(t=>t.assetId===assetId))throw new DomainError(409,"Playlist boundary or changed");
      resourceId=randomUUID();s.audioPlayback={assetId,startedAt:Date.now(),positionMs:0,paused:false,loop:false,generation:resourceId,playlist:{id:list.id,revision:list.revision,index,...(ref.auto?{auto:true}:{})}};break;
     }
-    case "media.play":
+    case "media.play":{
      assertGM(p);if(!s.audioTracks?.some(t=>t.assetId===c.assetId))throw new DomainError(404,"Track unavailable");
-     resourceId=randomUUID();s.audioPlayback={assetId:c.assetId,startedAt:Date.now(),positionMs:0,paused:false,loop:c.loop,generation:resourceId};break;
+     resourceId=randomUUID();const started={assetId:c.assetId,startedAt:Date.now(),positionMs:0,paused:false,loop:c.loop,generation:resourceId};
+     if(c.channel)(s.audioChannels??={})[c.channel]=started;else s.audioPlayback=started;break;
+    }
     case "media.pause":
     case "media.resume":
     case "media.stop":{
-     assertGM(p);const playback=s.audioPlayback;if(!playback||playback.generation!==c.generation)throw new DomainError(409,"Playback changed");
-     if(c.type==="media.stop"){s.audioPlayback=null;break}
+     assertGM(p);const playback=c.channel?s.audioChannels?.[c.channel]:s.audioPlayback;if(!playback||playback.generation!==c.generation)throw new DomainError(409,"Playback changed");
+     if(c.type==="media.stop"){if(c.channel)delete s.audioChannels![c.channel];else s.audioPlayback=null;break}
      if(c.type==="media.pause"&&!playback.paused){playback.positionMs+=Math.max(0,Date.now()-playback.startedAt);playback.paused=true}
      if(c.type==="media.resume"&&playback.paused){playback.startedAt=Date.now();playback.paused=false}
      break;

@@ -181,6 +181,8 @@ export type AudioTrack=z.infer<typeof audioTrackInput>;
 export const audioPlaylistInput=z.object({name:z.string().trim().min(1).max(100),trackIds:z.array(id).min(1).max(32)}).strict().refine(p=>new Set(p.trackIds).size===p.trackIds.length,{message:"Duplicate playlist track"});
 export type AudioPlaylistInput=z.infer<typeof audioPlaylistInput>;
 export type AudioPlaylist=AudioPlaylistInput&{id:string;revision:number};
+export const audioLayerSchema=z.enum(["ambience","effects"]);
+export type AudioLayer=z.infer<typeof audioLayerSchema>;
 export type AudioPlayback={assetId:string;startedAt:number;positionMs:number;paused:boolean;loop:boolean;generation:string;playlist?:{id:string;revision:number;index:number;auto?:boolean}};
 export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("extension.install"),id,pack:extensionPackSchema}).strict(),
@@ -188,15 +190,15 @@ export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("media.add"),id,track:audioTrackInput}).strict(),
  z.object({type:z.literal("media.rename"),id,assetId:id,name:z.string().trim().min(1).max(120)}).strict(),
  z.object({type:z.literal("media.remove"),id,assetId:id}).strict(),
- z.object({type:z.literal("media.play"),id,assetId:id,loop:z.boolean()}).strict(),
+ z.object({type:z.literal("media.play"),id,assetId:id,loop:z.boolean(),channel:audioLayerSchema.optional()}).strict(),
  z.object({type:z.literal("media.playlist.save"),id,playlistId:id.optional(),revision:z.number().int().nonnegative().optional(),playlist:audioPlaylistInput}).strict(),
  z.object({type:z.literal("media.playlist.delete"),id,playlistId:id,revision:z.number().int().nonnegative()}).strict(),
  z.object({type:z.literal("media.playlist.start"),id,playlistId:id,revision:z.number().int().nonnegative(),index:z.number().int().min(0).max(31),auto:z.boolean().optional()}).strict(),
  z.object({type:z.literal("media.playlist.advance"),id,generation:id}).strict(),
  z.object({type:z.literal("media.playlist.step"),id,generation:id,direction:z.union([z.literal(-1),z.literal(1)])}).strict(),
- z.object({type:z.literal("media.pause"),id,generation:id}).strict(),
- z.object({type:z.literal("media.resume"),id,generation:id}).strict(),
- z.object({type:z.literal("media.stop"),id,generation:id}).strict(),
+ z.object({type:z.literal("media.pause"),id,generation:id,channel:audioLayerSchema.optional()}).strict(),
+ z.object({type:z.literal("media.resume"),id,generation:id,channel:audioLayerSchema.optional()}).strict(),
+ z.object({type:z.literal("media.stop"),id,generation:id,channel:audioLayerSchema.optional()}).strict(),
  z.object({type:z.literal("map.movementMode"),id,sceneId:id,mode:z.enum(["orthogonal","diagonal","diagonal-1.5"])}).strict(),
  z.object({type:z.literal("map.terrainArt"),id,sceneId:id,art:terrainArtSchema}).strict(),
  z.object({type:z.literal("map.lighting"),id,sceneId:id,lighting:z.enum(["ambient","dark"])}).strict(),
@@ -298,7 +300,7 @@ export type Combat={enforceMovement?:boolean;id:string;phase:"setup"|"active";ro
 // Internal compact exploration memory; never included in the public Snapshot type.
 export type VisionMemory={owner:string;bits:string};
 export type SceneData={individualExplored?:VisionMemory[];combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[]};
-export type Snapshot={requestableRules?:RequestableRule[];ruleRequests?:RuleRequest[];mapPrefabs?:MapPrefab[];mapAssets?:MapAsset[];extensions?:InstalledExtension[];audioTracks?:AudioTrack[];audioPlaylists?:AudioPlaylist[];audioPlayback?:AudioPlayback|null;illuminated?:Cell[];areaCells?:{id:string;name:string;color:MapArea["color"];cells:Cell[]}[];sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];templates:SheetTemplate[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[];preparations:PreparationDraft[]};
+export type Snapshot={requestableRules?:RequestableRule[];ruleRequests?:RuleRequest[];mapPrefabs?:MapPrefab[];mapAssets?:MapAsset[];extensions?:InstalledExtension[];audioTracks?:AudioTrack[];audioPlaylists?:AudioPlaylist[];audioPlayback?:AudioPlayback|null;audioChannels?:Partial<Record<AudioLayer,Omit<AudioPlayback,"playlist">>>;illuminated?:Cell[];areaCells?:{id:string;name:string;color:MapArea["color"];cells:Cell[]}[];sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];templates:SheetTemplate[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[];preparations:PreparationDraft[]};
 export type Receipt={ok:true;sequence:number;resourceId?:string};
 
 export const contentKinds=["spell","creature","item","class","species","background","feat","condition","rule"] as const;
