@@ -98,7 +98,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: tabletop-design-review
-          path: apps/web/test-results/**/design-*.png
+          path: |
+            apps/web/test-results/**/design-*.png
+            apps/web/test-results/**/trace.zip
+            apps/web/test-results/**/test-failed-*.png
+            apps/web/test-results/**/error-context.md
           if-no-files-found: warn
           retention-days: 14
       - name: Cold backup and recovery

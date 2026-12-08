@@ -12,3 +12,5 @@ Independent code review and threat testing, complete CSP script/style/worker pol
 
 ## Account recovery increment
 Optional high-entropy recovery codes require a current account session plus password to rotate. Only SHA-256 digests persist. Password recovery uses a bounded KDF and transactional recheck/consume, revokes all recovery codes and parent/child sessions, and does not issue a login automatically. Rate-limited routes return generic invalid-credential errors. Ordinary password change and operator reset revoke the code set. Raw campaign credentials remain independent; revoke separately if compromised. Restored backups may resurrect old credential digests. Independent review, MFA and recovery abuse testing remain outstanding.
+
+Static UI GET/HEAD requests use a separate bounded 600/minute IP budget; authenticated map-prop GET requests use 300/minute per campaign principal. Other API limits and authorization remain unchanged. The static route classification is based on the matched route, not a URL supplied by the caller. Proxy-level rate limiting and real deployment validation remain separate.
