@@ -22,7 +22,11 @@ test("player requests are private and GM approves the chosen target",async({page
   await playerPanel.getByLabel("Действие").selectOption(ruleId);
   await playerPanel.getByLabel("Цель и намерение").fill(note);
   await playerPanel.getByRole("button",{name:"Запросить действие",exact:true}).click();
-  await expect(playerPanel.getByText(note,{exact:true})).toBeVisible();
+  const pending=playerPanel.locator("article").filter({hasText:note});
+  await expect(pending).toHaveCount(1);
+  await expect(pending.getByText(note,{exact:true})).toBeVisible();
+  const queued=(await session(playerToken)).ruleRequests.find((r:{note:string})=>r.note===note);
+  expect(queued).toBeDefined();
   expect((await session(otherToken)).ruleRequests.some((r:{note:string})=>r.note===note)).toBe(false);
   expect((await session(playerToken)).rules).toEqual([]);
   expect((await session(playerToken)).requestableRules.find((r:{id:string})=>r.id===ruleId)).toEqual({id:ruleId,revision:0,name:unique,edition:"dnd5e-2024"});
@@ -33,7 +37,10 @@ test("player requests are private and GM approves the chosen target",async({page
   await review.getByRole("checkbox",{name:unique+" target",exact:true}).check();
   gm!.once("dialog",d=>d.accept());await review.getByRole("button",{name:"Утвердить запрос",exact:true}).click();
   console.log("Rule requests E2E: approval submitted");
-  await expect(review).toHaveCount(0);await expect(playerPanel.getByText(note,{exact:true})).toHaveCount(0);
+  await expect(review).toHaveCount(0);
+  await expect.poll(async()=> (await session(playerToken)).ruleRequests.some((r:{id:string})=>r.id===queued.id)).toBe(false);
+  await expect(pending).toHaveCount(0);
+  await expect(playerPanel.getByRole("button",{name:"Запросить действие",exact:true})).toBeEnabled();
   await expect.poll(async()=> (await session(gmToken)).characters.find((a:{id:string})=>a.id===targetId).hp).toBeLessThan(10);
   console.log("Rule requests E2E: authoritative damage verified");
  }finally{await playerContext.close()}
