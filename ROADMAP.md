@@ -191,3 +191,6 @@ Two independent browsers join the same room; player moves only owned token; both
 - [ ] Publish RC.3 through the verified release workflow, including fourteen upgrade jobs (new RC.2 archive), exact image scan, and target host acceptance. Stable gates remain open.
 
 - [ ] Verify short repeated soak loop in scale CI; run 24-hour disposable soak on target hardware and inspect resource growth. Operator evidence remains required.
+
+### Character Studio layout increment
+- [ ] Verify CI: optional custom-field section and half/full width, keyboard reorder, shared responsive preview/assigned rendering, unchanged value semantics and archive preservation. Full system-agnostic built-in sheet layout and rules automation remain open.
