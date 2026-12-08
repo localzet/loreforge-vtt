@@ -4,6 +4,7 @@ import {randomUUID,createHash} from "node:crypto";
 import {MAX_MAP_ASSET_BYTES} from "@loreforge/contracts";
 import type {MapAssetPack} from "@loreforge/contracts";
 import {DomainError} from "./domain.js";
+import {propImageInfo} from "./prop-image.js";
 export const MAX_AUDIO_BYTES=16*1024*1024;
 export const MAX_IMAGE_BYTES=5*1024*1024;
 const MAX_TOTAL=128*1024*1024;
@@ -28,7 +29,7 @@ export function audioType(bytes:Buffer):"audio/mpeg"|"audio/ogg"|"audio/wav"|nul
 }
 export function mapAssetBytes(entry:MapAssetPack["assets"][number]){
  const b=Buffer.from(entry.base64,"base64");
- if(b.toString("base64")!==entry.base64||b.length!==entry.asset.bytes||b.length>MAX_MAP_ASSET_BYTES||imageType(b)!==entry.asset.mime||createHash("sha256").update(b).digest("hex")!==entry.sha256)throw new DomainError(400,"Invalid map asset or checksum");
+ if(b.toString("base64")!==entry.base64||b.length!==entry.asset.bytes||b.length>MAX_MAP_ASSET_BYTES||propImageInfo(b)?.mime!==entry.asset.mime||createHash("sha256").update(b).digest("hex")!==entry.sha256)throw new DomainError(400,"Invalid map asset or checksum");
  return b;
 }
 export class AssetStore{
@@ -45,12 +46,12 @@ export class AssetStore{
  private propPath(id:string){if(!isId(id))throw new DomainError(404,"Map asset not found");return join(this.root,id+".prop")}
  putProp(bytes:Buffer,mime:string){
   if(bytes.length>MAX_MAP_ASSET_BYTES)throw new DomainError(413,"Map asset exceeds 512 KiB");
-  if(imageType(bytes)!==mime)throw new DomainError(400,"Invalid map asset image");
+  if(propImageInfo(bytes)?.mime!==mime)throw new DomainError(400,"Invalid or oversized static map asset image");
   const files=readdirSync(this.root).filter(n=>n.endsWith(".prop"));
   if(files.length>=256||files.reduce((sum,n)=>sum+statSync(join(this.root,n)).size,0)+bytes.length>64*1024*1024)throw new DomainError(409,"Map asset storage quota reached");
   const id=randomUUID();writeFileSync(this.propPath(id),bytes,{flag:"wx",mode:0o600});return id;
  }
- getProp(id:string){try{const bytes=readFileSync(this.propPath(id)),mime=imageType(bytes);if(!mime||bytes.length>MAX_MAP_ASSET_BYTES)throw Error("Invalid image");return {bytes,mime}}catch{throw new DomainError(404,"Map asset not found")}}
+ getProp(id:string){try{const bytes=readFileSync(this.propPath(id)),mime=propImageInfo(bytes)?.mime;if(!mime||bytes.length>MAX_MAP_ASSET_BYTES)throw Error("Invalid image");return {bytes,mime}}catch{throw new DomainError(404,"Map asset not found")}}
  private audioPath(id:string){if(!isId(id))throw new DomainError(404,"Audio not found");return join(this.root,id+".audio")}
  putAudio(bytes:Buffer,mime:string){
   if(bytes.length>MAX_AUDIO_BYTES)throw new DomainError(413,"Audio exceeds 16 MiB");

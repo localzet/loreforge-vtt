@@ -22,8 +22,8 @@ async function check(source:Storage,target:Storage,assets:AssetStore,targetAsset
  assets.putTiles(asset,5,5,Array.from({length:25},(_,i)=>({x:i%5,y:Math.floor(i/5),jpeg:jpeg.toString("base64")})));
  await cmd({type:"map.background",sceneId:scene,backgroundId:asset});
  await cmd({type:"map.background.tiles",sceneId:scene,backgroundId:asset});
- const prop=assets.putProp(jpeg,"image/jpeg");
- await cmd({type:"mapAsset.register",assets:[{assetId:prop,name:"Altar",author:"Test author",license:"CC0-1.0",category:"Furniture",tags:[],width:1,height:1,mime:"image/jpeg",bytes:jpeg.length}]});
+ const propPng=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf5sAAAAASUVORK5CYII=","base64"),prop=assets.putProp(propPng,"image/png");
+ await cmd({type:"mapAsset.register",assets:[{assetId:prop,name:"Altar",author:"Test author",license:"CC0-1.0",category:"Furniture",tags:[],width:1,height:1,mime:"image/png",bytes:propPng.length}]});
  await cmd({type:"object.create",sceneId:scene,object:{name:"Altar",kind:"table",x:2,y:2,width:1,height:1,hidden:true,assetId:prop,layer:"overlay",rotation:90}});
  await assert.rejects(()=>exportCampaign(source,assets,p,"Denied"),/GM only/);
  const archive=await exportCampaign(source,assets,gm,"Campaign");assert.equal(archive.scenes.length,2);
@@ -35,7 +35,7 @@ async function check(source:Storage,target:Storage,assets:AssetStore,targetAsset
  const g=await target.snapshot(gm),v=await target.snapshot(p);
  assert.equal(g.entities.length,2);assert.equal(v.entities.length,1);assert.equal(v.relations.length,0);assert.equal((await target.neighbors(gm,a)).relations.length,1);
  assert.equal(g.scenes.length,2);assert.equal(g.objects[0]!.name,"Altar");assert.equal(v.objects.length,0);
- assert.equal(g.mapAssets?.length,1);assert.equal(v.mapAssets?.length,0);assert.notEqual(g.objects[0]!.assetId,prop);assert.equal(g.objects[0]!.assetId,g.mapAssets![0]!.assetId);assert.equal(g.objects[0]!.rotation,90);assert.equal(g.objects[0]!.layer,"overlay");assert.deepEqual(targetAssets.getProp(g.objects[0]!.assetId!).bytes,jpeg);
+ assert.equal(g.mapAssets?.length,1);assert.equal(v.mapAssets?.length,0);assert.notEqual(g.objects[0]!.assetId,prop);assert.equal(g.objects[0]!.assetId,g.mapAssets![0]!.assetId);assert.equal(g.objects[0]!.rotation,90);assert.equal(g.objects[0]!.layer,"overlay");assert.deepEqual(targetAssets.getProp(g.objects[0]!.assetId!).bytes,propPng);
  assert.equal(g.scene.visionMode,"individual");assert.equal(v.scene.visionMode,"individual");
  assert.equal(g.scene.movementMode,"diagonal-1.5");assert.equal(v.scene.movementMode,"diagonal-1.5");
  assert.equal(g.scene.fog,true);assert.equal(v.scene.backgroundId,undefined);assert.notEqual(g.scene.backgroundId,asset);
