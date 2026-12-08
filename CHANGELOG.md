@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.0.0-rc.3 — Map Studio asset workflow
+
+- GM-only raster asset library with provenance, checksummed JSON/ZIP packs, multi-file upload and curated CC0 source links (third-party binaries not bundled).
+- Click/drag stamps, editable decorative layers, selection, atomic group transformations, deterministic scatter and reusable campaign prefabs.
+- Optional textured terrain with 16 cardinal-neighbor atlas variants, projected visibility, undo/redo and portable archive remapping.
+- Static raster header and dimension checks, bounded incremental asset loading and filesystem batch preflight/cleanup before metadata publication.
+- Browser, unit, storage and historical upgrade regressions; add checksum-pinned published RC.2 upgrade coverage on SQLite and SurrealDB.
+
+The published RC.2 tag is unchanged. RC.3 remains a release candidate; native Dungeondraft packs, diagonal/Wang tiles, independent review, production soak, actual remote-player/Codex acceptance and remaining stable gates are not claimed complete.
+
 ## v1.0.0-rc.2 — tabletop and login usability repair
 
 - Default to the tabletop workspace instead of a wall of editor panels.
