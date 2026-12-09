@@ -1,0 +1,64 @@
+{
+  "author": "Kenney",
+  "license": "CC0-1.0",
+  "source": "https://github.com/shorepine/kenney/tree/3694c6879e487c108f55677be7dd2ca75b07cc3b",
+  "conversion": "Static mesh rest pose; projected orthographic sprites from original color atlas. Animation not included.",
+  "models": [
+    {
+      "key": "chest",
+      "source": "3d/mini-dungeon/chest.glb",
+      "blob": "bedf67bf3d1b43aa48305ae6c2a6497ec2bb28ad",
+      "vertices": 378,
+      "triangles": 232
+    },
+    {
+      "key": "barrel",
+      "source": "3d/mini-dungeon/barrel.glb",
+      "blob": "5c481cebea07f49425c6a1b4fe31574c5c975812",
+      "vertices": 248,
+      "triangles": 148
+    },
+    {
+      "key": "column",
+      "source": "3d/mini-dungeon/column.glb",
+      "blob": "26e26402b954a27d5a61bebdfa46ff6722ff7cc8",
+      "vertices": 112,
+      "triangles": 64
+    },
+    {
+      "key": "stairs",
+      "source": "3d/mini-dungeon/stairs.glb",
+      "blob": "f127f98c4c9eddb3d5614a24f554d8771ce3e39f",
+      "vertices": 198,
+      "triangles": 124
+    },
+    {
+      "key": "rocks",
+      "source": "3d/mini-dungeon/rocks.glb",
+      "blob": "dd306f659512b863a572797a3434be756a58de10",
+      "vertices": 324,
+      "triangles": 190
+    },
+    {
+      "key": "gate",
+      "source": "3d/mini-dungeon/gate.glb",
+      "blob": "bb33e0b1c342844271a123a8708ef1cf29d0c55f",
+      "vertices": 132,
+      "triangles": 76
+    },
+    {
+      "key": "trap",
+      "source": "3d/mini-dungeon/trap.glb",
+      "blob": "19b0bf5bc077b5f5216df7456bdafa6e9c505e06",
+      "vertices": 272,
+      "triangles": 168
+    },
+    {
+      "key": "wood-support",
+      "source": "3d/mini-dungeon/wood-support.glb",
+      "blob": "d61360939373fa9b830e5060d344c86d183091bf",
+      "vertices": 96,
+      "triangles": 48
+    }
+  ]
+}

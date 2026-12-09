@@ -96,7 +96,9 @@ export type MapAsset=z.infer<typeof mapAssetInput>;
 export const mapAssetEntrySchema=z.object({asset:mapAssetInput,base64:z.string().min(4).max(Math.ceil(MAX_MAP_ASSET_BYTES/3)*4),sha256:z.string().regex(/^[0-9a-f]{64}$/)}).strict();
 export const mapAssetPackSchema=z.object({format:z.literal("loreforge-map-assets"),version:z.literal(1),assets:z.array(mapAssetEntrySchema).min(1).max(32)}).strict();
 export type MapAssetPack=z.infer<typeof mapAssetPackSchema>;
-export const mapObjectInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),width:z.number().int().min(1).max(20),height:z.number().int().min(1).max(20),kind:z.enum(["table","chair","crate","tree","rock","stairs","marker"]),hidden:z.boolean(),layer:z.enum(["ground","prop","overlay"]).optional(),order:z.number().int().min(-100).max(100).optional(),opacity:z.number().finite().min(0.1).max(1).optional(),assetId:id.optional(),rotation:z.union([z.literal(0),z.literal(90),z.literal(180),z.literal(270)]).optional(),flipX:z.boolean().optional(),flipY:z.boolean().optional()}).strict();
+export const builtinModelKeys=["chest","barrel","column","stairs","rocks","gate","trap","wood-support"] as const;
+export type BuiltinModelKey=typeof builtinModelKeys[number];
+export const mapObjectInput=z.object({modelKey:z.enum(builtinModelKeys).optional(),name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),width:z.number().int().min(1).max(20),height:z.number().int().min(1).max(20),kind:z.enum(["table","chair","crate","tree","rock","stairs","marker"]),hidden:z.boolean(),layer:z.enum(["ground","prop","overlay"]).optional(),order:z.number().int().min(-100).max(100).optional(),opacity:z.number().finite().min(0.1).max(1).optional(),assetId:id.optional(),rotation:z.union([z.literal(0),z.literal(90),z.literal(180),z.literal(270)]).optional(),flipX:z.boolean().optional(),flipY:z.boolean().optional()}).strict();
 export type MapObject=z.infer<typeof mapObjectInput>&{id:string};
 export const mapPrefabSchema=z.object({id,name:z.string().trim().min(1).max(80),objects:z.array(mapObjectInput).min(1).max(32)}).strict().superRefine((p,ctx)=>{
  if(Math.min(...p.objects.map(o=>o.x))!==0||Math.min(...p.objects.map(o=>o.y))!==0||p.objects.some(o=>o.x+o.width>60||o.y+o.height>60))ctx.addIssue({code:"custom",message:"Prefab must have normalized bounds"});
@@ -215,6 +217,7 @@ export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("rule.request.approve"),id,requestId:id,targets:z.array(z.object({actorId:id,revision:z.number().int().nonnegative(),mode:rollMode}).strict()).min(1).max(20),combatCost:combatCostRefSchema.optional()}).strict(),
  z.object({type:z.literal("rule.request.cancel"),id,requestId:id}).strict(),
  z.object({type:z.literal("scene.import"),id,map:mapFileSchema}).strict(),
+ z.object({type:z.literal("scene.importStack"),id,sceneId:id,maps:z.array(mapFileSchema).min(2).max(6),activeIndex:z.number().int().min(0).max(5)}).strict(),
  z.object({type:z.literal("mapAsset.register"),id,assets:z.array(mapAssetInput).min(1).max(32)}).strict(),
  z.object({type:z.literal("prefab.capture"),id,sceneId:id,name:z.string().trim().min(1).max(80),objectIds:z.array(id).min(1).max(32)}).strict(),
  z.object({type:z.literal("prefab.delete"),id,prefabId:id}).strict(),
