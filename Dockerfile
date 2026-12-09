@@ -42,18 +42,27 @@ RUN node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:
 # Preserve ownership of existing /data volumes (UID 1000), including fresh ones.
 RUN mkdir /runtime-data && chown 1000:1000 /runtime-data
 
-# Distroless retains package metadata for scanning, but omits the package
-# manager, shell, login/mount utilities and other unnecessary OS packages.
-FROM gcr.io/distroless/nodejs22-debian13:nonroot AS runtime
+# Shell-less Node runtime. Refresh glibc from Debian security updates before
+# removing the package manager and shells; keep dpkg status for image scanners.
+FROM node:22-trixie-slim AS runtime
 WORKDIR /app
-ENV NODE_ENV=production PORT=3000 DB_PATH=/data/loreforge.sqlite WEB_ROOT=/app/apps/web/dist HOME=/data PATH=/nodejs/bin:/usr/local/bin:/usr/bin:/bin
+ENV NODE_ENV=production PORT=3000 DB_PATH=/data/loreforge.sqlite WEB_ROOT=/app/apps/web/dist HOME=/data PATH=/usr/local/bin:/usr/bin:/bin
 COPY --from=runtime-files --chown=1000:1000 /runtime-data /data
 COPY --from=runtime-files --chown=1000:1000 /app /app
+RUN set -eu; \
+ node --input-type=module -e 'await import("./apps/server/dist/app.js"); const {DatabaseSync}=await import("node:sqlite"); new DatabaseSync(":memory:").close(); console.log(process.version)'; \
+ apt-get update; \
+ apt-get install -y --no-install-recommends --only-upgrade libc6 libc-bin; \
+ for package in libc6 libc-bin; do version="$(dpkg-query -W -f='${Version}' "$package")"; dpkg --compare-versions "$version" ge "2.41-12+deb13u6"; done; \
+ apt-get clean; \
+ rm -rf /var/lib/apt/lists/* /var/cache/apt/* /usr/lib/apt /usr/lib/dpkg; \
+ rm -f /usr/bin/apt* /usr/bin/dpkg* /bin/sh /bin/dash /bin/bash /usr/bin/sh /usr/bin/dash /usr/bin/bash; \
+ rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/docker-entrypoint.sh; \
+ rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack; \
+ test ! -e /bin/sh && test ! -e /usr/bin/apt-get && test ! -e /usr/bin/dpkg
 USER 1000:1000
-RUN ["/nodejs/bin/node","--input-type=module","-e","await import('./apps/server/dist/app.js'); const {DatabaseSync}=await import('node:sqlite'); new DatabaseSync(':memory:').close(); console.log(process.version)"]
 EXPOSE 3000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s CMD ["/nodejs/bin/node","-e","fetch('http://127.0.0.1:3000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s CMD ["/usr/local/bin/node","-e","fetch('http://127.0.0.1:3000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
 WORKDIR /app/apps/server
-# Retain compatibility with docker run --entrypoint node and docker exec node.
 ENTRYPOINT []
-CMD ["/nodejs/bin/node","dist/main.js"]
+CMD ["/usr/local/bin/node","dist/main.js"]
