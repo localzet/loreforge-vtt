@@ -71,7 +71,7 @@ export default function SceneStack({snapshot,access,send}:{snapshot:Snapshot;acc
     }
     for(const a of level.walls){const dx=a.bx-a.ax,dz=a.by-a.ay;const wall=box(a.door?"door":"wall",(a.ax+a.bx)/2-w/2,wallHeight/2,(a.ay+a.by)/2-h/2,Math.max(.15,Math.hypot(dx,dz)),wallHeight,.18,a.door?wood:materials.wall,root);wall.rotation.y=-Math.atan2(dz,dx)+(a.door&&a.open?Math.PI/2:0)}
     const prop=(o:MapObject)=>{
-     const node=new TransformNode(o.name,scene);node.parent=root;node.position.set(o.x+o.width/2-w/2,0,o.y+o.height/2-h/2);node.rotation.y=(o.rotation??0)*Math.PI/180;node.metadata={objectId:o.id,sceneId:level.scene.id};objectNodes.set(o.id,node);
+     const node=new TransformNode(o.name,scene);node.parent=root;node.position.set(o.x+o.width/2-w/2,o.layer==="ground"?.012:o.layer==="overlay"?.04:0,o.y+o.height/2-h/2);node.rotation.y=(o.rotation??0)*Math.PI/180;node.metadata={objectId:o.id,sceneId:level.scene.id};objectNodes.set(o.id,node);
      const b=(name:string,x:number,y:number,z:number,dx:number,dy:number,dz:number,m:StandardMaterial)=>box(name,x,y,z,dx,dy,dz,m,node);
      const c=(name:string,x:number,y:number,z:number,diameter:number,depth:number,m:StandardMaterial)=>cylinder(name,x,y,z,diameter,depth,m,node);
      const dx=o.width*.86,dz=o.height*.86;

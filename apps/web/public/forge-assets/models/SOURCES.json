@@ -59,6 +59,111 @@
       "blob": "d61360939373fa9b830e5060d344c86d183091bf",
       "vertices": 96,
       "triangles": 48
+    },
+    {
+      "key": "banner",
+      "source": "3d/mini-dungeon/banner.glb",
+      "blob": "864c358ff4151448894f89ef410c9d96300f8a73",
+      "vertices": 270,
+      "triangles": 162
+    },
+    {
+      "key": "coin",
+      "source": "3d/mini-dungeon/coin.glb",
+      "blob": "d48ee990839ab1bac28ac5b967b5f0447bcf06ce",
+      "vertices": 392,
+      "triangles": 252
+    },
+    {
+      "key": "dirt",
+      "source": "3d/mini-dungeon/dirt.glb",
+      "blob": "b5d3dbbb8fef26e49004fa4962cd5976029ce04f",
+      "vertices": 24,
+      "triangles": 12
+    },
+    {
+      "key": "floor-detail",
+      "source": "3d/mini-dungeon/floor-detail.glb",
+      "blob": "e2b65470685acda4f34cba6e1e16ffbe402cfa3a",
+      "vertices": 204,
+      "triangles": 102
+    },
+    {
+      "key": "floor",
+      "source": "3d/mini-dungeon/floor.glb",
+      "blob": "89be28db7c7cff462d41ea4884c8128a14b899f1",
+      "vertices": 4,
+      "triangles": 2
+    },
+    {
+      "key": "shield-rectangle",
+      "source": "3d/mini-dungeon/shield-rectangle.glb",
+      "blob": "345706340361bbbefa48c57b8f1a115c922265f8",
+      "vertices": 228,
+      "triangles": 134
+    },
+    {
+      "key": "shield-round",
+      "source": "3d/mini-dungeon/shield-round.glb",
+      "blob": "86b5f6ea325aed51b7a1a57a72f3293446369439",
+      "vertices": 264,
+      "triangles": 160
+    },
+    {
+      "key": "stones",
+      "source": "3d/mini-dungeon/stones.glb",
+      "blob": "dae83b1f1f7afc27b57fe78db33437368deb2715",
+      "vertices": 438,
+      "triangles": 248
+    },
+    {
+      "key": "wall-half",
+      "source": "3d/mini-dungeon/wall-half.glb",
+      "blob": "242a69861c3fb8ddb3a519f2f6f8878d9aa72075",
+      "vertices": 276,
+      "triangles": 150
+    },
+    {
+      "key": "wall-narrow",
+      "source": "3d/mini-dungeon/wall-narrow.glb",
+      "blob": "264082bd7dbdd97a524d6d9276163319c3721c79",
+      "vertices": 420,
+      "triangles": 234
+    },
+    {
+      "key": "wall-opening",
+      "source": "3d/mini-dungeon/wall-opening.glb",
+      "blob": "063ebf49e898042fda7bb69313de9c4c46baf50e",
+      "vertices": 340,
+      "triangles": 200
+    },
+    {
+      "key": "wall",
+      "source": "3d/mini-dungeon/wall.glb",
+      "blob": "711a7471d35269b965313e0965965c819031bff0",
+      "vertices": 320,
+      "triangles": 186
+    },
+    {
+      "key": "weapon-spear",
+      "source": "3d/mini-dungeon/weapon-spear.glb",
+      "blob": "e51692ae9aba1f9e0d2d329bacfcda126efe903f",
+      "vertices": 108,
+      "triangles": 58
+    },
+    {
+      "key": "weapon-sword",
+      "source": "3d/mini-dungeon/weapon-sword.glb",
+      "blob": "9e01ce4b44d8e82dc6ebc926cbede2a67cc65c6e",
+      "vertices": 150,
+      "triangles": 80
+    },
+    {
+      "key": "wood-structure",
+      "source": "3d/mini-dungeon/wood-structure.glb",
+      "blob": "37e23c9f7005c0a4f607aac61e5a8669ec0eb98e",
+      "vertices": 288,
+      "triangles": 144
     }
   ]
 }

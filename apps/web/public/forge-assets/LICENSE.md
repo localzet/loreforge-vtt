@@ -2,7 +2,7 @@
 
 Original art: Kenney (https://kenney.nl), Mini Dungeon and Retro Textures Fantasy. https://kenney.nl/assets/mini-dungeon and https://kenney.nl/assets/retro-textures-fantasy. CC0: https://creativecommons.org/publicdomain/zero/1.0/.
 
-Source mirror: https://github.com/shorepine/kenney/tree/3694c6879e487c108f55677be7dd2ca75b07cc3b. Original PNG files transferred as binary. No third-party code or remote runtime dependencies.
+Source mirror: https://github.com/shorepine/kenney/tree/3694c6879e487c108f55677be7dd2ca75b07cc3b. Original PNG files are transferred as binary; static Mini Dungeon GLB meshes are converted into bounded vertex arrays and orthographic SVG sprites. Source blob hashes, vertex counts and triangle counts are recorded in models/SOURCES.json. No third-party code or remote runtime dependencies.
 
 ```json
 [
