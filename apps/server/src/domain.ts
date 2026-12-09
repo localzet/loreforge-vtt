@@ -78,11 +78,12 @@ export function project(s:RoomState,p:Principal):Snapshot{
  const tokens=s.tokens.filter(t=>!t.hidden&&(!s.scene.fog||visibleKeys.has(key(t)))).map(t=>{const {actorId,...safe}=t;return actorId&&ownActors.has(actorId)?{...safe,actorId}:safe});
  const tokenIds=new Set(tokens.map(t=>t.id));
  const combat=s.combat?{...s.combat,turnTokenId:s.combat.turnTokenId&&tokenIds.has(s.combat.turnTokenId)?s.combat.turnTokenId:null,combatants:s.combat.combatants.filter(a=>tokenIds.has(a.tokenId)).map(a=>{if(p.role==="player"&&s.tokens.some(t=>t.id===a.tokenId&&t.owner===p.id))return a;const {movementBase:_base,movementRemaining:_remaining,economy:_economy,economyRevision:_revision,...safe}=a;return safe})}:null;
- const {areas:_secretAreas,terrainArt,...safeScene}=s.scene;
+ const {areas:_secretAreas,terrainArt,terrainMaterials,...safeScene}=s.scene;
  const projectedTiles=s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles;
  const knownTerrain=new Set(projectedTiles.map(t=>t.terrain));
  const publicArt=terrainArt?{style:terrainArt.style,atlases:terrainArt.style==="textured"?terrainArt.atlases.filter(a=>knownTerrain.has(a.terrain)):[]}:undefined;
- const scene={...safeScene,...(publicArt?{terrainArt:publicArt}:{}),...(s.scene.fog?{backgroundId:undefined}:{})};
+ const publicMaterials=terrainMaterials?Object.fromEntries(Object.entries(terrainMaterials).filter(([kind])=>projectedTiles.some(t=>t.terrain===kind))):undefined;
+ const scene={...safeScene,terrainMaterials:publicMaterials,...(publicArt?{terrainArt:publicArt}:{}),...(s.scene.fog?{backgroundId:undefined}:{})};
  const areaViews=areas.filter(a=>!a.hidden).map(({hidden,cells,...a})=>({...a,cells:s.scene.fog?cells.filter(c=>visibleKeys.has(key(c))):cells})).filter(a=>a.cells.length);
  const activeAudio=new Set([s.audioPlayback?.assetId,s.audioChannels?.ambience?.assetId,s.audioChannels?.effects?.assetId]);
  const playback=s.audioPlayback?(({playlist:_playlist,...safe})=>safe)(s.audioPlayback):s.audioPlayback;

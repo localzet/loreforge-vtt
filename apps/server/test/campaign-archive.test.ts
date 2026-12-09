@@ -26,6 +26,12 @@ async function check(source:Storage,target:Storage,assets:AssetStore,targetAsset
  await cmd({type:"mapAsset.register",assets:[{assetId:prop,name:"Altar",author:"Test author",license:"CC0-1.0",category:"Furniture",tags:[],width:1,height:1,mime:"image/png",bytes:propPng.length}]});
  await cmd({type:"object.create",sceneId:scene,object:{name:"Altar",kind:"table",x:2,y:2,width:1,height:1,hidden:true,assetId:prop,layer:"overlay",rotation:90}});
  await assert.rejects(()=>exportCampaign(source,assets,p,"Denied"),/GM only/);
+ const material={color:"#aabbcc",roughness:.3,metallic:.6,emissive:"#ff5500",emission:.5};
+ const atmosphere={weather:"embers",fogDensity:.02,fogColor:"#334455",ambient:.4,exposure:1.2,sunColor:"#ffcc99",sunIntensity:.6,glow:.7,particleRate:120,wind:.5};
+ const appearance={color:"#66ccff",intensity:2,flicker:.15,height:1.4};
+ const object=(await source.snapshot(gm)).objects[0]!;
+ await cmd({type:"object.material",sceneId:scene,objectId:object.id,material});await cmd({type:"map.material",sceneId:scene,terrain:"stone",material});await cmd({type:"map.atmosphere",sceneId:scene,atmosphere});
+ const light=(await cmd({type:"light.create",sceneId:scene,light:{x:1,y:1,radius:3}})).resourceId!;await cmd({type:"light.appearance",sceneId:scene,lightId:light,appearance});
  const archive=await exportCampaign(source,assets,gm,"Campaign");assert.equal(archive.scenes.length,2);
  const exported=archive.scenes.find(s=>s.id===scene)!;
  assert.equal(exported.map.visionMode,"individual");assert.equal(exported.map.movementMode,"diagonal-1.5");
@@ -36,6 +42,7 @@ async function check(source:Storage,target:Storage,assets:AssetStore,targetAsset
  assert.equal(g.entities.length,2);assert.equal(v.entities.length,1);assert.equal(v.relations.length,0);assert.equal((await target.neighbors(gm,a)).relations.length,1);
  assert.equal(g.scenes.length,2);assert.equal(g.objects[0]!.name,"Altar");assert.equal(v.objects.length,0);
  assert.equal(g.mapAssets?.length,1);assert.equal(v.mapAssets?.length,0);assert.notEqual(g.objects[0]!.assetId,prop);assert.equal(g.objects[0]!.assetId,g.mapAssets![0]!.assetId);assert.equal(g.objects[0]!.rotation,90);assert.equal(g.objects[0]!.layer,"overlay");assert.deepEqual(targetAssets.getProp(g.objects[0]!.assetId!).bytes,propPng);
+ assert.deepEqual(g.scene.atmosphere,atmosphere);assert.deepEqual(g.scene.terrainMaterials?.stone,material);assert.deepEqual(g.objects[0]?.material,material);assert.deepEqual(g.lights[0]?.appearance,appearance);
  assert.equal(g.scene.visionMode,"individual");assert.equal(v.scene.visionMode,"individual");
  assert.equal(g.scene.movementMode,"diagonal-1.5");assert.equal(v.scene.movementMode,"diagonal-1.5");
  assert.equal(g.scene.fog,true);assert.equal(v.scene.backgroundId,undefined);assert.notEqual(g.scene.backgroundId,asset);
