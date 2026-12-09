@@ -15,7 +15,7 @@ export async function prepareRaster(file:File,atlas=false,terrain="stone"):Promi
    const factor=Math.min(1,size/Math.max(bitmap.width,bitmap.height));
    canvas.width=atlas?size:Math.max(1,Math.round(bitmap.width*factor));canvas.height=atlas?size:Math.max(1,Math.round(bitmap.height*factor));
    if(atlas){
-    const cell=size/4,fade=cell*.22,base=terrainBase[terrain]??terrainBase.stone;
+    const cell=size/4,fade=cell*.22,base=terrainBase[terrain]??"#81766a";
     const rgb=[parseInt(base.slice(1,3),16),parseInt(base.slice(3,5),16),parseInt(base.slice(5,7),16)],opaque=`rgba(${rgb[0]},${rgb[1]},${rgb[2]},1)`,clear=`rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`;
     for(let i=0;i<16;i++){const x=i%4*cell,y=Math.floor(i/4)*cell;ctx.fillStyle=base;ctx.fillRect(x,y,cell,cell);ctx.drawImage(bitmap,x,y,cell,cell);
      const fadeEdge=(side:"top"|"right"|"bottom"|"left")=>{let gradient:CanvasGradient;if(side==="top"){gradient=ctx.createLinearGradient(0,y,0,y+fade);gradient.addColorStop(0,opaque);gradient.addColorStop(1,clear);ctx.fillStyle=gradient;ctx.fillRect(x,y,cell,fade)}else if(side==="right"){gradient=ctx.createLinearGradient(x+cell,y,x+cell-fade,y);gradient.addColorStop(0,opaque);gradient.addColorStop(1,clear);ctx.fillStyle=gradient;ctx.fillRect(x+cell-fade,y,fade,cell)}else if(side==="bottom"){gradient=ctx.createLinearGradient(0,y+cell,0,y+cell-fade);gradient.addColorStop(0,opaque);gradient.addColorStop(1,clear);ctx.fillStyle=gradient;ctx.fillRect(x,y+cell-fade,cell,fade)}else{gradient=ctx.createLinearGradient(x,y,x+fade,y);gradient.addColorStop(0,opaque);gradient.addColorStop(1,clear);ctx.fillStyle=gradient;ctx.fillRect(x,y,fade,cell)}};

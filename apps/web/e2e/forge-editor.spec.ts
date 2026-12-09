@@ -26,8 +26,8 @@ test("Forge Studio: 2D editor, multi-level viewport and 3D gizmos",{timeout:9000
  await page.getByLabel("Показать этаж "+archivedName).check();
  await expect(page.locator(".stack-level-row")).toHaveCount(2);
  await page.getByLabel("Редактировать объекты в 3D").check();
- await page.getByRole("button",{name:"Current prop",exact:true}).click();
- await expect(page.getByRole("button",{name:"Перемещение",exact:true})).toBeVisible();
+ await page.locator(".stack-object-row").filter({hasText:"Current prop"}).click();
+ await expect(page.locator(".stack-gizmo-tools button").filter({hasText:"Перемещение"})).toBeVisible();
  await expect(page.locator(".stack-properties")).toContainText("Current prop");
  await page.screenshot({path:info.outputPath("forge-editor-3d.png")});
 });
