@@ -5,6 +5,7 @@ test("two browsers: login, permission-filtered tokens, move, dice",async({browse
  const g=await browser.newContext(),p=await browser.newContext();const gm=await g.newPage(),player=await p.newPage();
  try{
   for(const [page,token] of [[gm,gmToken],[player,playerToken]] as const){await page.goto("/");await page.getByLabel("Токен доступа").fill(token);await page.getByRole("button",{name:"Войти",exact:true}).click();await expect(page.locator("header")).toContainText("Онлайн")}
+  await gm.locator(".token-creation summary").click();await expect(gm.getByLabel("Имя токена")).toBeVisible();
   await gm.getByLabel("Имя токена").fill("E2E hero");await gm.getByRole("button",{name:"Добавить токен"}).click();
   await expect(player.getByRole("button",{name:"E2E hero",exact:true})).toBeVisible();
   await gm.getByLabel("Имя токена").fill("E2E secret");await gm.locator(".tabletop").getByLabel("Владелец",{exact:true}).selectOption("gm");await gm.locator(".tabletop").getByLabel("Скрытый",{exact:true}).check();await gm.getByRole("button",{name:"Добавить токен"}).click();
@@ -64,7 +65,7 @@ test("raster object library: upload, stamp, fog-filtered rendering",{timeout:900
   await gm.getByRole("textbox",{name:"Название набора"}).fill("E2E saved rug");
   await gm.getByRole("button",{name:"Сохранить группу как набор"}).click();
   await gm.getByText(/Мои наборы \/ Saved prefabs/).click();
-  await expect(gm.getByRole("button",{name:/E2E saved rug/})).toBeVisible();
+  await expect(gm.getByRole("button",{name:"E2E saved rug · 1",exact:true})).toBeVisible();
   await gm.getByRole("button",{name:"Скрыть от игроков",exact:true}).click();
   await expect(player.locator(".map-decoration .map-object-image")).toHaveCount(0);
   await expect(player.locator(".terrain-art use")).toHaveCount(1);

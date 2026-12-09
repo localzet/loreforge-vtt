@@ -48,7 +48,7 @@ jobs:
         run: bash scripts/prepare-release-srd.sh
       - name: Build release-equivalent candidate
         run: |
-          docker build --build-arg INCLUDE_SRD=2 --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" -t loreforge-audit .
+          docker build --pull --build-arg INCLUDE_SRD=2 --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" -t loreforge-audit .
           docker image inspect loreforge-audit --format 'Candidate image ID: {{.Id}}'
       - name: Scan application OS and libraries
         run: trivy image --timeout 10m --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --image-src docker loreforge-audit
