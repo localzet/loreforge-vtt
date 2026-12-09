@@ -343,6 +343,8 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      assertGM(p);if(s.combat)throw new DomainError(409,"End combat before importing a level stack");if(s.archives.length+c.maps.length>30)throw new DomainError(409,"Scene limit");if(c.activeIndex>=c.maps.length)throw new DomainError(400,"Invalid active floor");
      for(const m of c.maps)assertObjectAssets(s,[...m.objects,...(m.terrainArt?.atlases??[])]);
      const levels=c.maps.map(m=>{const level=fresh({id:randomUUID(),name:m.name,width:m.width,height:m.height,cellFeet:m.cellFeet,movementMode:m.movementMode,fog:true,visionRadius:m.visionRadius,visionMode:m.visionMode,lighting:m.lighting,terrainArt:m.terrainArt,areas:m.areas?.map(a=>({...a,id:randomUUID()}))});level.tiles=m.tiles;level.walls=m.walls.map(w=>({...w,id:randomUUID()}));level.lights=m.lights.map(l=>({...l,id:randomUUID()}));level.objects=m.objects.map(o=>({...o,id:randomUUID()}));return level});
+     const links=(c.links??[]).map(l=>{const endpoint=(e:typeof l.from)=>{const level=levels[e.floor];if(!level||!inBounds(level.scene,e)||level.tiles.some(t=>t.x===e.x&&t.y===e.y&&t.terrain==="wall"))throw new DomainError(400,"Invalid stack portal endpoint");return {sceneId:level.scene.id,x:e.x,y:e.y}};if(l.from.floor===l.to.floor)throw new DomainError(400,"Invalid stack portal");return {id:randomUUID(),name:l.name,from:endpoint(l.from),to:endpoint(l.to)}});
+     if((s.floorLinks?.length??0)+links.length>128)throw new DomainError(409,"Portal limit");s.floorLinks=[...(s.floorLinks??[]),...links];
      const target=levels[c.activeIndex]!;s.archives.push(...levels.filter(l=>l!==target));activate(s,target);resourceId=target.scene.id;break;
     }
     case "scene.import":{
@@ -556,7 +558,7 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      const destination=source===link.from?link.to:link.from,target=s.archives.find(a=>a.scene.id===destination.sceneId);if(!target||target.combat)throw new DomainError(409,"Destination unavailable or in combat");
      if(!inBounds(s.scene,source)||blocked(s,source)||!inBounds(target.scene,destination)||target.tiles.some(t=>t.x===destination.x&&t.y===destination.y&&t.terrain==="wall"))throw new DomainError(409,"Portal obstructed");
      const ids=new Set(c.tokens.map(t=>t.id));if(ids.size!==c.tokens.length||target.tokens.length+ids.size>100||target.tokens.some(t=>ids.has(t.id)))throw new DomainError(409,"Invalid transfer");
-     const moving=c.tokens.map(ref=>{const t=s.tokens.find(t=>t.id===ref.id);if(!t||t.revision!==ref.revision||Math.max(Math.abs(t.x-source.x),Math.abs(t.y-source.y))>1)throw new DomainError(409,"Token must be adjacent to portal and current");return t});
+     const moving=c.tokens.map(ref=>{const t=s.tokens.find(t=>t.id===ref.id);if(!t||t.revision!==ref.revision||Math.max(Math.abs(t.x-source.x),Math.abs(t.y-source.y))>1||movementCost(s.scene,t,source,s.tiles,s.walls,undefined)===null)throw new DomainError(409,"Token must be adjacent to portal and current");return t});
      // Allocate distinct reachable cells around the landing point, checking the same walls as normal movement.
      const occupied=new Set(target.tokens.map(key)),cells:Cell[]=[];
      for(let radius=0;radius<=3;radius++)for(let y=destination.y-radius;y<=destination.y+radius;y++)for(let x=destination.x-radius;x<=destination.x+radius;x++){

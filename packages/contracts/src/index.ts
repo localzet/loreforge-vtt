@@ -220,7 +220,7 @@ export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("rule.request.approve"),id,requestId:id,targets:z.array(z.object({actorId:id,revision:z.number().int().nonnegative(),mode:rollMode}).strict()).min(1).max(20),combatCost:combatCostRefSchema.optional()}).strict(),
  z.object({type:z.literal("rule.request.cancel"),id,requestId:id}).strict(),
  z.object({type:z.literal("scene.import"),id,map:mapFileSchema}).strict(),
- z.object({type:z.literal("scene.importStack"),id,sceneId:id,maps:z.array(mapFileSchema).min(2).max(6),activeIndex:z.number().int().min(0).max(5)}).strict(),
+ z.object({type:z.literal("scene.importStack"),id,sceneId:id,maps:z.array(mapFileSchema).min(2).max(6),activeIndex:z.number().int().min(0).max(5),links:z.array(z.object({name:z.string().trim().min(1).max(80),from:z.object({floor:z.number().int().min(0).max(5),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59)}).strict(),to:z.object({floor:z.number().int().min(0).max(5),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59)}).strict()}).strict()).max(24).optional()}).strict(),
  z.object({type:z.literal("mapAsset.register"),id,assets:z.array(mapAssetInput).min(1).max(32)}).strict(),
  z.object({type:z.literal("prefab.capture"),id,sceneId:id,name:z.string().trim().min(1).max(80),objectIds:z.array(id).min(1).max(32)}).strict(),
  z.object({type:z.literal("prefab.delete"),id,prefabId:id}).strict(),
