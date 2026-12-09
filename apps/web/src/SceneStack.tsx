@@ -18,10 +18,15 @@ const colors={stone:"#81766a",grass:"#455b3b",water:"#226272",difficult:"#7a5938
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 export default function SceneStack({snapshot,access,send}:{snapshot:Snapshot;access:string;send:(c:Intent,onResult?:(receipt:Receipt|null)=>void)=>void}){
  const canvas=useRef<HTMLCanvasElement>(null),view=useRef<{alpha:number;beta:number;radius:number;target:Vector3}|null>(null),sendRef=useRef(send);sendRef.current=send;
- const [ids,setIds]=useState<string[]>(()=>relatedForgeLevels(snapshot.scene,snapshot.scenes)),[remote,setRemote]=useState<Level[]>([]),[active,setActive]=useState(snapshot.scene.id);
+ const [ids,setIds]=useState<string[]>(()=>relatedForgeLevels(snapshot.scene,snapshot.scenes,snapshot.floorLinks??[])),[remote,setRemote]=useState<Level[]>([]),[active,setActive]=useState(snapshot.scene.id);
  const [gap,setGap]=useState(5),[ghost,setGhost]=useState(.27),[isolate,setIsolate]=useState(false),[lights,setLights]=useState(true),[wallHeight,setWallHeight]=useState(1.7),[weatherOverride,setWeatherOverride]=useState<ForgeAtmosphere["weather"]|null>(null),[brightnessOverride,setBrightnessOverride]=useState<number|null>(null),[refresh,setRefresh]=useState(0),[error,setError]=useState(""),[renderError,setRenderError]=useState("");
  const [edit3d,setEdit3d]=useState(false),[gizmoMode,setGizmoMode]=useState<GizmoMode>("position"),[selectedObjectId,setSelectedObjectId]=useState<string|null>(null);
- useEffect(()=>{setIds(relatedForgeLevels(snapshot.scene,snapshot.scenes));setActive(snapshot.scene.id);setSelectedObjectId(null);setWeatherOverride(null);setBrightnessOverride(null)},[snapshot.scene.id]);
+ const sceneKey=snapshot.scenes.map(s=>s.id+":"+s.name).join("|");
+ const linkedIds=[...new Set((snapshot.floorLinks??[]).filter(l=>l.from.sceneId===snapshot.scene.id||l.to.sceneId===snapshot.scene.id).map(l=>l.from.sceneId===snapshot.scene.id?l.to.sceneId:l.from.sceneId).filter(id=>id!==snapshot.scene.id&&snapshot.scenes.some(s=>s.id===id)))];
+ const linkedKey=linkedIds.join("|");
+ useEffect(()=>{setIds(relatedForgeLevels(snapshot.scene,snapshot.scenes,snapshot.floorLinks??[]));},[snapshot.scene.id,sceneKey]);
+ useEffect(()=>{if(!linkedKey)return;const additions=linkedKey.split("|");setIds(current=>[...new Set([...current,...additions])].slice(0,6));},[linkedKey]);
+ useEffect(()=>{setActive(snapshot.scene.id);setSelectedObjectId(null);setWeatherOverride(null);setBrightnessOverride(null)},[snapshot.scene.id]);
  const selected=ids.filter(id=>snapshot.scenes.some(s=>s.id===id));const key=selected.filter(id=>id!==snapshot.scene.id).join(",");
  useEffect(()=>{setRemote([]);setError("");if(!key)return;const ctrl=new AbortController();void fetch("/api/v1/map-levels?ids="+encodeURIComponent(key),{headers:{Authorization:"Bearer "+access},signal:ctrl.signal,cache:"no-store"}).then(async r=>{if(!r.ok)throw Error("Не удалось загрузить уровни");const data=await r.json() as Level[];if(!ctrl.signal.aborted)setRemote(data)}).catch(e=>{if(!ctrl.signal.aborted)setError(String(e.message??e))});return()=>ctrl.abort()},[key,access,refresh]);
  const levels=selected.flatMap(id=>{const l=id===snapshot.scene.id?snapshot:remote.find(s=>s.scene.id===id);return l?[l]:[]});
