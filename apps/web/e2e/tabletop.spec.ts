@@ -29,9 +29,10 @@ test("named players, private chat and fog-authorized map image",{timeout:90000},
   return response;
  };
  const session=async(token:string)=>(await (await request.get("/api/v1/session",{headers:headers(token)})).json()).snapshot;
+ const previousSceneId=(await session(gmToken)).scene.id;
  try{
   const created=await cmd({type:"scene.create",name:"Fog test",width:5,height:5});expect(created.ok()).toBeTruthy();
-  const sceneId=(await session(gmToken)).scene.id;
+  const sceneId=(await created.json()).resourceId;
   expect((await cmd({type:"fog.configure",sceneId,enabled:true,visionRadius:1})).ok()).toBeTruthy();
   for(const [page,token] of [[gm!,gmToken],[alice!,aliceToken],[bob!,bobToken]] as const){
    await page.goto("/");await page.getByLabel("Токен доступа").fill(token);await page.getByRole("button",{name:"Войти",exact:true}).click();
@@ -66,7 +67,7 @@ test("named players, private chat and fog-authorized map image",{timeout:90000},
   await expect(gm!.getByRole("log")).toContainText("Private test message");
   await expect(alice!.getByRole("log")).toContainText("Private test message");
   await expect(bob!.getByRole("log")).not.toContainText("Private test message");
- }finally{await Promise.all(contexts.map(c=>c.close()))}
+ }finally{try{await cmd({type:"scene.activate",sceneId:previousSceneId})}finally{await Promise.all(contexts.map(c=>c.close()))}}
 });
 
 
