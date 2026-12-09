@@ -7,6 +7,7 @@ on:
       - 'Dockerfile'
       - 'scripts/prepare-release-srd.sh'
       - 'scripts/validate-release-srd.mjs'
+      - 'scripts/patch-distroless-glibc.mjs'
       - 'compose*.yaml'
       - '.github/workflows/container-audit.yml'
   push:
