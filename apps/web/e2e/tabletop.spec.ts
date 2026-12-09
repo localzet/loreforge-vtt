@@ -99,7 +99,7 @@ test("raster object library: upload, stamp, fog-filtered rendering",{timeout:900
   await expect(gm.locator(".map-decoration image")).toHaveCount(1,{timeout:15000});
   await expect(player.locator(".map-decoration image")).toHaveCount(0);
   expect((await request.get("/api/v1/map-assets/"+assetId,{headers:headers(playerToken)})).status()).toBe(404);
-  expect((await cmd({type:"fog.reveal",sceneId,cells:[{x:1,y:1}]})).ok()).toBeTruthy();
+  const reveal=await cmd({type:"fog.reveal",sceneId,cells:[{x:1,y:1}]});expect(reveal.ok(),`fog.reveal HTTP ${reveal.status()}: ${await reveal.text()}`).toBeTruthy();
   await expect(player.locator(".map-decoration image")).toHaveCount(1,{timeout:15000});
   expect((await request.get("/api/v1/map-assets/"+assetId,{headers:headers(playerToken)})).ok()).toBeTruthy();
   await gm.getByRole("button",{name:"Завершить расстановку"}).click();
