@@ -86,7 +86,7 @@ export function project(s:RoomState,p:Principal):Snapshot{
  const areaViews=areas.filter(a=>!a.hidden).map(({hidden,cells,...a})=>({...a,cells:s.scene.fog?cells.filter(c=>visibleKeys.has(key(c))):cells})).filter(a=>a.cells.length);
  const activeAudio=new Set([s.audioPlayback?.assetId,s.audioChannels?.ambience?.assetId,s.audioChannels?.effects?.assetId]);
  const playback=s.audioPlayback?(({playlist:_playlist,...safe})=>safe)(s.audioPlayback):s.audioPlayback;
- return {...view,audioPlaylists:[],audioPlayback:playback,requestableRules:p.role==="player"?s.rules.filter(r=>r.playerRequestable&&characters.some(c=>c.ruleset===r.edition)).map(({id,revision,name,edition})=>({id,revision,name,edition})):[],ruleRequests:p.role==="player"?(s.ruleRequests??[]).filter(r=>r.by===p.id&&ownActors.has(r.actorId)):[],mapPrefabs:[],mapAssets:[],extensions:[],audioTracks:(s.audioTracks??[]).filter(t=>activeAudio.has(t.assetId)),scene,combat,scenes:[scene],explored,visible,illuminated:s.scene.fog?light.filter(c=>visibleKeys.has(key(c))):light,areaCells:areaViews,characters,tokens,tiles:projectedTiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>visibleKeys.has(key(l))):s.lights,objects:s.objects.filter(o=>!o.hidden&&(!s.scene.fog||Array.from({length:o.width*o.height},(_,i)=>({x:o.x+i%o.width,y:o.y+Math.floor(i/o.width)})).every(c=>exploredKeys.has(key(c))))),rolls:s.rolls.filter(r=>!r.private||r.by===p.id),macros:s.macros.filter(m=>p.role==="player"&&m.owner===p.id),rules:[],templates:s.templates.filter(t=>characters.some(c=>c.templateId===t.id)),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[],preparations:[]};
+ return {...view,floorLinks:[],audioPlaylists:[],audioPlayback:playback,requestableRules:p.role==="player"?s.rules.filter(r=>r.playerRequestable&&characters.some(c=>c.ruleset===r.edition)).map(({id,revision,name,edition})=>({id,revision,name,edition})):[],ruleRequests:p.role==="player"?(s.ruleRequests??[]).filter(r=>r.by===p.id&&ownActors.has(r.actorId)):[],mapPrefabs:[],mapAssets:[],extensions:[],audioTracks:(s.audioTracks??[]).filter(t=>activeAudio.has(t.assetId)),scene,combat,scenes:[scene],explored,visible,illuminated:s.scene.fog?light.filter(c=>visibleKeys.has(key(c))):light,areaCells:areaViews,characters,tokens,tiles:projectedTiles,walls:s.scene.fog?s.walls.filter(w=>knownWall(w,exploredKeys)):s.walls,lights:s.scene.fog?s.lights.filter(l=>visibleKeys.has(key(l))):s.lights,objects:s.objects.filter(o=>!o.hidden&&(!s.scene.fog||Array.from({length:o.width*o.height},(_,i)=>({x:o.x+i%o.width,y:o.y+Math.floor(i/o.width)})).every(c=>exploredKeys.has(key(c))))),rolls:s.rolls.filter(r=>!r.private||r.by===p.id),macros:s.macros.filter(m=>p.role==="player"&&m.owner===p.id),rules:[],templates:s.templates.filter(t=>characters.some(c=>c.templateId===t.id)),chat:s.chat.filter(m=>!m.private||m.by===p.id),entities,relations:s.relations.filter(r=>r.visibility==="public"&&knownEntities.has(r.from)&&knownEntities.has(r.to)),drafts:[],bundles:[],preparations:[]};
 }
 /** A saved cost is charged only if its source participates in the active combat.
  * The explicitly selected token disambiguates multiple tokens linked to an actor. */
@@ -343,6 +343,8 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      assertGM(p);if(s.combat)throw new DomainError(409,"End combat before importing a level stack");if(s.archives.length+c.maps.length>30)throw new DomainError(409,"Scene limit");if(c.activeIndex>=c.maps.length)throw new DomainError(400,"Invalid active floor");
      for(const m of c.maps)assertObjectAssets(s,[...m.objects,...(m.terrainArt?.atlases??[])]);
      const levels=c.maps.map(m=>{const level=fresh({id:randomUUID(),name:m.name,width:m.width,height:m.height,cellFeet:m.cellFeet,movementMode:m.movementMode,fog:true,visionRadius:m.visionRadius,visionMode:m.visionMode,lighting:m.lighting,terrainArt:m.terrainArt,areas:m.areas?.map(a=>({...a,id:randomUUID()}))});level.tiles=m.tiles;level.walls=m.walls.map(w=>({...w,id:randomUUID()}));level.lights=m.lights.map(l=>({...l,id:randomUUID()}));level.objects=m.objects.map(o=>({...o,id:randomUUID()}));return level});
+     const links=(c.links??[]).map(l=>{const endpoint=(e:typeof l.from)=>{const level=levels[e.floor];if(!level||!inBounds(level.scene,e)||level.tiles.some(t=>t.x===e.x&&t.y===e.y&&t.terrain==="wall"))throw new DomainError(400,"Invalid stack portal endpoint");return {sceneId:level.scene.id,x:e.x,y:e.y}};if(l.from.floor===l.to.floor)throw new DomainError(400,"Invalid stack portal");return {id:randomUUID(),name:l.name,from:endpoint(l.from),to:endpoint(l.to)}});
+     if((s.floorLinks?.length??0)+links.length>128)throw new DomainError(409,"Portal limit");s.floorLinks=[...(s.floorLinks??[]),...links];
      const target=levels[c.activeIndex]!;s.archives.push(...levels.filter(l=>l!==target));activate(s,target);resourceId=target.scene.id;break;
     }
     case "scene.import":{
@@ -537,6 +539,34 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
     case "scene.create":{
      assertGM(p);if(s.archives.length>=30)throw new DomainError(409,"Scene limit");
      resourceId=randomUUID();activate(s,fresh({id:resourceId,name:c.name,width:c.width,height:c.height,fog:false,visionRadius:8}));break;
+    }
+    case "floorLink.create":{
+     assertGM(p);const link=c.link;if(link.from.sceneId!==s.scene.id||link.from.sceneId===link.to.sceneId)throw new DomainError(400,"Invalid floor endpoints");
+     const target=s.archives.find(a=>a.scene.id===link.to.sceneId);if(!target)throw new DomainError(404,"Scene not found");
+     const valid=(level:SceneData,cell:Cell)=>inBounds(level.scene,cell)&&!level.tiles.some(t=>t.x===cell.x&&t.y===cell.y&&t.terrain==="wall");
+     if(!valid(current(s),link.from)||!valid(target,link.to))throw new DomainError(400,"Invalid portal cell");
+     const links=s.floorLinks??(s.floorLinks=[]);if(links.length>=128)throw new DomainError(409,"Portal limit");
+     resourceId=randomUUID();links.push({...link,id:resourceId});break;
+    }
+    case "floorLink.delete":{
+     assertGM(p);if(!s.floorLinks?.some(l=>l.id===c.linkId&&(l.from.sceneId===s.scene.id||l.to.sceneId===s.scene.id)))throw new DomainError(404,"Portal unavailable");s.floorLinks=s.floorLinks.filter(l=>l.id!==c.linkId);break;
+    }
+    case "floorLink.travel":{
+     assertGM(p);if(s.combat)throw new DomainError(409,"End combat before changing floors");
+     const link=s.floorLinks?.find(l=>l.id===c.linkId);if(!link)throw new DomainError(404,"Portal unavailable");
+     const source=link.from.sceneId===s.scene.id?link.from:link.to.sceneId===s.scene.id?link.to:null;if(!source)throw new DomainError(409,"Portal not on active floor");
+     const destination=source===link.from?link.to:link.from,target=s.archives.find(a=>a.scene.id===destination.sceneId);if(!target||target.combat)throw new DomainError(409,"Destination unavailable or in combat");
+     if(!inBounds(s.scene,source)||blocked(s,source)||!inBounds(target.scene,destination)||target.tiles.some(t=>t.x===destination.x&&t.y===destination.y&&t.terrain==="wall"))throw new DomainError(409,"Portal obstructed");
+     const ids=new Set(c.tokens.map(t=>t.id));if(ids.size!==c.tokens.length||target.tokens.length+ids.size>100||target.tokens.some(t=>ids.has(t.id)))throw new DomainError(409,"Invalid transfer");
+     const moving=c.tokens.map(ref=>{const t=s.tokens.find(t=>t.id===ref.id);if(!t||t.revision!==ref.revision||Math.max(Math.abs(t.x-source.x),Math.abs(t.y-source.y))>1||movementCost(s.scene,t,source,s.tiles,s.walls,undefined)===null)throw new DomainError(409,"Token must be adjacent to portal and current");return t});
+     // Allocate distinct reachable cells around the landing point, checking the same walls as normal movement.
+     const occupied=new Set(target.tokens.map(key)),cells:Cell[]=[];
+     for(let radius=0;radius<=3;radius++)for(let y=destination.y-radius;y<=destination.y+radius;y++)for(let x=destination.x-radius;x<=destination.x+radius;x++){
+      const cell={x,y};if(Math.max(Math.abs(x-destination.x),Math.abs(y-destination.y))!==radius||!inBounds(target.scene,cell)||occupied.has(key(cell))||target.tiles.some(t=>t.x===x&&t.y===y&&t.terrain==="wall"))continue;
+      if(radius&&movementCost(target.scene,destination,cell,target.tiles,target.walls,undefined)===null)continue;cells.push(cell);
+     }
+     if(cells.length<moving.length)throw new DomainError(409,"Not enough landing cells");
+     s.tokens=s.tokens.filter(t=>!ids.has(t.id));target.tokens.push(...moving.map((t,i)=>({...t,...cells[i]!,revision:t.revision+1})));activate(s,target);resourceId=target.scene.id;break;
     }
     case "scene.activate":{
      assertGM(p);if(c.sceneId===s.scene.id)break;

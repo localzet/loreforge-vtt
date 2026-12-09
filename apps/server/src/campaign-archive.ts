@@ -1,6 +1,6 @@
 import {z} from "zod";
 import {createHash,randomUUID} from "node:crypto";
-import {id,mapFileSchema,tokenInput,sheetInput,entityInput,relationInput,ruleInput,ownerSchema,parseDiceFormula,sheetTemplateInput,audioTrackInput,audioPlaylistInput,installedExtensionSchema,mapAssetEntrySchema,mapPrefabSchema} from "@loreforge/contracts";
+import {id,floorLinkSchema,mapFileSchema,tokenInput,sheetInput,entityInput,relationInput,ruleInput,ownerSchema,parseDiceFormula,sheetTemplateInput,audioTrackInput,audioPlaylistInput,installedExtensionSchema,mapAssetEntrySchema,mapPrefabSchema} from "@loreforge/contracts";
 import type {SceneData,Principal} from "@loreforge/contracts";
 import {DomainError,empty,validateSheetTemplate} from "./domain.js";
 import type {RoomState,Storage} from "./domain.js";
@@ -18,7 +18,7 @@ const audioArchive=z.object({track:audioTrackInput,base64:z.string().min(4).max(
 const scene=z.object({id,map:mapFileSchema,tokens:z.array(z.object({id,revision,token:tokenInput}).strict()).max(100),background:z.object({id,tiles:z.boolean()}).strict().optional()}).strict();
 export const campaignArchiveSchema=z.object({
  format:z.literal("loreforge-campaign"),version:z.literal(1),name:z.string().min(1).max(120),createdAt:z.string().datetime(),
- activeScene:id,scenes:z.array(scene).min(1).max(31),
+ activeScene:id,scenes:z.array(scene).min(1).max(31),floorLinks:z.array(floorLinkSchema).max(128).default([]),
  characters:z.array(z.object({id,revision,sheet:sheetInput}).strict()).max(500),
  entities:z.array(z.object({id,revision,entity:entityInput}).strict()).max(5000),
  relations:z.array(z.object({id,relation:relationInput}).strict()).max(10000),
@@ -50,6 +50,7 @@ export function validateArchive(raw:unknown){
  unique(a.relations,"relation");unique(a.rules,"rule");unique(a.macros,"macro");
  if(new Set(a.extensions.map(e=>e.manifest.key)).size!==a.extensions.length)throw new DomainError(400,"Duplicate extension");
  if(!scenes.has(a.activeScene))throw new DomainError(400,"Active scene missing");
+ unique(a.floorLinks,"portal");for(const l of a.floorLinks){if(l.from.sceneId===l.to.sceneId)throw new DomainError(400,"Invalid portal");for(const e of [l.from,l.to]){const m=scenes.get(e.sceneId)?.map;if(!m||e.x>=m.width||e.y>=m.height)throw new DomainError(400,"Invalid portal endpoint")}}
  for(const r of a.relations)if(!nodes.has(r.relation.from)||!nodes.has(r.relation.to))throw new DomainError(400,"Missing relation endpoint");
  for(const r of a.rules)validateRule(r.rule);
  unique(a.templates,"template");const templates=a.templates.map(t=>({...t.template,id:t.id,revision:t.revision}));for(const c of a.characters)validateSheetTemplate(c.sheet,templates);
@@ -123,7 +124,7 @@ export async function exportCampaign(store:Storage,assets:AssetStore|null,p:Prin
  }
  const mapAssets:CampaignArchive["mapAssets"]=[];
  for(const asset of s.mapAssets??[]){if(!assets)throw new DomainError(409,"Map asset storage unavailable");const f=assets.getProp(asset.assetId);assetBytes+=f.bytes.length;if(assetBytes>30*1024*1024)throw new DomainError(413,"Archive assets exceed portable limit; use cold backup");mapAssets.push({asset,base64:f.bytes.toString("base64"),sha256:sha(f.bytes)})}
- return validateArchive({format:"loreforge-campaign",version:1,name,createdAt:new Date().toISOString(),activeScene:s.scene.id,scenes,characters:s.characters.map(({id,revision,timedConditions:_timed,...sheet})=>({id,revision,sheet})),entities:s.entities.map(({id,revision,...entity})=>({id,revision,entity})),relations:s.relations.map(({id,...relation})=>({id,relation})),rules:s.rules.map(({id,revision,...rule})=>({id,revision,rule})),templates:s.templates.map(({id,revision,...template})=>({id,revision,template})),macros:s.macros,images:[...images.values()],mapAssets,mapPrefabs:s.mapPrefabs??[],audio,audioPlaylists:(s.audioPlaylists??[]).map(({id,revision,...playlist})=>({id,revision,playlist})),extensions:s.extensions??[]});
+ return validateArchive({format:"loreforge-campaign",version:1,name,createdAt:new Date().toISOString(),activeScene:s.scene.id,scenes,floorLinks:s.floorLinks??[],characters:s.characters.map(({id,revision,timedConditions:_timed,...sheet})=>({id,revision,sheet})),entities:s.entities.map(({id,revision,...entity})=>({id,revision,entity})),relations:s.relations.map(({id,...relation})=>({id,relation})),rules:s.rules.map(({id,revision,...rule})=>({id,revision,rule})),templates:s.templates.map(({id,revision,...template})=>({id,revision,template})),macros:s.macros,images:[...images.values()],mapAssets,mapPrefabs:s.mapPrefabs??[],audio,audioPlaylists:(s.audioPlaylists??[]).map(({id,revision,...playlist})=>({id,revision,playlist})),extensions:s.extensions??[]});
 }
 export async function importCampaign(store:Storage,assets:AssetStore|null,p:Principal,raw:unknown){
  assertGM(p);
@@ -150,7 +151,7 @@ export async function importCampaign(store:Storage,assets:AssetStore|null,p:Prin
   return {scene:{id:s.id,name:m.name,width:m.width,height:m.height,visionRadius:m.visionRadius,movementMode:m.movementMode,visionMode:m.visionMode,lighting:m.lighting,terrainArt:m.terrainArt?{...m.terrainArt,atlases:m.terrainArt.atlases.map(a=>({...a,assetId:propIds.get(a.assetId)!}))}:undefined,areas:m.areas?.map(a=>({...a,id:randomUUID()})),cellFeet:m.cellFeet,fog:true,...(backgroundId?{backgroundId,...(s.background?.tiles?{backgroundTilesId:backgroundId}:{})}:{})},tokens:s.tokens.map(t=>({...t.token,id:t.id,revision:t.revision})),tiles:m.tiles,walls:m.walls.map(w=>({...w,id:randomUUID()})),lights:m.lights.map(l=>({...l,id:randomUUID()})),objects:m.objects.map(o=>({...o,...(o.assetId?{assetId:propIds.get(o.assetId)!}:{}),id:randomUUID()})),explored:[],individualExplored:[],combat:null};
  });
  const current=scenes.find(s=>s.scene.id===a.activeScene)!;
- const state:RoomState={...empty(),...current,archives:scenes.filter(s=>s!==current),characters:a.characters.map(c=>({...c.sheet,id:c.id,revision:c.revision})),entities:a.entities.map(e=>({...e.entity,id:e.id,revision:e.revision})),relations:a.relations.map(r=>({...r.relation,id:r.id})),rules:a.rules.map(r=>({...r.rule,id:r.id,revision:r.revision})),templates:a.templates.map(t=>({...t.template,id:t.id,revision:t.revision})),macros:a.macros,mapAssets,mapPrefabs:a.mapPrefabs.map(p=>({...p,objects:p.objects.map(o=>({...o,...(o.assetId?{assetId:propIds.get(o.assetId)!}:{})}))})),audioTracks,audioPlaylists,audioPlayback:null,extensions:a.extensions};
+ const state:RoomState={...empty(),...current,archives:scenes.filter(s=>s!==current),floorLinks:a.floorLinks,characters:a.characters.map(c=>({...c.sheet,id:c.id,revision:c.revision})),entities:a.entities.map(e=>({...e.entity,id:e.id,revision:e.revision})),relations:a.relations.map(r=>({...r.relation,id:r.id})),rules:a.rules.map(r=>({...r.rule,id:r.id,revision:r.revision})),templates:a.templates.map(t=>({...t.template,id:t.id,revision:t.revision})),macros:a.macros,mapAssets,mapPrefabs:a.mapPrefabs.map(p=>({...p,objects:p.objects.map(o=>({...o,...(o.assetId?{assetId:propIds.get(o.assetId)!}:{})}))})),audioTracks,audioPlaylists,audioPlayback:null,extensions:a.extensions};
  // State and native graph are committed together; if commit status is uncertain, never
  // delete newly written images that may already be referenced. A failed import can
  // leave inaccessible orphan assets, removable by the operator during maintenance.
