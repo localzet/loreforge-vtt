@@ -187,6 +187,15 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
   const {code}=z.object({code:z.string().regex(/^lfi_[0-9a-f]{64}$/)}).strict().parse(req.body);
   return reply.code(201).send(campaigns.redeemInvite(code));
  });
+ // Read-only, bounded GM preview of archived scenes without activating them.
+ app.get("/api/v1/map-levels",async(req,reply)=>{
+  const campaign=gmOnly(req.headers.authorization);
+  const {ids}=z.object({ids:z.string().max(230)}).parse(req.query);
+  const requested=z.array(z.string().uuid()).min(1).max(6).parse([...new Set(ids.split(","))]);
+  const state=await campaign.store.exportState({id:"gm",role:"gm"});
+  const levels=[state,...state.archives].filter(s=>requested.includes(s.scene.id)).map(({scene,tiles,walls,lights,objects,tokens})=>({scene,tiles,walls,lights,objects,tokens}));
+  return reply.header("Cache-Control","no-store").send(levels);
+ });
  app.get("/api/v1/campaign/archive",async(req,reply)=>{
   const campaign=gmOnly(req.headers.authorization);
   const archive=await exportCampaign(campaign.store,campaign.assets,{id:"gm",role:"gm"},campaign.name);

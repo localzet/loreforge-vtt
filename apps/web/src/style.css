@@ -89,3 +89,26 @@ h1,h2,h3{line-height:1.25}h2{font-size:1.1rem;margin:0 0 .85rem}h3{font-size:.95
 
 /* Sheet Studio: section order follows the template; older fields occupy a full row. */
 .sheet-template-studio fieldset,.sheet-layout fieldset{min-width:0;border:1px solid var(--line,#49515d);border-radius:8px;padding:.7rem;margin:.5rem 0}.sheet-field-editor{padding:.65rem;margin:.5rem 0;border:1px solid var(--line,#49515d);border-radius:8px}.sheet-preview{margin-top:1rem;padding:.7rem;border:1px solid #806742;border-radius:8px}.sheet-section-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}.sheet-custom-field{min-width:0;display:flex;flex-direction:column;gap:.3rem;overflow-wrap:anywhere;align-items:flex-start}.sheet-custom-field input:not([type=checkbox]){width:100%;min-width:0}.sheet-custom-field output{display:block;min-width:0;padding:.4rem .6rem;border:1px solid var(--line,#49515d);border-radius:6px;color:#e3c28d}.sheet-full{grid-column:1/-1}.sheet-half{grid-column:span 1}@media(max-width:600px){.sheet-section-grid{grid-template-columns:minmax(0,1fr)}.sheet-half{grid-column:1/-1}}
+
+/* Forge workspace: separate roster/library, viewport, and session dock. */
+:root{--bg:#10100f;--surface:#191817;--surface-raised:#24221f;--line:#39342d;--muted:#b0a89b;--ink:#f2eee7;--accent:#d9ac64;font-size:14px}
+.app-header{background:linear-gradient(180deg,#22201d,#141311);border-color:#3e3426}
+.app-brand h1{font-family:Georgia,serif;font-size:1.35rem;letter-spacing:.015em}
+.brand-mark{background:linear-gradient(145deg,#604522,#211a12);box-shadow:inset 0 0 10px #d9ac6420;color:#ffdc95}
+.workspace-nav{background:#121110;padding:.35rem .7rem;border-color:var(--line)}
+.workspace-nav button{min-height:32px;padding:.3rem .6rem}
+.panel{border-radius:8px;box-shadow:0 6px 20px #0002}
+.mode-tabs{display:flex;gap:.3rem;flex-wrap:wrap}.mode-tabs button{font-size:.83rem;min-height:30px;padding:.3rem .6rem}.mode-tabs button[aria-pressed=true]{color:#ffe0a6;border-color:#967344;background:#44321e}
+.roster-panel h2{display:flex;align-items:center;justify-content:space-between;color:var(--accent)}
+.roster-card{display:flex;align-items:center;gap:.6rem;text-align:left;width:100%;margin:.35rem 0;padding:.6rem;background:#1f1d1a;min-width:0}
+.roster-avatar{width:37px;height:37px;flex:none;display:grid;place-items:center;border:1px solid #a68b56;border-radius:50%;background:radial-gradient(circle,#665138,#211b14);color:#ffe5b5;font:700 14px Georgia,serif}
+.roster-info{display:grid;gap:.15rem;min-width:0;flex:1}.roster-info strong{overflow-wrap:anywhere}.roster-info small{font-size:.73rem}
+.roster-hp{height:5px;border-radius:4px;background:#392923;overflow:hidden}.roster-hp i{display:block;height:100%;background:#79ba86}
+.layout:not([data-view=table])>.roster-panel{display:none}
+.map-stage,.map-toolbar{background:#11110f;border-color:#40382e}.map-stage{padding:.25rem}
+.dice-preview{background:#12100e;padding:.35rem;border:1px solid #3b3024;gap:.2rem}.dice-preview canvas{width:100%;height:auto}.dice-preview strong{font:700 1.8rem Georgia,serif;color:#f5ce83}.dice-preview small{font-size:.75rem}
+.scene-stack{display:grid;gap:.6rem;min-width:0}.stack-controls{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center}.stack-controls label{font-size:.8rem}
+.stack-canvas{display:block;width:100%;height:clamp(340px,59dvh,780px);touch-action:none;border:1px solid #59462d;border-radius:6px;outline:none}
+.stack-levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.35rem}.stack-level{border:1px solid var(--line);border-radius:6px;padding:.4rem;display:grid;gap:.25rem}.stack-level[data-active=true]{border-color:#b38a50;background:#35291d}.stack-level label{font-size:.78rem}
+@media(min-width:1150px){.layout[data-view=table]:not(.display){grid-template-columns:minmax(190px,15vw) minmax(0,1fr) minmax(265px,20vw);padding:.5rem;gap:.5rem}.roster-panel{grid-column:1;max-height:calc(100dvh - 110px);overflow:auto;position:sticky;top:48px;padding:.65rem}.layout[data-view=table]:not(.display)>.tabletop{grid-column:2;padding:.65rem;gap:.5rem}.layout[data-view=table]:not(.display)>.session-rail{grid-column:3;gap:.5rem}.session-rail .panel{padding:.65rem}.layout[data-table-mode=edit] .roster-panel{position:static;max-height:none}.roster-panel .object-palette,.roster-panel .asset-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.roster-panel .toolbar{gap:.3rem}.roster-panel input,.roster-panel select{width:100%}.tabletop .board-scroll{--map-fit-height:60dvh;max-height:60dvh}.layout[data-table-mode=edit] .tabletop .map-inspector{background:#1b1916}}
+@media(max-width:1149px){.roster-panel{display:none}.layout[data-table-mode=edit]>.roster-panel{display:block;grid-column:1/-1}.layout[data-table-mode=edit] .roster-panel .object-palette{grid-template-columns:repeat(auto-fit,minmax(90px,1fr))}}

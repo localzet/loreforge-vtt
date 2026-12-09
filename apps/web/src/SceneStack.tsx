@@ -1,0 +1,65 @@
+import {useEffect,useRef,useState} from "react";
+import {Engine,Scene,ArcRotateCamera,HemisphericLight,DirectionalLight,PointLight,Vector3,Color3,Color4,StandardMaterial,MeshBuilder,Mesh,TransformNode,VertexData,GlowLayer} from "@babylonjs/core";
+import type {Snapshot,SceneData,MapObject} from "@loreforge/contracts";
+type Level=Pick<SceneData,"scene"|"tiles"|"walls"|"lights"|"objects"|"tokens">;
+const colors={stone:"#81766a",grass:"#455b3b",water:"#226272",difficult:"#7a5938",wall:"#51483e"};
+export default function SceneStack({snapshot,access}:{snapshot:Snapshot;access:string}){
+ const canvas=useRef<HTMLCanvasElement>(null);
+ const [ids,setIds]=useState<string[]>([snapshot.scene.id]),[remote,setRemote]=useState<Level[]>([]),[active,setActive]=useState(snapshot.scene.id);
+ const [gap,setGap]=useState(5),[ghost,setGhost]=useState(.27),[isolate,setIsolate]=useState(false),[lights,setLights]=useState(true),[wallHeight,setWallHeight]=useState(1.7),[refresh,setRefresh]=useState(0),[error,setError]=useState(""),[renderError,setRenderError]=useState("");
+ const selected=ids.filter(id=>snapshot.scenes.some(s=>s.id===id));const key=selected.filter(id=>id!==snapshot.scene.id).join(",");
+ useEffect(()=>{setRemote([]);setError("");if(!key)return;const ctrl=new AbortController();void fetch("/api/v1/map-levels?ids="+encodeURIComponent(key),{headers:{Authorization:"Bearer "+access},signal:ctrl.signal,cache:"no-store"}).then(async r=>{if(!r.ok)throw Error("Не удалось загрузить уровни");const data=await r.json() as Level[];if(!ctrl.signal.aborted)setRemote(data)}).catch(e=>{if(!ctrl.signal.aborted)setError(String(e.message??e))});return()=>ctrl.abort()},[key,access,refresh]);
+ const levels=selected.flatMap(id=>{const l=id===snapshot.scene.id?snapshot:remote.find(s=>s.scene.id===id);return l?[l]:[]});
+ useEffect(()=>{
+  if(!canvas.current||!levels.length)return;
+  let engine:Engine|undefined,observer:ResizeObserver|undefined;
+  try{
+   engine=new Engine(canvas.current,true,{preserveDrawingBuffer:false,stencil:true});const scene=new Scene(engine);scene.clearColor=new Color4(.045,.045,.045,1);
+   const max=Math.max(...levels.map(l=>Math.max(l.scene.width,l.scene.height))),height=(levels.length-1)*gap;
+   const camera=new ArcRotateCamera("editor-camera",-Math.PI/2.7,Math.PI/3.2,Math.max(max*1.75,height*1.8,12),new Vector3(0,height/2,0),scene);camera.lowerRadiusLimit=3;camera.upperRadiusLimit=250;camera.wheelPrecision=12;camera.panningSensibility=80;camera.attachControl(canvas.current,true);
+   const ambient=new HemisphericLight("ambient",new Vector3(0,1,0),scene);ambient.intensity=lights?.68:1.1;
+   const sun=new DirectionalLight("key",new Vector3(-.6,-1,.4),scene);sun.intensity=.55;sun.diffuse=new Color3(1,.84,.64);
+   const glow=new GlowLayer("emissive",scene,{blurKernelSize:32});glow.intensity=.45;
+   const mat=(name:string,color:string,alpha:number,emissive=false)=>{const m=new StandardMaterial(name,scene);m.diffuseColor=Color3.FromHexString(color);m.specularColor=new Color3(.12,.1,.08);m.alpha=alpha;if(emissive)m.emissiveColor=m.diffuseColor.scale(.8);return m};
+   levels.forEach((level,index)=>{
+    const current=level.scene.id===active;if(isolate&&!current)return;
+    const alpha=current?1:ghost;if(alpha===0)return;
+    const root=new TransformNode("level:"+level.scene.id,scene);root.position.y=index*gap;
+    const w=level.scene.width,h=level.scene.height;
+    const materials=Object.fromEntries(Object.entries(colors).map(([k,c])=>[k,mat(k+index,c,alpha)])) as Record<keyof typeof colors,StandardMaterial>;
+    const wood=mat("wood"+index,"#81502e",alpha),metal=mat("metal"+index,"#b09461",alpha),stone=materials.stone,leaves=mat("leaves"+index,"#43633b",alpha),fire=mat("fire"+index,"#ffad48",alpha,true);
+    const box=(name:string,x:number,y:number,z:number,dx:number,dy:number,dz:number,m:StandardMaterial,parent:TransformNode=root)=>{const mesh=MeshBuilder.CreateBox(name,{width:dx,height:dy,depth:dz},scene);mesh.parent=parent;mesh.position.set(x,y,z);mesh.material=m;return mesh};
+    // One merged floor mesh per material, rather than one draw call per tile.
+    for(const kind of Object.keys(colors) as (keyof typeof colors)[]){
+     const positions:number[]=[],indices:number[]=[],normals:number[]=[];
+     for(const tile of level.tiles.filter(t=>t.terrain===kind)){
+      const x=tile.x-w/2,z=tile.y-h/2,offset=positions.length/3;
+      positions.push(x,0,z,x,0,z+.985,x+.985,0,z+.985,x+.985,0,z);normals.push(0,1,0,0,1,0,0,1,0,0,1,0);indices.push(offset,offset+1,offset+2,offset,offset+2,offset+3);
+      if(kind==="wall")box("wall tile",x+.5,wallHeight/2,z+.5,.98,wallHeight,.98,materials.wall);
+     }
+     if(indices.length){const mesh=new Mesh("terrain:"+kind,scene),data=new VertexData();data.positions=positions;data.indices=indices;data.normals=normals;data.applyToMesh(mesh);mesh.parent=root;mesh.material=materials[kind];mesh.material.backFaceCulling=false}
+    }
+    for(const a of level.walls){const dx=a.bx-a.ax,dz=a.by-a.ay;if(a.door&&a.open)continue;const mesh=box(a.door?"door":"wall",(a.ax+a.bx)/2-w/2,wallHeight/2,(a.ay+a.by)/2-h/2,Math.hypot(dx,dz),wallHeight,.18,a.door?wood:materials.wall);mesh.rotation.y=-Math.atan2(dz,dx)}
+    const prop=(o:MapObject)=>{
+     const node=new TransformNode(o.name,scene);node.parent=root;node.position.set(o.x+o.width/2-w/2,0,o.y+o.height/2-h/2);node.rotation.y=(o.rotation??0)*Math.PI/180;
+     const b=(name:string,x:number,y:number,z:number,dx:number,dy:number,dz:number,m:StandardMaterial)=>box(name,x,y,z,dx,dy,dz,m,node);
+     const dx=o.width*.86,dz=o.height*.86;
+     if(o.kind==="table"||o.kind==="chair"){const top=o.kind==="table"?.72:.42;b("top",0,top,0,dx,.12,dz,wood);for(const x of [-1,1])for(const z of [-1,1])b("leg",x*dx*.38,top/2,z*dz*.38,.12,top,.12,wood);if(o.kind==="chair")b("back",0,.74,-dz*.42,dx,.55,.09,wood)}
+     else if(o.kind==="crate"){b("crate",0,.36,0,dx,.72,dz,wood);for(const x of [-1,1])b("brace",x*dx*.38,.38,0,.1,.76,dz*1.02,metal)}
+     else if(o.kind==="stairs"){for(let j=0;j<7;j++){const y=(j+1)*.19;b("step",0,y/2,-dz/2+(j+.5)*dz/7,dx,y,dz/7,stone)}}
+     else if(o.kind==="tree"){b("trunk",0,.65,0,.2,1.3,.2,wood);const crown=MeshBuilder.CreateSphere("crown",{diameter:Math.max(dx,dz),segments:8},scene);crown.parent=node;crown.position.y=1.5;crown.material=leaves}
+     else if(o.kind==="rock"){const rock=MeshBuilder.CreatePolyhedron("rock",{type:1,size:.55},scene);rock.parent=node;rock.position.y=.36;rock.scaling.set(dx,1,dz);rock.material=stone}
+     else {b("marker",0,.04,0,dx,.08,dz,metal)}
+    };
+    level.objects.forEach(prop);
+    for(const t of level.tokens){const marker=MeshBuilder.CreateCylinder("token:"+t.name,{height:.18,diameter:.72,tessellation:24},scene);marker.parent=root;marker.position.set(t.x+.5-w/2,.12,t.y+.5-h/2);marker.material=mat("token"+t.id,t.hidden?"#847b83":t.owner==="gm"?"#b65b50":"#6aab86",alpha,true)}
+    if(lights)level.lights.slice(0,24).forEach((l,i)=>{const x=l.x+.5-w/2,z=l.y+.5-h/2;box("torch",x,.9,z,.12,1.8,.12,wood);const flame=MeshBuilder.CreateSphere("flame",{diameter:.22,segments:6},scene);flame.parent=root;flame.position.set(x,1.85,z);flame.material=fire;if(current&&i<6){const lamp=new PointLight("torchlight",new Vector3(x,index*gap+1.85,z),scene);lamp.diffuse=new Color3(1,.54,.18);lamp.intensity=1.8;lamp.range=l.radius}});
+   });
+   const e=engine;observer=new ResizeObserver(()=>e.resize());observer.observe(canvas.current);e.runRenderLoop(()=>scene.render());setRenderError("");
+  }catch(e){engine?.dispose();engine=undefined;setRenderError("3D недоступно: "+String(e))}
+  return()=>{observer?.disconnect();engine?.dispose()};
+ },[snapshot.scene,snapshot.tiles,snapshot.walls,snapshot.objects,snapshot.lights,snapshot.tokens,remote,ids,active,gap,ghost,isolate,lights,wallHeight]);
+ function toggle(id:string){if(ids.includes(id)){if(ids.length===1)return;const next=ids.filter(x=>x!==id);setIds(next);if(active===id)setActive(next[0]!)}else if(ids.length<6){setIds([...ids,id]);setActive(id)}}
+ function reorder(id:string,delta:number){const next=[...ids],i=next.indexOf(id),j=i+delta;if(i<0||j<0||j>=next.length)return;[next[i],next[j]]=[next[j]!,next[i]!];setIds(next)}
+ return <section className="scene-stack"><div className="stack-controls"><strong>3D · Режим мастера</strong><label>Разнос этажей <input type="range" min={2} max={14} step={.5} value={gap} onChange={e=>setGap(Number(e.target.value))}/>{gap} кл.</label><label>Сечение стен <input type="range" min={.15} max={3} step={.05} value={wallHeight} onChange={e=>setWallHeight(Number(e.target.value))}/></label><label><input type="checkbox" checked={isolate} onChange={e=>setIsolate(e.target.checked)}/>Изоляция</label><label>Прозрачность <input type="range" min={0} max={1} step={.05} value={ghost} onChange={e=>setGhost(Number(e.target.value))}/></label><label><input type="checkbox" checked={lights} onChange={e=>setLights(e.target.checked)}/>Свет и FX</label><button onClick={()=>setRefresh(n=>n+1)}>Обновить</button></div><canvas className="stack-canvas" ref={canvas} aria-label="Интерактивная 3D-карта"/>{(error||renderError)&&<p role="alert">{error||renderError}</p>}<div className="stack-levels">{snapshot.scenes.map(s=><div key={s.id} className="stack-level" data-active={s.id===active}><label><input type="checkbox" checked={ids.includes(s.id)} disabled={!ids.includes(s.id)&&ids.length>=6} onChange={()=>toggle(s.id)}/>{s.name}</label>{ids.includes(s.id)&&<div className="stack-controls"><button onClick={()=>setActive(s.id)}>Уровень {ids.indexOf(s.id)+1}</button><button aria-label="Ниже" onClick={()=>reorder(s.id,-1)}>↓</button><button aria-label="Выше" onClick={()=>reorder(s.id,1)}>↑</button></div>}</div>)}</div><small>Черновой 3D-просмотр реальных сцен: мышь — орбита/панорама, колесо — масштаб. До 6 этажей. Порядок и разнос локальные, без изменения активной сцены игроков; перемещение и редактирование пока через 2D. Импортированные изображения используют условную геометрию в 3D.</small></section>
+}
