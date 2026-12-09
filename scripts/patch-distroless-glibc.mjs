@@ -23,7 +23,7 @@ for(const name of packages){
   if(!compare(newVersion,"gt",oldVersion))throw Error("Patch source is not newer for "+name);
   const paths=execFileSync("dpkg-query",["-L",name],{encoding:"utf8"}).split(/\r?\n/).filter(Boolean);
   for(const path of paths){
-   if(!path.startsWith("/")||path.startsWith("/var/lib/dpkg/")||path.startsWith("/usr/share/doc/")||path.startsWith("/usr/share/man/"))continue;
+   if(!path.startsWith("/")||path.startsWith("/var/lib/dpkg/")||path.startsWith("/var/cache/")||path.startsWith("/var/log/"))continue;
    let real;try{real=realpathSync(path)}catch{continue}
    if(!existsSync(real)||!lstatSync(real).isFile())continue;
    const destination=join(root,real.slice(1));mkdirSync(dirname(destination),{recursive:true});cpSync(real,destination,{preserveTimestamps:true});copied.push(real);
