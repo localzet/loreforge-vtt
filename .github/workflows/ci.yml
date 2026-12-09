@@ -78,6 +78,7 @@ jobs:
       - run: for script in scripts/*.sh; do bash -n "$script"; done
       - run: node --test scripts/preflight-map.test.mjs
       - run: pnpm typecheck
+      - run: node scripts/validate-forge-assets.mjs
       - run: pnpm test
       - run: pnpm build
       - run: docker build --pull -t loreforge-ci .
