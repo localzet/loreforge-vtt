@@ -101,6 +101,7 @@ jobs:
           name: tabletop-design-review
           path: |
             apps/web/test-results/**/design-*.png
+            apps/web/test-results/**/forge-*.png
             apps/web/test-results/**/trace.zip
             apps/web/test-results/**/test-failed-*.png
             apps/web/test-results/**/error-context.md

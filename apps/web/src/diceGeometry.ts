@@ -61,5 +61,5 @@ export function diceFaces(sides:number):Face[]{
 export function displayDice(sides:number,values:number[]):{sides:number;value:number;label:(value:number)=>string}[]{
  const normal=(value:number)=>String(value),ones=(value:number)=>String(value%10),tens=(value:number)=>String(value%10)+"0";
  if(sides===100)return values.flatMap(v=>[{sides:10,value:Math.floor(v%100/10)||10,label:tens},{sides:10,value:v%10||10,label:ones}]);
- return values.map(value=>({sides,value,label:sides===10?ones:normal}));
+ return values.map(value=>({sides,value,label:normal}));
 }

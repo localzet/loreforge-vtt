@@ -19,6 +19,58 @@ test("two browsers: login, permission-filtered tokens, move, dice",async({browse
  }finally{await g.close();await p.close()}
 });
 
+test("raster object library: upload, stamp, fog-filtered rendering",{timeout:90000},async({browser,request})=>{
+ const g=await browser.newContext(),p=await browser.newContext(),gm=await g.newPage(),player=await p.newPage();
+ const headers=(token:string)=>({Authorization:"Bearer "+token});
+ const cmd=async(data:object)=>request.post("/api/v1/commands",{headers:headers(gmToken),data:{id:crypto.randomUUID(),...data}});
+ const session=async()=>{const response=await request.get("/api/v1/session",{headers:headers(gmToken)});const body=await response.json();if(!response.ok())throw Error("Session HTTP "+response.status()+": "+JSON.stringify(body));if(!body.snapshot)throw Error("Session response has no snapshot: "+JSON.stringify(body));return body.snapshot};
+ const previousSceneId=(await session()).scene.id;
+ try{
+  const sceneCreate=await cmd({type:"scene.create",name:"Asset editor test",width:6,height:6});expect(sceneCreate.ok()).toBeTruthy();
+  const sceneId=(await sceneCreate.json()).resourceId;
+  expect((await cmd({type:"fog.configure",sceneId,enabled:true,visionRadius:1})).ok()).toBeTruthy();
+  for(const [page,token] of [[gm,gmToken],[player,playerToken]] as const){await page.goto("/");await page.getByLabel("Токен доступа").fill(token);await page.getByRole("button",{name:"Войти",exact:true}).click();await expect(page.locator("header")).toContainText("Онлайн")}
+  const image=await gm.evaluate(()=>{const c=document.createElement("canvas");c.width=32;c.height=32;const ctx=c.getContext("2d")!;ctx.fillStyle="#a65c44";ctx.fillRect(0,0,32,32);return c.toDataURL("image/png").split(",")[1]!});
+  await gm.getByText("Настройки карты и сцены",{exact:true}).click();
+  await gm.getByText("Редактор объектов / Object studio",{exact:true}).click();
+  await gm.getByText(/Библиотека изображений \/ Asset library/).click();
+  await gm.getByText("Загрузить изображение",{exact:true}).click();
+  await gm.getByLabel("Файл ассета").setInputFiles({name:"E2E rug.png",mimeType:"image/png",buffer:Buffer.from(image,"base64")});
+  await gm.getByLabel("Автор",{exact:true}).fill("Test author");
+  await gm.getByLabel("Лицензия",{exact:true}).fill("CC0-1.0");
+  await gm.getByRole("button",{name:"Проверить",exact:true}).click();
+  await gm.getByRole("button",{name:"Импортировать набор",exact:true}).click();
+  const card=gm.locator(".asset-card").filter({hasText:"E2E rug"});
+  await expect(card).toBeVisible({timeout:15000});
+  const assetId=await card.getAttribute("data-asset-id");expect(assetId).toBeTruthy();
+  await card.click();await gm.getByRole("button",{name:"Клетка 2, 2",exact:true}).click();
+  await expect(gm.locator(".map-decoration .map-object-image")).toHaveCount(1,{timeout:15000});
+  await expect(player.locator(".map-decoration .map-object-image")).toHaveCount(0);
+  expect((await request.get("/api/v1/map-assets/"+assetId,{headers:headers(playerToken)})).status()).toBe(404);
+  await gm.getByText("Текстуры материалов / Autotile",{exact:true}).click();
+  await gm.getByLabel("Атлас: Трава",{exact:true}).selectOption(assetId);
+  expect((await cmd({type:"tile.paint",sceneId,x:1,y:1,terrain:"grass"})).ok()).toBeTruthy();
+  await expect(gm.locator(".terrain-art use")).toHaveCount(1,{timeout:15000});
+  await expect(player.locator(".terrain-art use")).toHaveCount(0);
+  const reveal=await cmd({type:"fog.reveal",sceneId,cells:[{x:1,y:1}]});
+  expect(reveal.ok(),`fog.reveal HTTP ${reveal.status()}: ${await reveal.text()}`).toBeTruthy();
+  await expect(player.locator(".map-decoration .map-object-image")).toHaveCount(1,{timeout:15000});
+  await expect(player.locator(".terrain-art use")).toHaveCount(1,{timeout:15000});
+  expect((await request.get("/api/v1/map-assets/"+assetId,{headers:headers(playerToken)})).ok()).toBeTruthy();
+  await gm.getByRole("button",{name:"Завершить расстановку"}).click();
+  await gm.getByText(/Менеджер слоёв \/ Layers/).click();
+  await gm.getByRole("checkbox",{name:/E2E rug/}).check();
+  await gm.getByRole("button",{name:"Перенести на слой"}).click();
+  await gm.getByRole("textbox",{name:"Название набора"}).fill("E2E saved rug");
+  await gm.getByRole("button",{name:"Сохранить группу как набор"}).click();
+  await gm.getByText(/Мои наборы \/ Saved prefabs/).click();
+  await expect(gm.getByRole("button",{name:/E2E saved rug/})).toBeVisible();
+  await gm.getByRole("button",{name:"Скрыть от игроков",exact:true}).click();
+  await expect(player.locator(".map-decoration .map-object-image")).toHaveCount(0);
+  await expect(player.locator(".terrain-art use")).toHaveCount(1);
+ }finally{try{await cmd({type:"scene.activate",sceneId:previousSceneId})}finally{await g.close();await p.close()}}
+});
+
 test("named players, private chat and fog-authorized map image",{timeout:90000},async({browser,request})=>{
  const aliceToken="alice-ci-token-00000000000000000001",bobToken="bob-ci-token-000000000000000000001";
  const contexts=await Promise.all([browser.newContext(),browser.newContext(),browser.newContext()]);
@@ -29,9 +81,10 @@ test("named players, private chat and fog-authorized map image",{timeout:90000},
   return response;
  };
  const session=async(token:string)=>(await (await request.get("/api/v1/session",{headers:headers(token)})).json()).snapshot;
+ const previousSceneId=(await session(gmToken)).scene.id;
  try{
   const created=await cmd({type:"scene.create",name:"Fog test",width:5,height:5});expect(created.ok()).toBeTruthy();
-  const sceneId=(await session(gmToken)).scene.id;
+  const sceneId=(await created.json()).resourceId;
   expect((await cmd({type:"fog.configure",sceneId,enabled:true,visionRadius:1})).ok()).toBeTruthy();
   for(const [page,token] of [[gm!,gmToken],[alice!,aliceToken],[bob!,bobToken]] as const){
    await page.goto("/");await page.getByLabel("Токен доступа").fill(token);await page.getByRole("button",{name:"Войти",exact:true}).click();
@@ -66,55 +119,5 @@ test("named players, private chat and fog-authorized map image",{timeout:90000},
   await expect(gm!.getByRole("log")).toContainText("Private test message");
   await expect(alice!.getByRole("log")).toContainText("Private test message");
   await expect(bob!.getByRole("log")).not.toContainText("Private test message");
- }finally{await Promise.all(contexts.map(c=>c.close()))}
-});
-
-
-test("raster object library: upload, stamp, fog-filtered rendering",{timeout:90000},async({browser,request})=>{
- const g=await browser.newContext(),p=await browser.newContext(),gm=await g.newPage(),player=await p.newPage();
- const headers=(token:string)=>({Authorization:"Bearer "+token});
- const cmd=async(data:object)=>request.post("/api/v1/commands",{headers:headers(gmToken),data:{id:crypto.randomUUID(),...data}});
- const session=async()=> (await (await request.get("/api/v1/session",{headers:headers(gmToken)})).json()).snapshot;
- try{
-  expect((await cmd({type:"scene.create",name:"Asset editor test",width:6,height:6})).ok()).toBeTruthy();
-  const sceneId=(await session()).scene.id;
-  expect((await cmd({type:"fog.configure",sceneId,enabled:true,visionRadius:1})).ok()).toBeTruthy();
-  for(const [page,token] of [[gm,gmToken],[player,playerToken]] as const){await page.goto("/");await page.getByLabel("Токен доступа").fill(token);await page.getByRole("button",{name:"Войти",exact:true}).click();await expect(page.locator("header")).toContainText("Онлайн")}
-  const image=await gm.evaluate(()=>{const c=document.createElement("canvas");c.width=32;c.height=32;const ctx=c.getContext("2d")!;ctx.fillStyle="#a65c44";ctx.fillRect(0,0,32,32);return c.toDataURL("image/png").split(",")[1]!});
-  await gm.getByText("Настройки карты и сцены",{exact:true}).click();
-  await gm.getByText("Редактор объектов / Object studio",{exact:true}).click();
-  await gm.getByText(/Библиотека изображений \/ Asset library/).click();
-  await gm.getByText("Загрузить изображение",{exact:true}).click();
-  await gm.getByLabel("Файл ассета").setInputFiles({name:"E2E rug.png",mimeType:"image/png",buffer:Buffer.from(image,"base64")});
-  await gm.getByLabel("Автор",{exact:true}).fill("Test author");
-  await gm.getByLabel("Лицензия",{exact:true}).fill("CC0-1.0");
-  await gm.getByRole("button",{name:"Проверить",exact:true}).click();
-  await gm.getByRole("button",{name:"Импортировать набор",exact:true}).click();
-  const card=gm.locator(".asset-card").filter({hasText:"E2E rug"});
-  await expect(card).toBeVisible({timeout:15000});
-  const assetId=(await session()).mapAssets.find((a:{name:string})=>a.name==="E2E rug").assetId;
-  await card.click();await gm.getByRole("button",{name:"Клетка 2, 2",exact:true}).click();
-  await expect(gm.locator(".map-decoration image")).toHaveCount(1,{timeout:15000});
-  await expect(player.locator(".map-decoration image")).toHaveCount(0);
-  expect((await request.get("/api/v1/map-assets/"+assetId,{headers:headers(playerToken)})).status()).toBe(404);
-  expect((await cmd({type:"fog.reveal",sceneId,cells:[{x:1,y:1}]})).ok()).toBeTruthy();
-  await expect(player.locator(".map-decoration image")).toHaveCount(1,{timeout:15000});
-  expect((await request.get("/api/v1/map-assets/"+assetId,{headers:headers(playerToken)})).ok()).toBeTruthy();
-  await gm.getByRole("button",{name:"Завершить расстановку"}).click();
-  await gm.getByText(/Менеджер слоёв \/ Layers/).click();
-  await gm.getByRole("checkbox",{name:/E2E rug/}).check();
-  await gm.getByRole("button",{name:"Перенести на слой"}).click();
-  await gm.getByRole("textbox",{name:"Название набора"}).fill("E2E saved rug");
-  await gm.getByRole("button",{name:"Сохранить группу как набор"}).click();
-  await expect.poll(async()=> (await session()).mapPrefabs?.length).toBe(1);
-  await gm.getByRole("button",{name:"Скрыть от игроков",exact:true}).click();
-  await expect(player.locator(".map-decoration image")).toHaveCount(0);
-  await gm.getByText("Текстуры материалов / Autotile",{exact:true}).click();
-  await gm.getByLabel("Атлас: Трава",{exact:true}).selectOption(assetId);
-  expect((await cmd({type:"tile.paint",sceneId,x:4,y:4,terrain:"grass"})).ok()).toBeTruthy();
-  await expect(gm.locator(".terrain-art use")).toHaveCount(1,{timeout:15000});
-  await expect(player.locator(".terrain-art use")).toHaveCount(0);
-  expect((await cmd({type:"fog.reveal",sceneId,cells:[{x:4,y:4}]})).ok()).toBeTruthy();
-  await expect(player.locator(".terrain-art use")).toHaveCount(1,{timeout:15000});
- }finally{await g.close();await p.close()}
+ }finally{try{await cmd({type:"scene.activate",sceneId:previousSceneId})}finally{await Promise.all(contexts.map(c=>c.close()))}}
 });
