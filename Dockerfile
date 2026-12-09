@@ -48,7 +48,6 @@ FROM gcr.io/distroless/nodejs22-debian13:nonroot AS runtime-base
 
 FROM node:22-trixie-slim AS glibc-patch
 COPY --from=runtime-base /var/lib/dpkg/status.d/libc6 /tmp/distroless-libc6
-COPY --from=runtime-base /var/lib/dpkg/status.d/libc6.md5sums /tmp/distroless-libc6.md5sums
 COPY scripts/patch-distroless-glibc.mjs /tmp/patch-distroless-glibc.mjs
 RUN apt-get update \
  && apt-get install -y --no-install-recommends --only-upgrade libc6 libc-bin \
