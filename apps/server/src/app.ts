@@ -55,7 +55,8 @@ export async function makeApp(opts:{dbPath:string;secrets:Secrets;origin:string;
  };
  const automatic=new AutomaticPlaylists(notify);
  const error=(e:unknown)=>e instanceof DomainError?{status:e.status,message:e.message}:e instanceof ZodError?{status:400,message:"Invalid command"}:e&&typeof e==="object"&&"statusCode" in e&&typeof e.statusCode==="number"&&[400,401,403,404,413,415,429,503].includes(e.statusCode)?{status:e.statusCode,message:"Request rejected"}:{status:500,message:"Internal error"};
- await app.register(rateLimit,{max:(_req,key)=>key.startsWith("static:")?600:key.startsWith("prop:")?300:120,timeWindow:"1 minute",keyGenerator:req=>{
+ // Give authenticated VTT clients room for session refreshes and map edits; socket writes have their own stricter limiter.
+ await app.register(rateLimit,{max:(_req,key)=>key.startsWith("static:")?600:key.startsWith("prop:")?300:(key.startsWith("principal:")||key.startsWith("mcp:"))?180:120,timeWindow:"1 minute",keyGenerator:req=>{
   // Use the matched route, not a user-controlled URL prefix. Static page loads
   // and authorized image fan-out must not consume the command/session allowance.
   const route=req.routeOptions.url;

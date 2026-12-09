@@ -22,7 +22,7 @@ test("static requests have a bounded separate quota from authenticated API comma
  try{
   for(let i=0;i<130;i++){const r=await app.inject({url:i%2?"/":"/app.js"});assert.equal(r.statusCode,200,r.body)}
   const headers={authorization:"Bearer "+secrets.player};
-  for(let i=0;i<120;i++)assert.equal((await app.inject({url:"/api/v1/session",headers})).statusCode,200);
+  for(let i=0;i<180;i++)assert.equal((await app.inject({url:"/api/v1/session",headers})).statusCode,200);
   assert.equal((await app.inject({url:"/api/v1/session",headers})).statusCode,429);
   assert.equal((await app.inject({url:"/app.js"})).statusCode,200);
   const image=await app.inject({url:"/api/v1/map-assets/00000000-0000-4000-8000-000000000022",headers});assert.equal(image.statusCode,404);

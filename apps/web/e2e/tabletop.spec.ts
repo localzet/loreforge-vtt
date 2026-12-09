@@ -29,7 +29,7 @@ test("raster object library: upload, stamp, fog-filtered rendering",{timeout:900
  try{
   const sceneCreate=await cmd({type:"scene.create",name:"Asset editor test",width:6,height:6});expect(sceneCreate.ok()).toBeTruthy();
   const sceneId=(await sceneCreate.json()).resourceId;
-  expect((await cmd({type:"fog.configure",sceneId,enabled:true,visionRadius:1})).ok()).toBeTruthy();
+  const fog=await cmd({type:"fog.configure",sceneId,enabled:true,visionRadius:1});expect(fog.ok(),`fog.configure failed (${fog.status()}): ${await fog.text()}`).toBeTruthy();
   for(const [page,token] of [[gm,gmToken],[player,playerToken]] as const){await page.goto("/");await page.getByLabel("Токен доступа").fill(token);await page.getByRole("button",{name:"Войти",exact:true}).click();await expect(page.locator("header")).toContainText("Онлайн")}
   const image=await gm.evaluate(()=>{const c=document.createElement("canvas");c.width=32;c.height=32;const ctx=c.getContext("2d")!;ctx.fillStyle="#a65c44";ctx.fillRect(0,0,32,32);return c.toDataURL("image/png").split(",")[1]!});
   await gm.getByText("Настройки карты и сцены",{exact:true}).click();
