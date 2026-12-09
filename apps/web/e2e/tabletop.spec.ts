@@ -93,7 +93,7 @@ test("raster object library: upload, stamp, fog-filtered rendering",{timeout:900
   await gm.getByRole("button",{name:"Импортировать набор",exact:true}).click();
   const card=gm.locator(".asset-card").filter({hasText:"E2E rug"});
   await expect(card).toBeVisible({timeout:15000});
-  const uploaded=(await session()).mapAssets?.find((a:{name:string})=>a.name==="E2E rug");expect(uploaded).toBeTruthy();const assetId=uploaded!.assetId;
+  const assetId=await card.getAttribute("data-asset-id");expect(assetId).toBeTruthy();
   await card.click();await gm.getByRole("button",{name:"Клетка 2, 2",exact:true}).click();
   await expect(gm.locator(".map-decoration image")).toHaveCount(1,{timeout:15000});
   await expect(player.locator(".map-decoration image")).toHaveCount(0);
@@ -107,7 +107,8 @@ test("raster object library: upload, stamp, fog-filtered rendering",{timeout:900
   await gm.getByRole("button",{name:"Перенести на слой"}).click();
   await gm.getByRole("textbox",{name:"Название набора"}).fill("E2E saved rug");
   await gm.getByRole("button",{name:"Сохранить группу как набор"}).click();
-  expect((await session()).mapPrefabs?.length).toBe(1);
+  await gm.getByText(/Мои наборы \/ Saved prefabs/).click();
+  await expect(gm.getByRole("button",{name:/E2E saved rug/})).toBeVisible();
   await gm.getByRole("button",{name:"Скрыть от игроков",exact:true}).click();
   await expect(player.locator(".map-decoration image")).toHaveCount(0);
   await gm.getByText("Текстуры материалов / Autotile",{exact:true}).click();
