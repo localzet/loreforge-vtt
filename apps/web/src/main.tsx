@@ -11,6 +11,7 @@ import {MapBackgroundControls,useMapBackground,useMapTiles} from "./MapBackgroun
 import {Board} from "./Board";
 import {SharedAreas} from "./SharedAreas";
 import {MapControls,MapToolbar} from "./MapControls";
+import {ForgeDemoPanel} from "./ForgeDemoPanel";
 import type {MapMode} from "./MapControls";
 import {LoreEditor} from "./LoreEditor";
 import {AccountStudio} from "./AccountStudio";
@@ -140,7 +141,7 @@ function App(){
  const editor=!!gm&&workspace==="table"&&tableMode==="edit",stack=!!gm&&workspace==="table"&&tableMode==="3d";
  const journalEntries=snapshot.entities.filter(e=>["journal","lore","location","quest","npc"].includes(e.kind));const journal=journalEntries.find(e=>e.id===journalId);
  const selectedToken=snapshot.tokens.find(t=>t.id===selected);
- const mapInspector=gm&&<details className="map-inspector" open={editor||undefined}><summary>Настройки карты и сцены</summary><div className="inspector-content"><MapControls snapshot={snapshot} send={send}/>
+ const mapInspector=gm&&<details className="map-inspector" open={editor||undefined}><summary>Настройки карты и сцены</summary><div className="inspector-content"><ForgeDemoPanel snapshot={snapshot} send={send} onCreated={()=>{setWorkspace("table");setTableMode("3d")}}/><MapControls snapshot={snapshot} send={send}/>
  {gm&&<MapBackgroundControls snapshot={snapshot} access={access} send={send}/> }{gm&&<MapInterchangePanel snapshot={snapshot} access={access}/>} {gm&&<MapLayerManager key={"layers:"+snapshot.scene.id} snapshot={snapshot} selection={objectSelection} onSelection={setObjectSelection} selecting={selectingObjects} onSelectMode={()=>{const next=!selectingObjects;changeMode("move");setSelectingObjects(next)}} hiddenLayers={hiddenObjectLayers} onHiddenLayers={setHiddenObjectLayers} send={send}/>}{gm&&!editor&&<MapObjects key={snapshot.scene.id} snapshot={snapshot} access={access} send={send} onStamp={next=>{changeMode("move");setStamp(next)}}/>}
  {gm&&<SharedAreas snapshot={snapshot} from={measureFrom} to={measureTo} kind={measurementKind} send={send}/>}
  {gm&&<label><input type="checkbox" checked={freeMove} onChange={e=>setFreeMove(e.target.checked)}/> Перестановка GM (без пути и лимита)</label>}</div></details>;

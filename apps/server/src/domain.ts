@@ -339,6 +339,12 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      if([...existing,...c.assets].reduce((n,a)=>n+a.bytes,0)>64*1024*1024)throw new DomainError(409,"Map asset quota");
      s.mapAssets=[...existing,...c.assets];resourceId=c.assets[0]!.assetId;break;
     }
+    case "scene.importStack":{
+     assertGM(p);if(s.combat)throw new DomainError(409,"End combat before importing a level stack");if(s.archives.length+c.maps.length>30)throw new DomainError(409,"Scene limit");if(c.activeIndex>=c.maps.length)throw new DomainError(400,"Invalid active floor");
+     for(const m of c.maps)assertObjectAssets(s,[...m.objects,...(m.terrainArt?.atlases??[])]);
+     const levels=c.maps.map(m=>{const level=fresh({id:randomUUID(),name:m.name,width:m.width,height:m.height,cellFeet:m.cellFeet,movementMode:m.movementMode,fog:true,visionRadius:m.visionRadius,visionMode:m.visionMode,lighting:m.lighting,terrainArt:m.terrainArt,areas:m.areas?.map(a=>({...a,id:randomUUID()}))});level.tiles=m.tiles;level.walls=m.walls.map(w=>({...w,id:randomUUID()}));level.lights=m.lights.map(l=>({...l,id:randomUUID()}));level.objects=m.objects.map(o=>({...o,id:randomUUID()}));return level});
+     const target=levels[c.activeIndex]!;s.archives.push(...levels.filter(l=>l!==target));activate(s,target);resourceId=target.scene.id;break;
+    }
     case "scene.import":{
      assertGM(p);if(s.archives.length>=30)throw new DomainError(409,"Scene limit");
      const m=c.map;assertObjectAssets(s,[...m.objects,...(m.terrainArt?.atlases??[])]);resourceId=randomUUID();
