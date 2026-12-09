@@ -9,12 +9,13 @@ const license=readFileSync(join(root,"LICENSE.md"),"utf8");if(!license.includes(
 const source=JSON.parse(readFileSync(join(models,"SOURCES.json"),"utf8"));if(source.license!=="CC0-1.0"||source.models.length!==keys.length)fail("source manifest or license mismatch");
 for(const key of keys){
  const model=JSON.parse(readFileSync(join(models,key+".json"),"utf8")),sprite=readFileSync(join(models,key+".svg"),"utf8");
- if(!source.models.some(x=>x.key===key))fail("missing provenance for "+key);
+ const provenance=source.models.find(x=>x.key===key);if(!provenance||!/^([a-f0-9]{40})$/.test(provenance.blob)||!provenance.source.startsWith("3d/mini-dungeon/"))fail("missing or invalid provenance for "+key);
  if(!Array.isArray(model.positions)||!model.positions.length||model.positions.length%3)fail("invalid positions "+key);
  const vertices=model.positions.length/3;
  if(model.normals.length!==model.positions.length||model.uvs.length!==vertices*2||!model.indices.length||model.indices.length%3)fail("invalid vertex attributes "+key);
  if(!model.positions.every(Number.isFinite)||!model.normals.every(Number.isFinite)||!model.uvs.every(Number.isFinite))fail("non-finite vertex data "+key);
  if(!model.indices.every(i=>Number.isInteger(i)&&i>=0&&i<vertices))fail("invalid indices "+key);
+ if(provenance.vertices!==vertices||provenance.triangles!==model.indices.length/3)fail("source geometry counts do not match "+key);
  if(!Array.isArray(model.bounds)||model.bounds.length!==3||!Number.isFinite(model.bounds[0])||model.bounds[0]<=0||!Number.isFinite(model.bounds[1])||model.bounds[1]<0||!Number.isFinite(model.bounds[2])||model.bounds[2]<=0)fail("invalid bounds "+key);
  if(!sprite.includes("<svg")||!sprite.includes("<path"))fail("invalid projected sprite "+key);
 }
