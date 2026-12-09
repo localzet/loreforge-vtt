@@ -31,7 +31,7 @@ export function MapAssetLibrary({assets,access,onSelect,expanded=false}:{expande
    const entries:MapAssetPack["assets"]=[];
    for(const f of batch){
     const image=await prepareRaster(f,atlas,atlasTerrain);
-    entries.push(await makeAssetEntry(image,{assetId:crypto.randomUUID(),name:(f.name.replace(/\.[^.]+$/,"")+(atlas?" — Atlas 4×4":"")).slice(0,120),author,license,category:atlas?"Terrain":uploadCategory,tags:tags.split(",").map(t=>t.trim()).filter(Boolean),source,pack:packName||undefined,width,height}));
+    entries.push(await makeAssetEntry(image,{assetId:crypto.randomUUID(),name:(f.name.replace(/\.[^.]+$/,"")+(atlas?" — Atlas 4×4":"")).slice(0,120),author,license,category:atlas?"Terrain":uploadCategory,tags:[...tags.split(",").map(t=>t.trim()).filter(Boolean),...(atlas?["terrain:"+atlasTerrain]:[])],source,pack:packName||undefined,width,height}));
    }
    const pack=mapAssetPackSchema.parse({format:"loreforge-map-assets",version:1,assets:entries});if(new Blob([JSON.stringify(pack)]).size>8*1024*1024)throw Error("Подготовленный набор больше 8 МиБ; разбейте выборку");setPending(pack);
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
