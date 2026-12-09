@@ -9,10 +9,10 @@ test("Forge Studio: 2D editor, multi-level viewport and 3D gizmos",{timeout:9000
  await page.getByRole("button",{name:"Войти",exact:true}).click();
  await expect(page.locator("header")).toContainText("Онлайн");
  const first=(await session()).scene.id;
- expect((await cmd({type:"object.create",sceneId:first,object:{name:"Archived prop",x:2,y:2,width:1,height:1,kind:"crate",hidden:false}})).ok()).toBeTruthy();
+ const archivedCreate=await cmd({type:"object.create",sceneId:first,object:{name:"Archived prop",x:2,y:2,width:1,height:1,kind:"crate",hidden:false}});expect(archivedCreate.ok()).toBeTruthy();const archivedPropId=(await archivedCreate.json()).resourceId;
  expect((await cmd({type:"scene.create",name:"Current forge floor",width:12,height:10})).ok()).toBeTruthy();
  const current=(await session()).scene.id;
- expect((await cmd({type:"object.create",sceneId:current,object:{name:"Current prop",x:3,y:3,width:2,height:1,kind:"table",hidden:false}})).ok()).toBeTruthy();
+ const currentCreate=await cmd({type:"object.create",sceneId:current,object:{name:"Current prop",x:3,y:3,width:2,height:1,kind:"table",hidden:false}});expect(currentCreate.ok()).toBeTruthy();const currentPropId=(await currentCreate.json()).resourceId;
  await page.getByRole("button",{name:"Редактор 2D",exact:true}).click();
  await expect(page.locator(".roster-panel")).toBeVisible();
  await expect(page.locator(".editor-inspector")).toBeVisible();
@@ -25,6 +25,7 @@ test("Forge Studio: 2D editor, multi-level viewport and 3D gizmos",{timeout:9000
  const archivedName=(await session()).scenes.find((s:{id:string})=>s.id===first).name;
  await page.getByLabel("Показать этаж "+archivedName).check();
  await expect(page.locator(".stack-level-row")).toHaveCount(2);
+ await expect(page.locator(".stack-level-row button.selected")).toHaveText("Current forge floor");
  await page.getByLabel("Редактировать объекты в 3D").check();
  await page.locator(".stack-object-row").filter({hasText:"Current prop"}).click();
  await expect(page.locator(".stack-gizmo-tools button").filter({hasText:"Перемещение"})).toBeVisible();
@@ -36,4 +37,7 @@ test("Forge Studio: 2D editor, multi-level viewport and 3D gizmos",{timeout:9000
  await page.getByRole("button",{name:"Редактор 2D",exact:true}).click();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
  await page.screenshot({path:info.outputPath("forge-editor-mobile.png"),fullPage:true});
+ expect((await cmd({type:"object.delete",sceneId:current,objectId:currentPropId})).ok()).toBeTruthy();
+ expect((await cmd({type:"scene.activate",sceneId:first})).ok()).toBeTruthy();
+ expect((await cmd({type:"object.delete",sceneId:first,objectId:archivedPropId})).ok()).toBeTruthy();
 });
