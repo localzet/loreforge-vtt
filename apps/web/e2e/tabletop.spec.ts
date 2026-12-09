@@ -16,7 +16,7 @@ test("two browsers: login, permission-filtered tokens, move, dice",async({browse
   await expect(player.locator(".rolls li").first()).toContainText("1d20");await expect(gm.locator(".rolls li").first()).toHaveText(await player.locator(".rolls li").first().innerText());
   await expect(player.locator(".dice-preview strong")).toBeVisible();
   await expect(player.locator(".dice-preview canvas")).toBeVisible();
- }finally{await g.close();await p.close()}
+ }finally{try{if((await session()).scene.id!==previousSceneId)await cmd({type:"scene.activate",sceneId:previousSceneId})}finally{await g.close();await p.close()}}
 });
 
 test("named players, private chat and fog-authorized map image",{timeout:90000},async({browser,request})=>{
@@ -75,6 +75,7 @@ test("raster object library: upload, stamp, fog-filtered rendering",{timeout:900
  const headers=(token:string)=>({Authorization:"Bearer "+token});
  const cmd=async(data:object)=>request.post("/api/v1/commands",{headers:headers(gmToken),data:{id:crypto.randomUUID(),...data}});
  const session=async()=> (await (await request.get("/api/v1/session",{headers:headers(gmToken)})).json()).snapshot;
+ const previousSceneId=(await session()).scene.id;
  try{
   expect((await cmd({type:"scene.create",name:"Asset editor test",width:6,height:6})).ok()).toBeTruthy();
   const sceneId=(await session()).scene.id;
