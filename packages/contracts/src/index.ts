@@ -138,6 +138,9 @@ export type MapFile=z.infer<typeof mapFileSchema>;
 export type Cell=z.infer<typeof pointSchema>;
 export type Wall=z.infer<typeof wallInput>&{id:string};
 export type Light=z.infer<typeof lightInput>&{id:string};
+export const floorLinkInput=z.object({name:z.string().trim().min(1).max(80),from:z.object({sceneId:id,x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59)}).strict(),to:z.object({sceneId:id,x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59)}).strict()}).strict();
+export const floorLinkSchema=floorLinkInput.extend({id}).strict();
+export type FloorLink=z.infer<typeof floorLinkSchema>;
 export type SceneMeta={terrainArt?:TerrainArt;movementMode?:"orthogonal"|"diagonal"|"diagonal-1.5";visionMode?:"party"|"individual";lighting?:"ambient"|"dark";areas?:MapArea[];cellFeet?:number;id:string;name:string;width:number;height:number;fog:boolean;visionRadius:number;backgroundId?:string;backgroundTilesId?:string};
 export const tokenInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),owner:ownerSchema,hidden:z.boolean(),darkvision:z.number().int().min(0).max(20).optional(),actorId:id.optional()}).strict();
 export const draftBundleNode=z.object({key:z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/),entity:entityInput,sheet:sheetInput.optional()}).strict();
@@ -261,6 +264,9 @@ export const commandSchema=z.discriminatedUnion("type",[
 
  z.object({type:z.literal("scene.create"),id,name:z.string().trim().min(1).max(120),width:z.number().int().min(5).max(60),height:z.number().int().min(5).max(60)}).strict(),
  z.object({type:z.literal("scene.activate"),id,sceneId:id}).strict(),
+ z.object({type:z.literal("floorLink.create"),id,sceneId:id,link:floorLinkInput}).strict(),
+ z.object({type:z.literal("floorLink.delete"),id,sceneId:id,linkId:id}).strict(),
+ z.object({type:z.literal("floorLink.travel"),id,sceneId:id,linkId:id,tokens:z.array(z.object({id,revision:z.number().int().nonnegative()}).strict()).min(1).max(20)}).strict(),
  z.object({type:z.literal("wall.create"),id,sceneId:id,wall:wallInput}).strict(),
  z.object({type:z.literal("wall.toggle"),id,sceneId:id,wallId:id}).strict(),
  z.object({type:z.literal("wall.delete"),id,sceneId:id,wallId:id}).strict(),
@@ -303,7 +309,7 @@ export type Combat={enforceMovement?:boolean;id:string;phase:"setup"|"active";ro
 // Internal compact exploration memory; never included in the public Snapshot type.
 export type VisionMemory={owner:string;bits:string};
 export type SceneData={individualExplored?:VisionMemory[];combat:Combat|null;scene:SceneMeta;tokens:Token[];tiles:Tile[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[]};
-export type Snapshot={requestableRules?:RequestableRule[];ruleRequests?:RuleRequest[];mapPrefabs?:MapPrefab[];mapAssets?:MapAsset[];extensions?:InstalledExtension[];audioTracks?:AudioTrack[];audioPlaylists?:AudioPlaylist[];audioPlayback?:AudioPlayback|null;audioChannels?:Partial<Record<AudioLayer,Omit<AudioPlayback,"playlist">>>;illuminated?:Cell[];areaCells?:{id:string;name:string;color:MapArea["color"];cells:Cell[]}[];sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];templates:SheetTemplate[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[];preparations:PreparationDraft[]};
+export type Snapshot={floorLinks?:FloorLink[];requestableRules?:RequestableRule[];ruleRequests?:RuleRequest[];mapPrefabs?:MapPrefab[];mapAssets?:MapAsset[];extensions?:InstalledExtension[];audioTracks?:AudioTrack[];audioPlaylists?:AudioPlaylist[];audioPlayback?:AudioPlayback|null;audioChannels?:Partial<Record<AudioLayer,Omit<AudioPlayback,"playlist">>>;illuminated?:Cell[];areaCells?:{id:string;name:string;color:MapArea["color"];cells:Cell[]}[];sequence:number;combat:Combat|null;scene:SceneMeta;scenes:SceneMeta[];walls:Wall[];lights:Light[];objects:MapObject[];explored:Cell[];visible:Cell[];tokens:Token[];characters:Character[];tiles:Tile[];rolls:Roll[];macros:DiceMacro[];rules:RuleDefinition[];templates:SheetTemplate[];chat:ChatMessage[];entities:Entity[];relations:Relation[];drafts:Draft[];bundles:DraftBundle[];preparations:PreparationDraft[]};
 export type Receipt={ok:true;sequence:number;resourceId?:string};
 
 export const contentKinds=["spell","creature","item","class","species","background","feat","condition","rule"] as const;
