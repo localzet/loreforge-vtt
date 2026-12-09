@@ -78,11 +78,12 @@ export function project(s:RoomState,p:Principal):Snapshot{
  const tokens=s.tokens.filter(t=>!t.hidden&&(!s.scene.fog||visibleKeys.has(key(t)))).map(t=>{const {actorId,...safe}=t;return actorId&&ownActors.has(actorId)?{...safe,actorId}:safe});
  const tokenIds=new Set(tokens.map(t=>t.id));
  const combat=s.combat?{...s.combat,turnTokenId:s.combat.turnTokenId&&tokenIds.has(s.combat.turnTokenId)?s.combat.turnTokenId:null,combatants:s.combat.combatants.filter(a=>tokenIds.has(a.tokenId)).map(a=>{if(p.role==="player"&&s.tokens.some(t=>t.id===a.tokenId&&t.owner===p.id))return a;const {movementBase:_base,movementRemaining:_remaining,economy:_economy,economyRevision:_revision,...safe}=a;return safe})}:null;
- const {areas:_secretAreas,terrainArt,...safeScene}=s.scene;
+ const {areas:_secretAreas,terrainArt,terrainMaterials,...safeScene}=s.scene;
  const projectedTiles=s.scene.fog?s.tiles.filter(t=>exploredKeys.has(key(t))):s.tiles;
  const knownTerrain=new Set(projectedTiles.map(t=>t.terrain));
  const publicArt=terrainArt?{style:terrainArt.style,atlases:terrainArt.style==="textured"?terrainArt.atlases.filter(a=>knownTerrain.has(a.terrain)):[]}:undefined;
- const scene={...safeScene,...(publicArt?{terrainArt:publicArt}:{}),...(s.scene.fog?{backgroundId:undefined}:{})};
+ const publicMaterials=terrainMaterials?Object.fromEntries(Object.entries(terrainMaterials).filter(([kind])=>projectedTiles.some(t=>t.terrain===kind))):undefined;
+ const scene={...safeScene,terrainMaterials:publicMaterials,...(publicArt?{terrainArt:publicArt}:{}),...(s.scene.fog?{backgroundId:undefined}:{})};
  const areaViews=areas.filter(a=>!a.hidden).map(({hidden,cells,...a})=>({...a,cells:s.scene.fog?cells.filter(c=>visibleKeys.has(key(c))):cells})).filter(a=>a.cells.length);
  const activeAudio=new Set([s.audioPlayback?.assetId,s.audioChannels?.ambience?.assetId,s.audioChannels?.effects?.assetId]);
  const playback=s.audioPlayback?(({playlist:_playlist,...safe})=>safe)(s.audioPlayback):s.audioPlayback;
@@ -230,6 +231,17 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
      assertGM(p);if(s.combat?.phase==="active")throw new DomainError(409,"End combat before changing movement mode");remember(s);s.scene={...s.scene,movementMode:c.mode};break;
     case "map.terrainArt":
      assertGM(p);assertObjectAssets(s,c.art.atlases);remember(s);s.scene={...s.scene,terrainArt:c.art};break;
+    case "map.atmosphere":
+     assertGM(p);remember(s);s.scene={...s.scene,atmosphere:c.atmosphere??undefined};break;
+    case "map.material":{
+     assertGM(p);remember(s);const materials={...s.scene.terrainMaterials};if(c.material)materials[c.terrain]=c.material;else delete materials[c.terrain];s.scene={...s.scene,terrainMaterials:materials};break;
+    }
+    case "object.material":{
+     assertGM(p);const object=s.objects.find(o=>o.id===c.objectId);if(!object)throw new DomainError(404,"Object unavailable");remember(s);if(c.material)object.material=c.material;else delete object.material;break;
+    }
+    case "light.appearance":{
+     assertGM(p);const light=s.lights.find(l=>l.id===c.lightId);if(!light)throw new DomainError(404,"Light not found");remember(s);if(c.appearance)light.appearance=c.appearance;else delete light.appearance;break;
+    }
     case "map.lighting":
      assertGM(p);remember(s);s.scene={...s.scene,lighting:c.lighting};break;
     case "area.create":
@@ -342,7 +354,7 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
     case "scene.importStack":{
      assertGM(p);if(s.combat)throw new DomainError(409,"End combat before importing a level stack");if(s.archives.length+c.maps.length>30)throw new DomainError(409,"Scene limit");if(c.activeIndex>=c.maps.length)throw new DomainError(400,"Invalid active floor");
      for(const m of c.maps)assertObjectAssets(s,[...m.objects,...(m.terrainArt?.atlases??[])]);
-     const levels=c.maps.map(m=>{const level=fresh({id:randomUUID(),name:m.name,width:m.width,height:m.height,cellFeet:m.cellFeet,movementMode:m.movementMode,fog:true,visionRadius:m.visionRadius,visionMode:m.visionMode,lighting:m.lighting,terrainArt:m.terrainArt,areas:m.areas?.map(a=>({...a,id:randomUUID()}))});level.tiles=m.tiles;level.walls=m.walls.map(w=>({...w,id:randomUUID()}));level.lights=m.lights.map(l=>({...l,id:randomUUID()}));level.objects=m.objects.map(o=>({...o,id:randomUUID()}));return level});
+     const levels=c.maps.map(m=>{const level=fresh({id:randomUUID(),name:m.name,width:m.width,height:m.height,cellFeet:m.cellFeet,movementMode:m.movementMode,fog:true,visionRadius:m.visionRadius,visionMode:m.visionMode,lighting:m.lighting,atmosphere:m.atmosphere,terrainMaterials:m.terrainMaterials,terrainArt:m.terrainArt,areas:m.areas?.map(a=>({...a,id:randomUUID()}))});level.tiles=m.tiles;level.walls=m.walls.map(w=>({...w,id:randomUUID()}));level.lights=m.lights.map(l=>({...l,id:randomUUID()}));level.objects=m.objects.map(o=>({...o,id:randomUUID()}));return level});
      const links=(c.links??[]).map(l=>{const endpoint=(e:typeof l.from)=>{const level=levels[e.floor];if(!level||!inBounds(level.scene,e)||level.tiles.some(t=>t.x===e.x&&t.y===e.y&&t.terrain==="wall"))throw new DomainError(400,"Invalid stack portal endpoint");return {sceneId:level.scene.id,x:e.x,y:e.y}};if(l.from.floor===l.to.floor)throw new DomainError(400,"Invalid stack portal");return {id:randomUUID(),name:l.name,from:endpoint(l.from),to:endpoint(l.to)}});
      if((s.floorLinks?.length??0)+links.length>128)throw new DomainError(409,"Portal limit");s.floorLinks=[...(s.floorLinks??[]),...links];
      const target=levels[c.activeIndex]!;s.archives.push(...levels.filter(l=>l!==target));activate(s,target);resourceId=target.scene.id;break;
@@ -350,7 +362,7 @@ export function applyCommand(s:RoomState,p:Principal,c:Command):string|undefined
     case "scene.import":{
      assertGM(p);if(s.archives.length>=30)throw new DomainError(409,"Scene limit");
      const m=c.map;assertObjectAssets(s,[...m.objects,...(m.terrainArt?.atlases??[])]);resourceId=randomUUID();
-     const scene=fresh({id:resourceId,name:m.name,width:m.width,height:m.height,cellFeet:m.cellFeet,movementMode:m.movementMode,fog:true,visionRadius:m.visionRadius,visionMode:m.visionMode,lighting:m.lighting,terrainArt:m.terrainArt,areas:m.areas?.map(a=>({...a,id:randomUUID()}))});
+     const scene=fresh({id:resourceId,name:m.name,width:m.width,height:m.height,cellFeet:m.cellFeet,movementMode:m.movementMode,fog:true,visionRadius:m.visionRadius,visionMode:m.visionMode,lighting:m.lighting,atmosphere:m.atmosphere,terrainMaterials:m.terrainMaterials,terrainArt:m.terrainArt,areas:m.areas?.map(a=>({...a,id:randomUUID()}))});
      scene.tiles=m.tiles;scene.walls=m.walls.map(w=>({...w,id:randomUUID()}));scene.lights=m.lights.map(l=>({...l,id:randomUUID()}));scene.objects=m.objects.map(o=>({...o,id:randomUUID()}));
      activate(s,scene);break;
     }
