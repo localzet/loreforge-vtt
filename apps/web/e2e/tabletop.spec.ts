@@ -47,8 +47,15 @@ test("raster object library: upload, stamp, fog-filtered rendering",{timeout:900
   await expect(gm.locator(".map-decoration image")).toHaveCount(1,{timeout:15000});
   await expect(player.locator(".map-decoration image")).toHaveCount(0);
   expect((await request.get("/api/v1/map-assets/"+assetId,{headers:headers(playerToken)})).status()).toBe(404);
-  const reveal=await cmd({type:"fog.reveal",sceneId,cells:[{x:1,y:1}]});expect(reveal.ok(),`fog.reveal HTTP ${reveal.status()}: ${await reveal.text()}`).toBeTruthy();
+  await gm.getByText("Текстуры материалов / Autotile",{exact:true}).click();
+  await gm.getByLabel("Атлас: Трава",{exact:true}).selectOption(assetId);
+  expect((await cmd({type:"tile.paint",sceneId,x:1,y:1,terrain:"grass"})).ok()).toBeTruthy();
+  await expect(gm.locator(".terrain-art use")).toHaveCount(1,{timeout:15000});
+  await expect(player.locator(".terrain-art use")).toHaveCount(0);
+  const reveal=await cmd({type:"fog.reveal",sceneId,cells:[{x:1,y:1}]});
+  expect(reveal.ok(),`fog.reveal HTTP ${reveal.status()}: ${await reveal.text()}`).toBeTruthy();
   await expect(player.locator(".map-decoration image")).toHaveCount(1,{timeout:15000});
+  await expect(player.locator(".terrain-art use")).toHaveCount(1,{timeout:15000});
   expect((await request.get("/api/v1/map-assets/"+assetId,{headers:headers(playerToken)})).ok()).toBeTruthy();
   await gm.getByRole("button",{name:"Завершить расстановку"}).click();
   await gm.getByText(/Менеджер слоёв \/ Layers/).click();
@@ -60,13 +67,7 @@ test("raster object library: upload, stamp, fog-filtered rendering",{timeout:900
   await expect(gm.getByRole("button",{name:/E2E saved rug/})).toBeVisible();
   await gm.getByRole("button",{name:"Скрыть от игроков",exact:true}).click();
   await expect(player.locator(".map-decoration image")).toHaveCount(0);
-  await gm.getByText("Текстуры материалов / Autotile",{exact:true}).click();
-  await gm.getByLabel("Атлас: Трава",{exact:true}).selectOption(assetId);
-  expect((await cmd({type:"tile.paint",sceneId,x:4,y:4,terrain:"grass"})).ok()).toBeTruthy();
-  await expect(gm.locator(".terrain-art use")).toHaveCount(1,{timeout:15000});
-  await expect(player.locator(".terrain-art use")).toHaveCount(0);
-  expect((await cmd({type:"fog.reveal",sceneId,cells:[{x:4,y:4}]})).ok()).toBeTruthy();
-  await expect(player.locator(".terrain-art use")).toHaveCount(1,{timeout:15000});
+  await expect(player.locator(".terrain-art use")).toHaveCount(1);
  }finally{try{await cmd({type:"scene.activate",sceneId:previousSceneId})}finally{await g.close();await p.close()}}
 });
 
