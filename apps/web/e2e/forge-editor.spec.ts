@@ -30,4 +30,10 @@ test("Forge Studio: 2D editor, multi-level viewport and 3D gizmos",{timeout:9000
  await expect(page.locator(".stack-gizmo-tools button").filter({hasText:"Перемещение"})).toBeVisible();
  await expect(page.locator(".stack-properties")).toContainText("Current prop");
  await page.screenshot({path:info.outputPath("forge-editor-3d.png")});
+ await page.setViewportSize({width:390,height:844});
+ await expect(page.locator(".stack-workbench")).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
+ await page.getByRole("button",{name:"Редактор 2D",exact:true}).click();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
+ await page.screenshot({path:info.outputPath("forge-editor-mobile.png"),fullPage:true});
 });
