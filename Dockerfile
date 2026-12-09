@@ -47,7 +47,8 @@ RUN mkdir /runtime-data && chown 1000:1000 /runtime-data
 FROM gcr.io/distroless/nodejs22-debian13:nonroot AS runtime-base
 
 FROM node:22-trixie-slim AS glibc-patch
-COPY --from=runtime-base /var/lib/dpkg/status /tmp/distroless-status
+COPY --from=runtime-base /var/lib/dpkg/status.d/libc6 /tmp/distroless-libc6
+COPY --from=runtime-base /var/lib/dpkg/status.d/libc6.md5sums /tmp/distroless-libc6.md5sums
 COPY scripts/patch-distroless-glibc.mjs /tmp/patch-distroless-glibc.mjs
 RUN apt-get update \
  && apt-get install -y --no-install-recommends --only-upgrade libc6 libc-bin \
@@ -57,7 +58,6 @@ RUN apt-get update \
 
 FROM runtime-base AS runtime
 COPY --from=glibc-patch /patch-root/ /
-COPY --from=glibc-patch /merged-status /var/lib/dpkg/status
 COPY --from=glibc-patch /patch-manifest.json /usr/share/loreforge/glibc-patch.json
 WORKDIR /app
 ENV NODE_ENV=production PORT=3000 DB_PATH=/data/loreforge.sqlite WEB_ROOT=/app/apps/web/dist HOME=/data PATH=/nodejs/bin:/usr/local/bin:/usr/bin:/bin
