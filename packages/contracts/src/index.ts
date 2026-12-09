@@ -85,7 +85,14 @@ export type Character=SheetInput & {id:string;revision:number;timedConditions?:T
 export function effectiveConditions(actor:Character):Condition[]{return [...new Set([...(actor.vitals?.conditions??[]),...(actor.timedConditions??[]).map(e=>e.condition)])]}
 export const pointSchema=z.object({x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59)}).strict();
 export const wallInput=z.object({ax:z.number().finite().min(0).max(60),ay:z.number().finite().min(0).max(60),bx:z.number().finite().min(0).max(60),by:z.number().finite().min(0).max(60),door:z.boolean(),open:z.boolean()}).strict().refine(w=>w.ax!==w.bx||w.ay!==w.by,{message:"Zero-length wall"});
-export const lightInput=z.object({x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),radius:z.number().int().min(1).max(20)}).strict();
+export const forgeColor=z.string().regex(/^#[0-9a-fA-F]{6}$/);
+export const forgeMaterialSchema=z.object({color:forgeColor,roughness:z.number().finite().min(.05).max(1),metallic:z.number().finite().min(0).max(1),emissive:forgeColor,emission:z.number().finite().min(0).max(2)}).strict();
+export type ForgeMaterial=z.infer<typeof forgeMaterialSchema>;
+export const forgeAtmosphereSchema=z.object({weather:z.enum(["none","mist","rain","snow","embers"]),fogDensity:z.number().finite().min(0).max(.08),fogColor:forgeColor,ambient:z.number().finite().min(.05).max(2),exposure:z.number().finite().min(.15).max(2),sunColor:forgeColor,sunIntensity:z.number().finite().min(0).max(2),glow:z.number().finite().min(0).max(1),particleRate:z.number().int().min(0).max(250),wind:z.number().finite().min(-2).max(2)}).strict();
+export type ForgeAtmosphere=z.infer<typeof forgeAtmosphereSchema>;
+export const forgeLightSchema=z.object({color:forgeColor,intensity:z.number().finite().min(0).max(4),flicker:z.number().finite().min(0).max(1),height:z.number().finite().min(.2).max(4)}).strict();
+export type ForgeLight=z.infer<typeof forgeLightSchema>;
+export const lightInput=z.object({appearance:forgeLightSchema.optional(),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),radius:z.number().int().min(1).max(20)}).strict();
 export const areaInput=z.object({name:z.string().trim().min(1).max(80),from:pointSchema,to:pointSchema,kind:z.enum(["circle","square","line"]),color:z.enum(["amber","blue","red","green"]),hidden:z.boolean()}).strict();
 export type MapArea=z.infer<typeof areaInput>&{id:string};
 export const mapAssetMime=z.enum(["image/png","image/jpeg","image/webp"]);
@@ -98,7 +105,7 @@ export const mapAssetPackSchema=z.object({format:z.literal("loreforge-map-assets
 export type MapAssetPack=z.infer<typeof mapAssetPackSchema>;
 export const builtinModelKeys=["chest","barrel","column","stairs","rocks","gate","trap","wood-support","banner","coin","dirt","floor-detail","floor","shield-rectangle","shield-round","stones","wall-half","wall-narrow","wall-opening","wall","weapon-spear","weapon-sword","wood-structure"] as const;
 export type BuiltinModelKey=typeof builtinModelKeys[number];
-export const mapObjectInput=z.object({modelKey:z.enum(builtinModelKeys).optional(),name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),width:z.number().int().min(1).max(20),height:z.number().int().min(1).max(20),kind:z.enum(["table","chair","crate","tree","rock","stairs","marker"]),hidden:z.boolean(),layer:z.enum(["ground","prop","overlay"]).optional(),order:z.number().int().min(-100).max(100).optional(),opacity:z.number().finite().min(0.1).max(1).optional(),assetId:id.optional(),rotation:z.union([z.literal(0),z.literal(90),z.literal(180),z.literal(270)]).optional(),flipX:z.boolean().optional(),flipY:z.boolean().optional()}).strict();
+export const mapObjectInput=z.object({material:forgeMaterialSchema.optional(),modelKey:z.enum(builtinModelKeys).optional(),name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),width:z.number().int().min(1).max(20),height:z.number().int().min(1).max(20),kind:z.enum(["table","chair","crate","tree","rock","stairs","marker"]),hidden:z.boolean(),layer:z.enum(["ground","prop","overlay"]).optional(),order:z.number().int().min(-100).max(100).optional(),opacity:z.number().finite().min(0.1).max(1).optional(),assetId:id.optional(),rotation:z.union([z.literal(0),z.literal(90),z.literal(180),z.literal(270)]).optional(),flipX:z.boolean().optional(),flipY:z.boolean().optional()}).strict();
 export type MapObject=z.infer<typeof mapObjectInput>&{id:string};
 export const mapPrefabSchema=z.object({id,name:z.string().trim().min(1).max(80),objects:z.array(mapObjectInput).min(1).max(32)}).strict().superRefine((p,ctx)=>{
  if(Math.min(...p.objects.map(o=>o.x))!==0||Math.min(...p.objects.map(o=>o.y))!==0||p.objects.some(o=>o.x+o.width>60||o.y+o.height>60))ctx.addIssue({code:"custom",message:"Prefab must have normalized bounds"});
@@ -117,12 +124,14 @@ export const objectBatchOperation=z.discriminatedUnion("kind",[
 ]);
 export type ObjectBatchOperation=z.infer<typeof objectBatchOperation>;
 export const terrainKind=z.enum(["stone","grass","water","difficult","wall"]);
+export const forgeTerrainMaterialsSchema=z.object({stone:forgeMaterialSchema.optional(),grass:forgeMaterialSchema.optional(),water:forgeMaterialSchema.optional(),difficult:forgeMaterialSchema.optional(),wall:forgeMaterialSchema.optional()}).strict();
+export type ForgeTerrainMaterials=z.infer<typeof forgeTerrainMaterialsSchema>;
 export const terrainArtSchema=z.object({style:z.enum(["flat","textured"]),atlases:z.array(z.object({terrain:terrainKind,assetId:id}).strict()).max(5)}).strict().superRefine((art,ctx)=>{
  if(new Set(art.atlases.map(a=>a.terrain)).size!==art.atlases.length)ctx.addIssue({code:"custom",message:"Duplicate terrain atlas"});
 });
 export type TerrainArt=z.infer<typeof terrainArtSchema>;
 export const mapFileSchema=z.object({
- format:z.literal("loreforge-map"),version:z.literal(1),name:z.string().trim().min(1).max(120),
+ atmosphere:forgeAtmosphereSchema.optional(),terrainMaterials:forgeTerrainMaterialsSchema.optional(),format:z.literal("loreforge-map"),version:z.literal(1),name:z.string().trim().min(1).max(120),
  width:z.number().int().min(5).max(60),height:z.number().int().min(5).max(60),cellFeet:z.number().finite().min(1).max(100),
  visionRadius:z.number().int().min(1).max(15),movementMode:z.enum(["orthogonal","diagonal","diagonal-1.5"]).optional(),visionMode:z.enum(["party","individual"]).optional(),lighting:z.enum(["ambient","dark"]).optional(),terrainArt:terrainArtSchema.optional(),areas:z.array(areaInput).max(30).optional(),tiles:z.array(pointSchema.extend({terrain:z.enum(["stone","grass","water","difficult","wall"])})).max(3600),
  walls:z.array(wallInput).max(500),lights:z.array(lightInput).max(100),objects:z.array(mapObjectInput).max(300).default([])
@@ -141,7 +150,7 @@ export type Light=z.infer<typeof lightInput>&{id:string};
 export const floorLinkInput=z.object({name:z.string().trim().min(1).max(80),from:z.object({sceneId:id,x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59)}).strict(),to:z.object({sceneId:id,x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59)}).strict()}).strict();
 export const floorLinkSchema=floorLinkInput.extend({id}).strict();
 export type FloorLink=z.infer<typeof floorLinkSchema>;
-export type SceneMeta={terrainArt?:TerrainArt;movementMode?:"orthogonal"|"diagonal"|"diagonal-1.5";visionMode?:"party"|"individual";lighting?:"ambient"|"dark";areas?:MapArea[];cellFeet?:number;id:string;name:string;width:number;height:number;fog:boolean;visionRadius:number;backgroundId?:string;backgroundTilesId?:string};
+export type SceneMeta={atmosphere?:ForgeAtmosphere;terrainMaterials?:ForgeTerrainMaterials;terrainArt?:TerrainArt;movementMode?:"orthogonal"|"diagonal"|"diagonal-1.5";visionMode?:"party"|"individual";lighting?:"ambient"|"dark";areas?:MapArea[];cellFeet?:number;id:string;name:string;width:number;height:number;fog:boolean;visionRadius:number;backgroundId?:string;backgroundTilesId?:string};
 export const tokenInput=z.object({name:z.string().trim().min(1).max(80),x:z.number().int().min(0).max(59),y:z.number().int().min(0).max(59),owner:ownerSchema,hidden:z.boolean(),darkvision:z.number().int().min(0).max(20).optional(),actorId:id.optional()}).strict();
 export const draftBundleNode=z.object({key:z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/),entity:entityInput,sheet:sheetInput.optional()}).strict();
 export const draftEndpoint=z.discriminatedUnion("type",[z.object({type:z.literal("existing"),id}).strict(),z.object({type:z.literal("new"),key:z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/)}).strict()]);
@@ -206,6 +215,10 @@ export const commandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("media.stop"),id,generation:id,channel:audioLayerSchema.optional()}).strict(),
  z.object({type:z.literal("map.movementMode"),id,sceneId:id,mode:z.enum(["orthogonal","diagonal","diagonal-1.5"])}).strict(),
  z.object({type:z.literal("map.terrainArt"),id,sceneId:id,art:terrainArtSchema}).strict(),
+ z.object({type:z.literal("map.atmosphere"),id,sceneId:id,atmosphere:forgeAtmosphereSchema.nullable()}).strict(),
+ z.object({type:z.literal("map.material"),id,sceneId:id,terrain:terrainKind,material:forgeMaterialSchema.nullable()}).strict(),
+ z.object({type:z.literal("object.material"),id,sceneId:id,objectId:id,material:forgeMaterialSchema.nullable()}).strict(),
+ z.object({type:z.literal("light.appearance"),id,sceneId:id,lightId:id,appearance:forgeLightSchema.nullable()}).strict(),
  z.object({type:z.literal("map.lighting"),id,sceneId:id,lighting:z.enum(["ambient","dark"])}).strict(),
  z.object({type:z.literal("area.create"),id,sceneId:id,area:areaInput}).strict(),
  z.object({type:z.literal("area.delete"),id,sceneId:id,areaId:id}).strict(),
