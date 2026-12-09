@@ -36,7 +36,7 @@ jobs:
           git checkout --detach "$EXPECTED_SHA"
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - name: Build candidate
-        run: docker build -t loreforge-upgrade-candidate .
+        run: docker build --pull -t loreforge-upgrade-candidate .
       - name: Seed old published image, upgrade same data and verify
         env:
           GH_TOKEN: ${{ github.token }}
