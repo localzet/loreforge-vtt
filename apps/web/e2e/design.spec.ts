@@ -25,7 +25,7 @@ for(const viewport of [{width:1440,height:900},{width:1280,height:720},{width:39
   await expect(inspector).not.toHaveAttribute("open","");
   expect(await board.evaluate(el=>el.scrollHeight-el.clientHeight)).toBeLessThanOrEqual(2);
   await expect(page.getByRole("button",{name:"Чат",exact:true})).toHaveAttribute("aria-pressed","true");
-  if(viewport.width>850){expect(rail!.x).toBeGreaterThan(map!.x+map!.width);expect(Math.abs(rail!.y-(await page.locator(".tabletop").boundingBox())!.y)).toBeLessThan(3)}
+  if(viewport.width>850){const tabletop=await page.locator(".tabletop").boundingBox(),dock=await page.locator(".session-rail").boundingBox();expect(tabletop&&dock).toBeTruthy();expect(dock!.y).toBeGreaterThan(tabletop!.y+tabletop!.height-1);expect(rail!.y).toBeGreaterThanOrEqual(dock!.y-1);expect(rail!.x+rail!.width).toBeLessThanOrEqual(dock!.x+dock!.width+1)}
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width+1);
   await page.getByRole("button",{name:"Бой",exact:true}).click();await expect(page.getByRole("heading",{name:"Бой",exact:true})).toBeVisible();
   await page.getByRole("button",{name:"Чат",exact:true}).click();await expect(page.getByRole("heading",{name:"Чат сессии"})).toBeVisible();

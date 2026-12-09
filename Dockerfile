@@ -42,9 +42,22 @@ RUN node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:
 # Preserve ownership of existing /data volumes (UID 1000), including fresh ones.
 RUN mkdir /runtime-data && chown 1000:1000 /runtime-data
 
-# Distroless retains package metadata for scanning, but omits the package
-# manager, shell, login/mount utilities and other unnecessary OS packages.
-FROM gcr.io/distroless/nodejs22-debian13:nonroot AS runtime
+# Keep the minimal Distroless runtime. Its published tag can lag Debian's
+# security snapshot, so overlay only the official, version-matched glibc packages.
+FROM gcr.io/distroless/nodejs22-debian13:nonroot AS runtime-base
+
+FROM node:22-trixie-slim AS glibc-patch
+COPY --from=runtime-base /var/lib/dpkg/status.d/libc6 /tmp/distroless-libc6
+COPY scripts/patch-distroless-glibc.mjs /tmp/patch-distroless-glibc.mjs
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends --only-upgrade libc6 libc-bin \
+ && node /tmp/patch-distroless-glibc.mjs \
+ && apt-get clean \
+ && rm -rf /var/lib/apt/lists/* /var/cache/apt/*
+
+FROM runtime-base AS runtime
+COPY --from=glibc-patch /patch-root/ /
+COPY --from=glibc-patch /patch-manifest.json /usr/share/loreforge/glibc-patch.json
 WORKDIR /app
 ENV NODE_ENV=production PORT=3000 DB_PATH=/data/loreforge.sqlite WEB_ROOT=/app/apps/web/dist HOME=/data PATH=/nodejs/bin:/usr/local/bin:/usr/bin:/bin
 COPY --from=runtime-files --chown=1000:1000 /runtime-data /data
@@ -54,6 +67,5 @@ RUN ["/nodejs/bin/node","--input-type=module","-e","await import('./apps/server/
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s CMD ["/nodejs/bin/node","-e","fetch('http://127.0.0.1:3000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
 WORKDIR /app/apps/server
-# Retain compatibility with docker run --entrypoint node and docker exec node.
 ENTRYPOINT []
 CMD ["/nodejs/bin/node","dist/main.js"]

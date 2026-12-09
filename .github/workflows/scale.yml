@@ -38,7 +38,7 @@ jobs:
           node-version: '22'
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
-      - run: docker build -t loreforge-scale .
+      - run: docker build --pull -t loreforge-scale .
       - name: Exercise large scene, concurrent private commands and reconnect
         env:
           BACKEND: ${{ matrix.backend }}
