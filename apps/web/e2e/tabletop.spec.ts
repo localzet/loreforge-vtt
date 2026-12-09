@@ -77,8 +77,8 @@ test("raster object library: upload, stamp, fog-filtered rendering",{timeout:900
  const session=async()=>{const response=await request.get("/api/v1/session",{headers:headers(gmToken)});const body=await response.json();if(!response.ok())throw Error("Session HTTP "+response.status()+": "+JSON.stringify(body));if(!body.snapshot)throw Error("Session response has no snapshot: "+JSON.stringify(body));return body.snapshot};
  const previousSceneId=(await session()).scene.id;
  try{
-  expect((await cmd({type:"scene.create",name:"Asset editor test",width:6,height:6})).ok()).toBeTruthy();
-  const sceneId=(await session()).scene.id;
+  const sceneCreate=await cmd({type:"scene.create",name:"Asset editor test",width:6,height:6});expect(sceneCreate.ok()).toBeTruthy();
+  const sceneId=(await sceneCreate.json()).resourceId;
   expect((await cmd({type:"fog.configure",sceneId,enabled:true,visionRadius:1})).ok()).toBeTruthy();
   for(const [page,token] of [[gm,gmToken],[player,playerToken]] as const){await page.goto("/");await page.getByLabel("Токен доступа").fill(token);await page.getByRole("button",{name:"Войти",exact:true}).click();await expect(page.locator("header")).toContainText("Онлайн")}
   const image=await gm.evaluate(()=>{const c=document.createElement("canvas");c.width=32;c.height=32;const ctx=c.getContext("2d")!;ctx.fillStyle="#a65c44";ctx.fillRect(0,0,32,32);return c.toDataURL("image/png").split(",")[1]!});
@@ -93,7 +93,6 @@ test("raster object library: upload, stamp, fog-filtered rendering",{timeout:900
   await gm.getByRole("button",{name:"Импортировать набор",exact:true}).click();
   const card=gm.locator(".asset-card").filter({hasText:"E2E rug"});
   await expect(card).toBeVisible({timeout:15000});
-  await expect.poll(async()=> (await session()).mapAssets?.some((a:{name:string})=>a.name==="E2E rug")).toBe(true);
   const uploaded=(await session()).mapAssets?.find((a:{name:string})=>a.name==="E2E rug");expect(uploaded).toBeTruthy();const assetId=uploaded!.assetId;
   await card.click();await gm.getByRole("button",{name:"Клетка 2, 2",exact:true}).click();
   await expect(gm.locator(".map-decoration image")).toHaveCount(1,{timeout:15000});
@@ -108,7 +107,7 @@ test("raster object library: upload, stamp, fog-filtered rendering",{timeout:900
   await gm.getByRole("button",{name:"Перенести на слой"}).click();
   await gm.getByRole("textbox",{name:"Название набора"}).fill("E2E saved rug");
   await gm.getByRole("button",{name:"Сохранить группу как набор"}).click();
-  await expect.poll(async()=> (await session()).mapPrefabs?.length).toBe(1);
+  expect((await session()).mapPrefabs?.length).toBe(1);
   await gm.getByRole("button",{name:"Скрыть от игроков",exact:true}).click();
   await expect(player.locator(".map-decoration image")).toHaveCount(0);
   await gm.getByText("Текстуры материалов / Autotile",{exact:true}).click();
@@ -118,5 +117,5 @@ test("raster object library: upload, stamp, fog-filtered rendering",{timeout:900
   await expect(player.locator(".terrain-art use")).toHaveCount(0);
   expect((await cmd({type:"fog.reveal",sceneId,cells:[{x:4,y:4}]})).ok()).toBeTruthy();
   await expect(player.locator(".terrain-art use")).toHaveCount(1,{timeout:15000});
- }finally{try{if((await session()).scene.id!==previousSceneId)await cmd({type:"scene.activate",sceneId:previousSceneId})}finally{await g.close();await p.close()}}
+ }finally{try{await cmd({type:"scene.activate",sceneId:previousSceneId})}finally{await g.close();await p.close()}}
 });
