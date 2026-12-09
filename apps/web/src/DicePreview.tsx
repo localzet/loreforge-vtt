@@ -15,7 +15,7 @@ function mesh(scene:Scene,name:string,positions:number[],indices:number[],normal
  const m=new Mesh(name,scene),data=new VertexData();
  data.positions=positions;data.indices=indices;data.normals=normals;if(uvs)data.uvs=uvs;data.applyToMesh(m);return m;
 }
-export default function DicePreview({roll,onSettled}:{roll:Roll;onSettled:(id:string)=>void}){
+export default function DicePreview({roll,onSettled,animate=true}:{roll:Roll;animate?:boolean;onSettled:(id:string)=>void}){
  const canvas=useRef<HTMLCanvasElement>(null),[settled,setSettled]=useState(false),[unavailable,setUnavailable]=useState(false);
  const notify=useRef(onSettled);notify.current=onSettled;
  const allDice=roll.groups?roll.groups.flatMap(g=>displayDice(g.sides,g.values)):displayDice(roll.sides,roll.values);
@@ -43,7 +43,7 @@ export default function DicePreview({roll,onSettled}:{roll:Roll;onSettled:(id:st
      const texture=new DynamicTexture("number",{width:128,height:128},scene,false);texture.hasAlpha=true;texture.drawText(die.label(f.value),null,85,"bold 70px Arial","#ffdc8d","transparent",true);
      const ink=new StandardMaterial("ink",scene);ink.diffuseTexture=texture;ink.useAlphaFromDiffuseTexture=true;ink.emissiveColor=Color3.White();ink.disableLighting=true;ink.backFaceCulling=false;label.material=ink;
     }
-    const body=mesh(scene,"body",positions,indices,normals);body.parent=root;body.material=material;
+    const body=mesh(scene,"body",positions,indices,normals);body.parent=root;body.material=material;body.enableEdgesRendering(.96);body.edgesWidth=1.5;body.edgesColor=new Color4(.85,.55,.18,.85);
     const face=faces.find(f=>f.value===die.value)!;
     let final=orient(vec(face.normal),Vector3.Up());
     if(die.sides===4){const support=faces.find(f=>f!==face)!;const base=orient(vec(support.normal),Vector3.Down());const direction=vec(face.normal).rotateByQuaternionToRef(base,new Vector3());const desired=camera.position.subtract(root.position);const yaw=Math.atan2(desired.x,desired.z)-Math.atan2(direction.x,direction.z);final=Quaternion.RotationAxis(Vector3.Up(),yaw).multiply(base)}
@@ -57,7 +57,7 @@ export default function DicePreview({roll,onSettled}:{roll:Roll;onSettled:(id:st
    const started=performance.now(),duration=1550;
    current.runRenderLoop(()=>{
     if(disposed)return;
-    const t=Math.min(1,(performance.now()-started)/duration),remaining=1-t;
+    const t=animate?Math.min(1,(performance.now()-started)/duration):1,remaining=1-t;
     for(const [i,m] of models.entries()){
      const ease=remaining*remaining;
      const spin=Quaternion.RotationAxis(new Vector3(1,.35+i*.11,.7).normalize(),ease*Math.PI*2*(3.25+i*.12));
@@ -66,7 +66,7 @@ export default function DicePreview({roll,onSettled}:{roll:Roll;onSettled:(id:st
      const bounce=t<.58?Math.sin(Math.PI*t/.58)*1.8:t<.82?Math.sin(Math.PI*(t-.58)/.24)*.62:Math.sin(Math.PI*(t-.82)/.18)*.16;
      m.root.position.set(m.target.x+(i%2===0?-1:1)*remaining*.65,-1-bottom+Math.max(0,bounce),m.target.z+remaining*.8);
     }
-    scene.render();if(t>=1){current.stopRenderLoop();finish()}
+    try{scene.render()}catch{current.stopRenderLoop();setUnavailable(true);finish();return}if(t>=1){current.stopRenderLoop();finish()}
    });
   }catch{engine?.dispose();setUnavailable(true);finish();return}
   return()=>{disposed=true;engine?.dispose()};
