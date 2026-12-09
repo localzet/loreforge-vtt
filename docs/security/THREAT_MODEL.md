@@ -20,3 +20,10 @@ Map-prop/atlas images additionally undergo bounded PNG chunk, JPEG frame and Web
 The board asset URL pool is credential-bound and projection-bound, with four active downloads, abort on removal, stale completion guards and revocation when references disappear or credentials change. Authorization remains server-side; previously downloaded bytes cannot be recalled. No persistent browser cache is introduced.
 
 Map asset batch storage preflights every static image and total count/bytes, then exclusively creates and syncs files. Synchronous write failure before metadata publication triggers best-effort cleanup of only newly created paths. Do not remove files after uncertain database commits; crash recovery and operator orphan review remain necessary. Background/audio import is not made transactional by this change.
+
+
+## Distroless runtime and security-package overlay
+
+The shipped runtime remains `gcr.io/distroless/nodejs22-debian13:nonroot`, runs as UID 1000, and contains no shell or package manager. Until the published Distroless tag carries the Debian security-fixed `libc6` version, the Dockerfile uses a build-only Debian Node stage to obtain the official `libc6` package from `trixie-security`. It copies the package's regular files into the Distroless filesystem and updates the package record and MD5 manifest under `/var/lib/dpkg/status.d/`; the Node/Debian build stage is not part of the final image. The final image is still scanned by Trivy for HIGH and CRITICAL OS/library findings. No VEX exception is used for this glibc advisory.
+
+Remove the overlay only after the published Distroless base reports `libc6 >= 2.41-12+deb13u6` and the release-equivalent container audit remains clean. Keep `--pull` on CI, upgrade, scale and audit builds so the base is not silently pinned to a stale local layer. This package overlay is an interim maintenance measure, not a substitute for refreshing the upstream base image.
