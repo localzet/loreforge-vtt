@@ -50,7 +50,7 @@ export function validateArchive(raw:unknown){
  unique(a.relations,"relation");unique(a.rules,"rule");unique(a.macros,"macro");
  if(new Set(a.extensions.map(e=>e.manifest.key)).size!==a.extensions.length)throw new DomainError(400,"Duplicate extension");
  if(!scenes.has(a.activeScene))throw new DomainError(400,"Active scene missing");
- unique(a.floorLinks,"portal");for(const l of a.floorLinks){if(l.from.sceneId===l.to.sceneId)throw new DomainError(400,"Invalid portal");for(const e of [l.from,l.to]){const m=scenes.get(e.sceneId)?.map;if(!m||e.x>=m.width||e.y>=m.height)throw new DomainError(400,"Invalid portal endpoint")}}
+ unique(a.floorLinks,"portal");for(const l of a.floorLinks){if(l.from.sceneId===l.to.sceneId)throw new DomainError(400,"Invalid portal");for(const e of [l.from,l.to]){const m=scenes.get(e.sceneId)?.map;if(!m||e.x>=m.width||e.y>=m.height||m.tiles.some(t=>t.x===e.x&&t.y===e.y&&t.terrain==="wall"))throw new DomainError(400,"Invalid portal endpoint")}}
  for(const r of a.relations)if(!nodes.has(r.relation.from)||!nodes.has(r.relation.to))throw new DomainError(400,"Missing relation endpoint");
  for(const r of a.rules)validateRule(r.rule);
  unique(a.templates,"template");const templates=a.templates.map(t=>({...t.template,id:t.id,revision:t.revision}));for(const c of a.characters)validateSheetTemplate(c.sheet,templates);

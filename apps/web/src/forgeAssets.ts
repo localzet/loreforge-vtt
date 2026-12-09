@@ -1,4 +1,4 @@
-import type {BuiltinModelKey,MapObject,Tile,SceneMeta} from "@loreforge/contracts";
+import type {BuiltinModelKey,FloorLink,MapObject,Tile,SceneMeta} from "@loreforge/contracts";
 type Entry={key:BuiltinModelKey;name:string;kind:MapObject["kind"];category:string;width:number;height:number;layer?:MapObject["layer"]};
 export const forgeModels:readonly Entry[]=[
  {key:"chest",name:"Сундук",kind:"crate",category:"Интерьер / Interior",width:1,height:1},
@@ -32,8 +32,10 @@ export function modelObject(key:BuiltinModelKey,x=0,y=0):Omit<MapObject,"id">{
  const entry=forgeModels.find(m=>m.key===key)!;
  return {modelKey:key,name:entry.name,kind:entry.kind,width:entry.width,height:entry.height,x,y,hidden:false,layer:entry.layer??"prop",order:0,opacity:1};
 }
-export function relatedForgeLevels(scene:SceneMeta,scenes:SceneMeta[]):string[]{
- const match=/^(Forge: .+) · \d\d — /.exec(scene.name);if(!match)return [scene.id];
- const group=scenes.filter(s=>s.name.startsWith(match[1]+" · ")&&/ · \d\d — /.test(s.name)).sort((a,b)=>a.name.localeCompare(b.name)).slice(0,6);
- return group.some(s=>s.id===scene.id)?group.map(s=>s.id):[scene.id];
+export function relatedForgeLevels(scene:SceneMeta,scenes:SceneMeta[],links:FloorLink[]=[]):string[]{
+ const match=/^(Forge: .+) · \d\d — /.exec(scene.name);
+ const group=match?scenes.filter(s=>s.name.startsWith(match[1]+" · ")&&/ · \d\d — /.test(s.name)).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>s.id):[scene.id];
+ const valid=new Set(scenes.map(s=>s.id));
+ const linked=links.filter(l=>l.from.sceneId===scene.id||l.to.sceneId===scene.id).map(l=>l.from.sceneId===scene.id?l.to.sceneId:l.from.sceneId).filter(id=>valid.has(id));
+ return [...new Set([scene.id,...linked,...group])].slice(0,6);
 }
