@@ -1,7 +1,7 @@
 import {test,expect} from "@playwright/test";
 import {randomUUID} from "node:crypto";
 const gmToken="gm-ci-token-000000000000000000000001";
-test("Forge multi-level outliner activates the selected floor on the server",async({page,request})=>{
+test("Forge previews a floor before activating it for players",async({page,request})=>{
  const headers={Authorization:"Bearer "+gmToken};
  const session=async()=>{const r=await request.get("/api/v1/session",{headers});if(!r.ok())throw Error("Session HTTP "+r.status());return (await r.json()).snapshot};
  const command=async(data:object)=>request.post("/api/v1/commands",{headers,data:{id:randomUUID(),...data}});
@@ -16,6 +16,19 @@ test("Forge multi-level outliner activates the selected floor on the server",asy
   await page.getByRole("button",{name:"3D-уровни",exact:true}).click();await expect(page.locator(".stack-workbench")).toBeVisible();
   const lower=page.locator(".stack-level-row").getByRole("button",{name:maps[0].name,exact:true});
   await expect(lower).toBeVisible();await lower.click();
+  await expect(page.locator(".stack-hud")).toContainText("ARCHIVED LEVEL");
+  expect((await session()).scene.name).toBe(maps[1].name);
+  const activate=page.getByRole("button",{name:"Активировать этаж для игроков",exact:true});
+  await expect(activate).toBeEnabled();
+  await Promise.all([
+   page.waitForEvent("dialog").then(async dialog=>{
+    const type=dialog.type(),message=dialog.message();
+    await dialog.accept();
+    expect(type).toBe("confirm");
+    expect(message).toBe("Переключить общую сцену без переноса токенов?");
+   }),
+   activate.click(),
+  ]);
   await expect.poll(async()=> (await session()).scene.name).toBe(maps[0].name);
   await expect(page.locator(".table-heading h2")).toHaveText(maps[0].name);
   await expect(page.locator(".stack-hud")).toContainText("ACTIVE SCENE");
